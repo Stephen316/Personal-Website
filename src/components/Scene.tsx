@@ -3,6 +3,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { startGarden } from "@/lib/garden";
 import { startPond } from "@/lib/pond";
+import SHORE_IMAGES from "@/lib/shore-images.json";
 import { groovesTop, placePiece, SHORE_PIECES, shoreAt, type ShorePiece } from "@/lib/shoreline";
 
 // The page background: the zen garden's sand on top of a koi pond. Both are
@@ -137,11 +138,31 @@ const SHADOWS = {
   moss: "drop-shadow(calc(1px * var(--s)) calc(2px * var(--s)) calc(3px * var(--s)) rgb(48 43 20 / 0.23))",
 };
 
+// The image's srcset (its smaller copies from scripts/build-shore-variants.cjs
+// and the original) and its drawn width as a share of the viewport, since the
+// shore scales with the page width. The width is padded by 1.12x, just over
+// the root of the 1.25x step between copies: on high-DPI screens Chrome may
+// pick the copy below the one that covers the padded width, and the padding
+// keeps that copy at least as wide as the image is drawn.
+function shoreSrcSet(piece: ShorePiece, iw: number, ih: number) {
+  const { width, height, widths } = SHORE_IMAGES[piece.src as keyof typeof SHORE_IMAGES];
+  const fit = piece.fit;
+  const drawn = fit === "cover" ? Math.max(iw, (ih * width) / height) : fit === "contain" ? Math.min(iw, (ih * width) / height) : iw;
+  const base = piece.src.replace(/\.webp$/, "");
+  return {
+    srcSet: [...widths.map((w) => `${base}-${w}.webp ${w}w`), `${piece.src} ${width}w`].join(", "),
+    sizes: `${((drawn * 1.12 * 100) / 1440).toFixed(2)}vw`,
+  };
+}
+
 // A design image inside its placed bounding box: its own box centred in that,
-// turned, and filled as the design fills it.
+// turned, and filled as the design fills it. The <picture> keeps React from
+// hoisting a preload for every image into the head, ahead of the CSS and
+// fonts; the browser still finds and fetches them as it parses the page.
 function ShoreImage({ piece }: { piece: ShorePiece }) {
   const [, , bw, bh] = piece.box;
   const [iw, ih] = piece.inner ?? [bw, bh];
+  const { srcSet, sizes } = shoreSrcSet(piece, iw, ih);
   const frame: CSSProperties = {
     position: "absolute",
     left: `${((bw - iw) / 2 / bw) * 100}%`,
@@ -155,12 +176,14 @@ function ShoreImage({ piece }: { piece: ShorePiece }) {
   return (
     <div style={frame}>
       {typeof fit === "string" ? (
-        // eslint-disable-next-line @next/next/no-img-element -- placed and cropped by hand to match the design
-        <img src={piece.src} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full max-w-none" style={{ objectFit: fit }} />
+        <picture>
+          <img src={piece.src} srcSet={srcSet} sizes={sizes} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full max-w-none" style={{ objectFit: fit }} />
+        </picture>
       ) : (
         <div className="absolute inset-0 overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element -- placed and cropped by hand to match the design */}
-          <img src={piece.src} alt="" draggable={false} decoding="async" className="absolute w-full max-w-none" style={{ height: `${fit.h}%`, top: `${fit.top}%`, left: `${fit.left}%` }} />
+          <picture>
+            <img src={piece.src} srcSet={srcSet} sizes={sizes} alt="" draggable={false} decoding="async" className="absolute w-full max-w-none" style={{ height: `${fit.h}%`, top: `${fit.top}%`, left: `${fit.left}%` }} />
+          </picture>
         </div>
       )}
     </div>

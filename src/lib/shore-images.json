@@ -1,0 +1,96 @@
+{
+ "/shore/moss-fringe.webp": {
+  "width": 1400,
+  "height": 517,
+  "widths": [
+   1120,
+   896,
+   717,
+   574,
+   459,
+   367,
+   294
+  ]
+ },
+ "/shore/shore-boulder-a.webp": {
+  "width": 1024,
+  "height": 1024,
+  "widths": [
+   819,
+   655,
+   524,
+   419,
+   335
+  ]
+ },
+ "/shore/shore-boulder-b.webp": {
+  "width": 1024,
+  "height": 1024,
+  "widths": [
+   819,
+   655,
+   524,
+   419,
+   335
+  ]
+ },
+ "/shore/shore-boulder-c.webp": {
+  "width": 1024,
+  "height": 1024,
+  "widths": [
+   819,
+   655,
+   524,
+   419,
+   335
+  ]
+ },
+ "/shore/shore-boulder-d.webp": {
+  "width": 1024,
+  "height": 1024,
+  "widths": [
+   819,
+   655,
+   524,
+   419,
+   335
+  ]
+ },
+ "/shore/shore-boulder-e.webp": {
+  "width": 1024,
+  "height": 1024,
+  "widths": [
+   819,
+   655,
+   524,
+   419,
+   335
+  ]
+ },
+ "/shore/shore-boulder-f.webp": {
+  "width": 1024,
+  "height": 1024,
+  "widths": [
+   819,
+   655,
+   524,
+   419,
+   335
+  ]
+ },
+ "/shore/shoreline.webp": {
+  "width": 2106,
+  "height": 747,
+  "widths": [
+   1685,
+   1348,
+   1078,
+   862,
+   690,
+   552,
+   442,
+   354,
+   283
+  ]
+ }
+}
