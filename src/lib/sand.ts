@@ -137,7 +137,7 @@ export class Sand {
     const k = TAU / spacing;
     const blend = stones[0].r * 0.85;
     const width = Math.min(7 * spacing, stones[0].r * 0.89);
-    const reach = 2 * stones[0].r + width;
+    const reach = 2.1 * stones[0].r + width;
     for (let x = 0; x < w; x++) {
       const t = x / w;
       const sweep = vh * (0.89 + 0.06 * Math.cos(7.5 * t + 0.35) - 0.082 * t);
@@ -333,28 +333,21 @@ export class Sand {
     if (y0 < h) this.mark(0, y0, w - 1, h - 1);
   }
 
-  // The rake can't pass through a stone.
-  buildMask(stones: Stone[]) {
-    const { w, h, mask } = this;
-    mask.fill(0);
-    for (const s of stones) {
-      const rx = s.r * 0.95;
-      const ry = rx * s.aspect;
-      for (let y = Math.max(0, Math.floor(s.y - ry)); y <= Math.min(h - 1, s.y + ry); y++) {
-        for (let x = Math.max(0, Math.floor(s.x - rx)); x <= Math.min(w - 1, s.x + rx); x++) {
-          if (((x - s.x) / rx) ** 2 + ((y - s.y) / ry) ** 2 <= 1) mask[y * w + x] = 1;
-        }
-      }
-    }
-  }
-
   // The shadow a stone casts, from its silhouette: `alpha` is the photo's
   // coverage at sand resolution, aw by ah, with its top-left at (ax, ay).
   // The silhouette is smeared away from the light, fading as it goes, then
   // blurred, so the shadow is darkest against the stone and softens with
   // distance. A tight blur of the bare silhouette adds the contact shadow
   // where stone meets sand, all the way round.
-  castShadow(stone: Stone, alpha: Float32Array, aw: number, ah: number, ax: number, ay: number) {
+  placeStone(stone: Stone, alpha: Float32Array, aw: number, ah: number, ax: number, ay: number) {
+    // Follow the actual rock edge. An ellipse would leave unrakeable sand
+    // around the slanted faces and corners of angular stones.
+    for (let y = Math.max(0, -ay); y < Math.min(ah, this.h - ay); y++) {
+      for (let x = Math.max(0, -ax); x < Math.min(aw, this.w - ax); x++) {
+        if (alpha[y * aw + x] > 0.9) this.mask[(y + ay) * this.w + x + ax] = 1;
+      }
+    }
+
     const reach = stone.r * SHADOW_REACH;
     const soft = Math.max(1, Math.round(stone.r * 0.075));
     const tight = Math.max(1, Math.round(stone.r * 0.028));
@@ -449,7 +442,7 @@ export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTML
   ctx.save();
   ctx.imageSmoothingQuality = "high";
   // A narrow seam where the stone meets the sand. The wider cast shadow
-  // is already shaded into the grooves by Sand.castShadow.
+  // is already shaded into the grooves by Sand.placeStone.
   ctx.shadowColor = "rgba(36, 27, 11, 0.86)";
   ctx.shadowBlur = Math.max(1, stone.r * 0.025) * px;
   ctx.shadowOffsetX = stone.r * 0.014 * px;

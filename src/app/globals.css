@@ -50,14 +50,12 @@ button { cursor: pointer; }
 }
 .masthead {
   position: relative;
-  gap: clamp(36px, 4vw, 76px);
   padding-block: clamp(22px, 4vh, 60px);
   font-size: 15px;
   font-weight: 500;
   z-index: 1;
 }
 .garden > .masthead { position: absolute; inset: 0 0 auto; }
-.symbol { width: 48px; }
 .masthead nav { gap: clamp(24px, 2.8vw, 60px); }
 .masthead nav a, .nav-link, .project-link {
   position: relative;
@@ -77,6 +75,14 @@ button { cursor: pointer; }
 .masthead nav a:is([aria-current], :hover, :focus-visible)::after { scale: 1; }
 .garden {
   --garden-height: max(100dvh, 480px);
+  --branch: min(45vw, 68vh);
+  --lamp-width: clamp(61px, min(7.6vw, 11.6vh), 156px);
+  --branch-offset: min(3vw, var(--branch) * .1);
+  --lamp-x: calc(100% + var(--branch-offset) - var(--branch) * .32);
+  --glow: calc(var(--lamp-width) * 4.7);
+  --hook: calc(var(--branch) * .085 - var(--garden-height) * .04);
+  --cord: calc(var(--branch) * .31);
+  --light-y: calc(var(--hook) + var(--cord) + var(--lamp-width) * 1.03);
   --sand-height: calc(var(--garden-height) + max(30dvh, 24vw + 7dvh));
   isolation: isolate;
 }
@@ -167,9 +173,9 @@ button { cursor: pointer; }
   aspect-ratio: 1.5;
 }
 .bough {
-  right: -3%;
+  right: calc(-1 * var(--branch-offset));
   top: -4%;
-  width: min(45vw, 68vh);
+  width: var(--branch);
   transform-origin: 95% 10%;
   filter: saturate(.86) drop-shadow(15px 34px 14px rgb(52 32 19 / 31%));
 }
@@ -195,14 +201,21 @@ button { cursor: pointer; }
   .touch-tip { display: inline; }
 }
 @media (width < 760px) {
-  .garden { --garden-height: max(100dvh, 680px); }
-  .masthead { font-size: 13px; gap: 24px; padding-block: 18px; }
-  .symbol { width: 37px; }
+  .garden {
+    --garden-height: max(100dvh, 680px);
+    --branch: min(55vw, 30vh);
+    --lamp-width: clamp(44px, 14vw, 78px);
+    --lamp-x: 89%;
+    --glow: calc(var(--lamp-width) * 2.35);
+    --hook: calc(var(--garden-height) * .08 + var(--branch) * .15);
+    --cord: calc(var(--branch) * .15);
+  }
+  .masthead { font-size: 13px; padding-block: 18px; }
   .masthead nav { gap: 19px; }
   .introduction { align-self: start; margin: max(124px, calc(var(--garden-height) * .17)) 0 0 9vw; }
   .signature { font-size: min(21vw, calc(var(--garden-height) * .117)); line-height: .91; }
   .introduction p { max-width: min(79vw, 23em); font-size: 15px; margin-top: 21px; }
-  .bough { width: min(55vw, 30vh); right: -14%; top: 8%; rotate: -6deg; mask-image: linear-gradient(transparent, black 10%); filter: drop-shadow(6px 13px 8px #55390f42); }
+  .bough { right: calc(var(--branch) * -.45 + 11vw); top: 8%; rotate: -6deg; mask-image: linear-gradient(transparent, black 10%); filter: drop-shadow(6px 13px 8px #55390f42); }
   .shade { width: 88vw; bottom: -5%; left: -33%; }
   .blossoms > .petal { scale: .74; }
   .blossoms > .petal:nth-last-of-type(-n+2) { display: none; }
@@ -313,3 +326,114 @@ footer.site-frame {
   100% { transform: translateX(10px) rotate(230deg) rotateX(165deg); }
 }
 @keyframes wave { from { scale: 1 .35; } to { scale: 1 1.35; } }
+
+/* The cord, paper and pool of light share a point on the overhead bough. */
+.lantern {
+  position: absolute;
+  left: var(--lamp-x);
+  top: calc(var(--hook) + var(--cord));
+  translate: -50% 0;
+  width: var(--lamp-width);
+  aspect-ratio: 408 / 912;
+  transform-origin: 50% calc(-1 * var(--cord));
+  filter: drop-shadow(7px 15px 7px rgb(52 31 12 / 30%));
+  border-radius: 40%;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.lantern::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 99%;
+  width: 2px;
+  height: calc(var(--cord) + 2%);
+  background: linear-gradient(90deg, #83614b, #26160b);
+}
+.lantern-paper, .lantern-paper::after, .lantern::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lantern-paper {
+  background: url(/garden/lantern.webp) center / contain no-repeat;
+  mask: url(/garden/lantern.webp) center / contain no-repeat;
+}
+.lantern-paper::after {
+  content: "";
+  background: radial-gradient(ellipse 52% 34% at 50% 46%, #fff8cc 5%, #ffbc50 60%, #ed5c11 94%, #592512);
+  mix-blend-mode: multiply;
+  opacity: 0;
+}
+.lantern::after {
+  content: "";
+  z-index: -1;
+  inset: -14% -85% -9%;
+  background: radial-gradient(ellipse closest-side, #fff5b4 16%, #ffb441a8 40%, #ff7d2426 77%, transparent);
+  opacity: 0;
+}
+.lantern-hint {
+  position: absolute;
+  top: 45%;
+  right: calc(100% + 15px);
+  translate: 0 -50%;
+  background: #22231ef0;
+  color: #fff9ec;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  pointer-events: none;
+  opacity: 0;
+}
+.lantern:focus-visible .lantern-hint { opacity: 1; }
+@media (hover: hover) {
+  .lantern:hover .lantern-hint { opacity: 1; }
+  .lantern:hover { rotate: 2deg; }
+}
+
+/* Multiply over the live sand and rocks, retaining the grain and rake marks. */
+.garden-sand::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle var(--glow) at var(--lamp-x) var(--light-y),
+      #fff1ae, #ffca76d1 15%, #fc9d538c 33%, #f3964a30 59%, transparent),
+    radial-gradient(ellipse at 68% 28%, #687fa2, #354564 47%, #18263c 90%);
+  mix-blend-mode: multiply;
+  opacity: 0;
+}
+:root[data-night] {
+  --ink: #fff5df;
+  --muted: #d3dae2;
+  --seal: #ff9774;
+  --moss: #ffbf78;
+  --water: #0c202a;
+  color-scheme: dark;
+}
+[data-night] body { background: var(--water); }
+[data-night] .garden-sand::after,
+[data-night] .lantern::after,
+[data-night] .lantern-paper::after { opacity: 1; }
+[data-night] .lantern { filter: drop-shadow(0 0 8px #ffae4566); }
+[data-night] .lantern-paper { filter: brightness(1.48) saturate(1.28); }
+[data-night] .introduction p { color: #f0eee3; }
+[data-night] .rake-tools::before { background: #fff5df75; }
+[data-night] .scroll-cue { border-color: #fff5df99; }
+[data-night] .garden-stones { filter: brightness(1.34); }
+[data-night] .shore-piece { filter: brightness(.5) saturate(.5) hue-rotate(42deg); }
+[data-night] :is(.pond-floor, .pond-page, .flight-water) canvas {
+  filter: brightness(.67) saturate(.78);
+}
+[data-night] .glass-panel { background: #172635e3; box-shadow: inset 0 0 0 1px #e1edf733; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .lantern { transition: rotate .6s var(--ease), filter .55s; }
+  .lantern:active { rotate: -1deg; transition-duration: .15s; }
+  .lantern-hint { transition: opacity .25s; }
+  .glass-panel { transition: background-color .9s, box-shadow .9s; }
+  .lantern-paper, .lantern-paper::after, .lantern::after { transition: opacity .6s, filter .6s; }
+  .garden-sand::after { transition: opacity 1s ease-in-out; }
+  body, .introduction p, .seal { transition: color .85s; }
+  .garden-stones, .shore-piece, :is(.pond-floor, .pond-page, .flight-water) canvas { transition: filter .9s; }
+}

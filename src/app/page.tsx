@@ -1,4 +1,5 @@
 import { GardenTools } from "@/components/GardenTools";
+import { Lantern } from "@/components/Lantern";
 import { ProjectCards } from "@/components/ProjectCards";
 import { Scene } from "@/components/Scene";
 import { Footer, Header } from "@/components/SiteFrame";
@@ -18,6 +19,7 @@ export default function Home() {
             </h1>
             <p>{site.intro}</p>
           </div>
+          <Lantern />
           <GardenTools />
         </section>
 

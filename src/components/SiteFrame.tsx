@@ -12,15 +12,6 @@ export function Arrow({ direction = "up-right" }: { direction?: "down" | "up" | 
 export function Header({ home = false }: { home?: boolean }) {
   return (
     <header className="masthead">
-      <Link href="/#garden" className="symbol" aria-label={`${site.name} home`}>
-        <svg viewBox="0 0 50 50" aria-hidden="true" fill="none">
-          <circle cx="25" cy="25" r="22.5" stroke="currentColor" strokeWidth="2" />
-          <circle cx="30" cy="15.7" r="6.2" fill="#b3432a" />
-          <g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M3 23q8-10 21 0t22 0M3 28q8-10 21 0t22 0M5 32q7-8 19 1t20 0M8 37q6-6 16 1t16 1M13 42q4-3 11 1t10 2" />
-          </g>
-        </svg>
-      </Link>
       <nav aria-label="Main">
         <Link href="/#garden" aria-current={home ? "page" : undefined}>Garden</Link>
         <Link href="/#projects" aria-current={!home ? "page" : undefined}>Projects</Link>

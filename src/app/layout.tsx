@@ -27,7 +27,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth" className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}>
+      <head>
+        {/* Apply the saved lighting before the first paint, including direct project visits. */}
+        <script dangerouslySetInnerHTML={{ __html:
+          'try { if (localStorage.getItem("garden-light") === "night") document.documentElement.dataset.night = "" } catch {}',
+        }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

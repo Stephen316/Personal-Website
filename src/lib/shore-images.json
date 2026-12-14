@@ -15,54 +15,52 @@
   ]
  },
  "/shore/shore-boulder-a.webp": {
-  "width": 441,
-  "height": 457,
-  "widths": [
-   353,
-   282
-  ]
- },
- "/shore/shore-boulder-b.webp": {
-  "width": 489,
-  "height": 488,
-  "widths": [
-   391,
-   313
-  ]
- },
- "/shore/shore-boulder-c.webp": {
-  "width": 1024,
-  "height": 640,
-  "widths": [
-   819,
-   655,
-   524,
-   419,
-   335
-  ]
- },
- "/shore/shore-boulder-d.webp": {
-  "width": 456,
-  "height": 478,
-  "widths": [
-   365,
-   292
-  ]
- },
- "/shore/shore-boulder-e.webp": {
   "width": 481,
-  "height": 467,
+  "height": 476,
   "widths": [
    385,
    308
   ]
  },
- "/shore/shore-boulder-f.webp": {
-  "width": 518,
-  "height": 316,
+ "/shore/shore-boulder-b.webp": {
+  "width": 479,
+  "height": 459,
   "widths": [
-   414,
-   331
+   383,
+   306
+  ]
+ },
+ "/shore/shore-boulder-c.webp": {
+  "width": 538,
+  "height": 403,
+  "widths": [
+   430,
+   344
+  ]
+ },
+ "/shore/shore-boulder-d.webp": {
+  "width": 450,
+  "height": 474,
+  "widths": [
+   360,
+   288
+  ]
+ },
+ "/shore/shore-boulder-e.webp": {
+  "width": 465,
+  "height": 472,
+  "widths": [
+   372,
+   298
+  ]
+ },
+ "/shore/shore-boulder-f.webp": {
+  "width": 571,
+  "height": 347,
+  "widths": [
+   457,
+   366,
+   293
   ]
  },
  "/shore/shoreline.webp": {

@@ -8,22 +8,22 @@ const SPACING = 13 * SAND_SCALE;
 const TINES = 7;
 
 const STONE_IMAGES = [
-  { src: "/stones/stone-1.webp", aspect: 746 / 919 },
-  { src: "/stones/stone-2.webp", aspect: 782 / 814 },
-  { src: "/garden/pebble.webp", aspect: 223 / 350 },
+  { src: "/stones/stone-1.webp", aspect: 1004 / 858 },
+  { src: "/stones/stone-2.webp", aspect: 418 / 659 },
+  { src: "/garden/pebble.webp", aspect: 241 / 360 },
 ];
 
 // Place the whole group as a single composition, with the smaller stones
 // tucked against the sunny boulder. On phones the group sits below the name.
 function layoutStones(w: number, vh: number): (Stone & { img: number })[] {
   const narrow = w < 760;
-  const r = narrow ? Math.min(w * 0.145, vh * 0.092) : Math.min(w * 0.104, vh * 0.165);
-  const x = w * (narrow ? 0.62 : 0.739);
-  const y = vh * (narrow ? 0.708 : 0.496);
+  const r = narrow ? Math.min(w * 0.14, vh * 0.082) : Math.min(w * 0.092, vh * 0.145);
+  const x = w * (narrow ? 0.61 : 0.744);
+  const y = vh * (narrow ? 0.708 : 0.524);
   const at = (dx: number, dy: number, radius: number, img: number) => ({
     x: x + dx * r, y: y + dy * r, r: radius * r, img, aspect: STONE_IMAGES[img].aspect,
   });
-  return [at(0, 0, 1, 0), at(-1.16, 0.81, 0.53, 1), at(-0.22, 1.19, 0.29, 2)];
+  return [at(0, 0, 1, 0), at(-1.36, 0.58, 0.64, 1), at(-0.95, 1.29, 0.32, 2)];
 }
 
 // The grain tile drawn SAND_SCALE times larger. Each side is rounded to whole
@@ -128,7 +128,7 @@ export function startGarden(
       if (shadowed.has(i) || !photo.complete || !photo.naturalWidth) return;
       const f = footprint(s, photo);
       if (!f) return;
-      sand.castShadow(s, f.alpha, f.w, f.h, f.x, f.y);
+      sand.placeStone(s, f.alpha, f.w, f.h, f.x, f.y);
       shadowed.add(i);
     });
   };
@@ -154,7 +154,6 @@ export function startGarden(
     sand = new Sand(w, h, tile, SAND_SCALE);
     img = sandCtx.createImageData(w, h);
     stones = layoutStones(w, gardenHeight(w, innerHeight));
-    sand.buildMask(stones);
     arrange();
     shadowed = new Set();
     castShadows();

@@ -103,7 +103,7 @@ export function Scene() {
       </div>
       <div ref={sandLayer} aria-hidden="true" className="garden-sand pointer-events-none absolute inset-x-0 top-0 -z-10">
         <canvas ref={sand} className="sand-grain absolute inset-0 h-full w-full" />
-        <canvas ref={stones} className="absolute inset-0 h-full w-full" />
+        <canvas ref={stones} className="garden-stones absolute inset-0 h-full w-full" />
         <Blossoms />
       </div>
       <div ref={shoreLayer} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-[5] overflow-hidden">
@@ -157,7 +157,7 @@ function ShoreImage({ piece }: { piece: ShorePiece }) {
         alt=""
         draggable={false}
         decoding="async"
-        className="absolute h-full w-full max-w-none"
+        className="shore-piece absolute h-full w-full max-w-none"
         style={{ transform: piece.rotate ? `rotate(${piece.rotate}deg)` : undefined }}
       />
     </picture>
