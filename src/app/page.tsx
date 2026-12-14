@@ -1,40 +1,31 @@
 import { ProjectCards } from "@/components/ProjectCards";
 import { Scene } from "@/components/Scene";
+import { Arrow, Footer, Header } from "@/components/SiteFrame";
 import { site } from "@/content/site";
 
 export default function Home() {
   return (
-    <>
+    <div className="garden relative">
       <Scene />
-
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 sm:px-6 lg:mr-auto lg:ml-[max(0px,calc(50%-588px))]">
-        <header className="relative -top-[7px] flex h-16 items-center justify-between">
-          <span className="font-medium">{site.name}</span>
-          <a href={site.github} target="_blank" rel="noreferrer" className="text-sm text-muted transition-colors hover:text-ink">
-            GitHub
-          </a>
-        </header>
-
-        <main className="flex-1">
-          <section className="flex min-h-[calc(100svh-4rem)] flex-col justify-center pb-24 sm:pb-52">
-            <h1 className="font-signature text-6xl font-normal italic sm:text-8xl">{site.name}</h1>
-            <p className="mt-5 max-w-md text-lg text-muted">{site.intro}</p>
+      <div className="site-frame">
+        <Header home />
+        <main>
+          <section className="hero">
+            <h1 className="font-signature font-normal italic">{site.name}</h1>
+            <p className="mt-5 max-w-[36ch] text-lg leading-relaxed text-balance sm:text-xl">{site.intro}</p>
+            <a href="#projects" className="jump-link group mt-5 inline-flex min-h-11 items-center gap-3 font-medium">
+              Projects
+              <Arrow className="rotate-90 motion-safe:transition-transform motion-safe:group-hover:translate-y-1" />
+            </a>
           </section>
 
-          <section id="projects" aria-labelledby="projects-title" className="pt-[calc(45vh-58px)] pb-32">
-            <h2 id="projects-title" className="mb-6 font-display text-3xl font-semibold text-foam [text-shadow:0_1px_8px_rgb(0_40_45/0.5)]">
-              Projects
-            </h2>
+          <section id="projects" aria-labelledby="projects-title" className="scroll-mt-10 pb-16 sm:pb-24">
+            <h2 id="projects-title" className="section-title mb-6">Projects</h2>
             <ProjectCards />
           </section>
         </main>
-
-        <footer className="flex h-16 items-center text-sm text-foam/80">
-          <a href={site.github} target="_blank" rel="noreferrer" className="transition-colors hover:text-foam">
-            github.com/Stephen316
-          </a>
-        </footer>
+        <Footer />
       </div>
-    </>
+    </div>
   );
 }

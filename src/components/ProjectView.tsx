@@ -1,73 +1,40 @@
 import Link from "next/link";
 import type { Ref } from "react";
-import { site, type Project } from "@/content/site";
+import type { Project } from "@/content/site";
+import { ProjectInfo } from "@/components/ProjectInfo";
+import { Footer, Header } from "@/components/SiteFrame";
 
-const PANEL = "rounded-[20px] bg-white/55 backdrop-blur-[24px]";
-const SHADOW = "[text-shadow:0_1px_8px_rgb(0_40_45/0.5)]";
-
-// A project's page, over the pond (the page supplies the water).
-// The opening transition on the home page draws this same view, so the page
-// it navigates to lines up with its last frame. The title is a single size
-// per breakpoint with leading-none: the transition flies the card's name
-// into it and relies on its line box being its font size.
+// The opening transition also renders this view. The flight measures the
+// title's line box, which must stay the same height as its font size.
 export function ProjectView({ project, titleRef, hideTitle }: { project: Project; titleRef?: Ref<HTMLHeadingElement>; hideTitle?: boolean }) {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 sm:px-6 lg:mr-auto lg:ml-[max(0px,calc(50%-588px))]">
-      <header className={`relative -top-[7px] flex h-16 items-center justify-between text-foam ${SHADOW}`}>
-        <Link href="/" className="font-medium">
-          {site.name}
-        </Link>
-        <a href={site.github} target="_blank" rel="noreferrer" className="text-sm">
-          GitHub
-        </a>
-      </header>
-
-      <main className="flex max-w-3xl flex-1 flex-col gap-7 pt-10 pb-24">
-        <Link href="/#projects" className={`self-start text-sm font-medium text-foam transition-colors ${SHADOW}`}>
+    <div className="site-frame flex flex-1 flex-col text-foam">
+      <Header />
+      <main className="max-w-3xl flex-1 pt-3 pb-16 sm:pt-8">
+        <Link href="/#projects" className="nav-link text-sm font-medium">
           ← All projects
         </Link>
-        <h1 ref={titleRef} className={`font-signature text-6xl leading-none font-normal text-foam italic sm:text-8xl ${SHADOW} ${hideTitle ? "invisible" : ""}`}>
+        <h1 ref={titleRef} className={`project-title mt-3 mb-8 font-signature leading-none font-normal italic ${hideTitle ? "invisible" : ""}`}>
           {project.name}
         </h1>
 
-        <section className={`${PANEL} flex flex-col gap-4 p-8`}>
-          <p className="text-lg leading-7 text-muted">{project.summary}</p>
-          <p className="font-mono text-xs text-muted">{project.stack.join(" · ")}</p>
-          {project.links.length > 0 && (
-            <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-sm">
-              {project.links.map((l) => (
-                <a
-                  key={l.href}
-                  href={l.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium underline decoration-ink/30 underline-offset-4 transition-colors hover:text-moss hover:decoration-moss"
-                >
-                  {l.label} ↗
-                </a>
-              ))}
-            </div>
-          )}
+        <section className="glass-panel text-base leading-relaxed sm:text-lg">
+          <ProjectInfo project={project} />
         </section>
 
         {project.about && (
-          <>
-            <h2 className={`font-display text-3xl font-semibold text-foam ${SHADOW}`}>About</h2>
-            <section className={`${PANEL} flex flex-col gap-4 p-8`}>
-              <h3 className="font-display text-2xl font-semibold">What it does</h3>
-              <p className="leading-[26px] text-muted">{project.about.what}</p>
-              <h3 className="font-display text-2xl font-semibold">How it&apos;s built</h3>
-              <p className="leading-[26px] text-muted">{project.about.built}</p>
-            </section>
-          </>
+          <section className="mt-10">
+            <h2 className="section-title mb-4">About</h2>
+            <div className="glass-panel">
+              <h3 className="project-heading mb-2">What it does</h3>
+              <p className="leading-relaxed text-pretty">{project.about.what}</p>
+              <h3 className="project-heading mt-6 mb-2">How it&apos;s built</h3>
+              <p className="leading-relaxed text-pretty">{project.about.built}</p>
+            </div>
+          </section>
         )}
       </main>
-
-      <footer className={`flex h-16 items-center text-sm text-foam ${SHADOW}`}>
-        <a href={site.github} target="_blank" rel="noreferrer">
-          github.com/Stephen316
-        </a>
-      </footer>
+      <Footer />
     </div>
   );
 }

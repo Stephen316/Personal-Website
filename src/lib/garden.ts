@@ -1,3 +1,4 @@
+import { gardenHeight } from "./shoreline";
 import { drawStone, grainTile, Sand, stoneBox, type SandTile, type Stone } from "./sand";
 
 export const SAND = { r: 211, g: 183, b: 144 }; // the sand photo's mean colour
@@ -16,12 +17,8 @@ const STONE_IMAGES = [
 
 const RINGS = 4;
 
-// Two mossy stones within the first screen of sand, clear of the hero text,
-// the screen edges and the shoreline below. vh is the viewport height and
-// textRight is where the hero title ends: the stones sit beside the title,
-// shifted right as far as the big one's ripples need to clear it, and fall
-// back to above and below it only when the stone would then leave the
-// screen. `img` indexes STONE_IMAGES.
+// Keep the big stone beside the title on wide layouts and above the
+// stacked name on narrow ones. `img` indexes STONE_IMAGES.
 function layoutStones(w: number, vh: number, textRight: number): (Stone & { img: number })[] {
   const s = Math.min(w, vh) / 900;
   const at = (x: number, y: number, r: number, img: number) => ({
@@ -31,17 +28,17 @@ function layoutStones(w: number, vh: number, textRight: number): (Stone & { img:
     img,
     aspect: STONE_IMAGES[img].aspect,
   });
-  // Beside the title: placed and sized as in the design (Figma, "Home —
-  // Desktop", 1440 x 900), the big stone up right and the small one below the
-  // hint. Centred on where each boulder's outline sits there, not its image box.
-  const big = at(w * 0.772, vh * 0.494, 110 * s + 18, 0);
-  const shift = Math.max(0, textRight + 12 + ripples(big) - big.x);
-  if (big.x + shift + big.r * 1.12 + SPACING <= w) {
-    const placed = { ...big, x: big.x + shift };
-    return [placed, apart(placed, at(w * 0.396 + shift, vh * 0.781, 66 * s + 15, 1))];
+  if (w >= 760) {
+    // Scale down on tablets so the rings still clear the name and the
+    // stone itself stays inside the right edge.
+    const big = at(w * 0.772, vh * 0.494, 110 * s + 18, 0);
+    const space = w - textRight - 12 - (RINGS + 1) * SPACING;
+    big.r = Math.min(big.r, Math.max(48, space / 2.24));
+    big.x = Math.min(w - big.r * 1.12 - SPACING, Math.max(big.x, textRight + 12 + ripples(big)));
+    return [big, apart(big, at(w * 0.396, vh * 0.781, 66 * s + 15, 1))];
   }
-  const top = at(w * 0.62, vh * 0.16, 54 * s + 22, 0);
-  return [top, apart(top, at(w * 0.36, vh * 0.86, 42 * s + 18, 1))];
+  const top = at(w * 0.62, vh * 0.175, 45 * s + 19, 0);
+  return [top, apart(top, at(w * 0.36, vh * 0.84, 38 * s + 17, 1))];
 }
 
 // How far a stone's outermost ripple reaches from its centre.
@@ -183,7 +180,7 @@ export function startGarden(
     stoneCanvas.height = h * dpr;
     sand = new Sand(w, h, tile, SAND_SCALE);
     img = sandCtx.createImageData(w, h);
-    stones = layoutStones(w, innerHeight, textRight());
+    stones = layoutStones(w, gardenHeight(w, innerHeight), textRight());
     sand.buildMask(stones);
     sand.rakeStraight(SPACING);
     sand.rakeShore(shore.grooves, shore.at, SPACING);

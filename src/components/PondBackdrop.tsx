@@ -33,7 +33,7 @@ export function PondBackdrop() {
     const el = box.current;
     if (!el) return;
     const water = waiting ?? openWater();
-    if (!waiting) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 800, easing: "ease-out" });
+    if (!waiting && !matchMedia("(prefers-reduced-motion: reduce)").matches) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 800, easing: "ease-out" });
     waiting = null;
     el.append(water.canvas);
     // Left waiting rather than stopped, for a remount straight after (Strict
@@ -49,5 +49,5 @@ export function PondBackdrop() {
     };
   }, []);
 
-  return <div ref={box} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-20" />;
+  return <div ref={box} aria-hidden="true" className="open-water pointer-events-none fixed inset-0 -z-20" />;
 }

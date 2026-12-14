@@ -4,7 +4,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { startGarden } from "@/lib/garden";
 import { startPond } from "@/lib/pond";
 import SHORE_IMAGES from "@/lib/shore-images.json";
-import { groovesTop, placePiece, SHORE_PIECES, shoreAt, type ShorePiece } from "@/lib/shoreline";
+import { gardenHeight, sandHeight, groovesTop, placePiece, SHORE_PIECES, shoreAt, type ShorePiece } from "@/lib/shoreline";
 
 // The page background: the zen garden's sand on top of a koi pond. Both are
 // ordinary absolutely positioned layers in the page, so the browser scrolls
@@ -44,9 +44,11 @@ export function Scene() {
     };
     const layout = () => {
       w = innerWidth;
-      h = Math.round(innerHeight * 1.3);
+      h = sandHeight(w, innerHeight);
+      const garden = layer.parentElement!;
+      garden.style.setProperty("--garden-height", `${gardenHeight(w, innerHeight)}px`);
+      garden.style.setProperty("--sand-height", `${h}px`);
       amp = Math.min(innerHeight * 0.07, 70);
-      layer.style.height = `${h}px`;
       const pts = ["0px 0px", `${w}px 0px`];
       for (let i = 48; i >= 0; i--) {
         const x = (w * i) / 48;
@@ -62,9 +64,8 @@ export function Scene() {
         edge.style.setProperty("--s", String(w / 1440));
       }
     };
-    // The h1 is a full-width block, so measure its text, not the element.
     const titleRight = () => {
-      const title = document.querySelector("main h1");
+      const title = layer.parentElement?.querySelector(".hero h1");
       if (!title) return 0;
       const range = document.createRange();
       range.selectNodeContents(title);
@@ -100,12 +101,10 @@ export function Scene() {
 
   return (
     <>
-      <canvas
-        ref={floor}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-20 w-full bg-[#0a666a]"
-      />
-      <div ref={sandLayer} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[130vh] [&>canvas]:blur-[0.4px]">
+      <div aria-hidden="true" className="pond-floor pointer-events-none absolute inset-0 -z-20 overflow-hidden bg-water">
+        <canvas ref={floor} className="absolute inset-x-0 top-0 w-full" />
+      </div>
+      <div ref={sandLayer} aria-hidden="true" className="garden-sand pointer-events-none absolute inset-x-0 top-0 -z-10 [&>canvas]:blur-[0.4px]">
         <canvas ref={sand} className="absolute inset-0 h-full w-full" />
         <canvas ref={stones} className="absolute inset-0 h-full w-full" />
       </div>

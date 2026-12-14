@@ -1,13 +1,20 @@
 // The shoreline: the curve where the sand meets the pond, and the moss and
 // boulders laid along it in the design (Figma, "Home — Desktop", 1440 x 900).
 
-// The waterline in page px, for a viewport w wide and vh tall. The sand
-// covers 1.3 screens; the wave sits in the bottom of that, so it never cuts
-// through the hero or the stones.
+// Reserve enough room for both stones on short screens and for the
+// width-scaled boulders on wide ones.
+export function gardenHeight(w: number, vh: number) {
+  return Math.max(vh, w < 760 ? 680 : 480);
+}
+
+export function sandHeight(w: number, vh: number) {
+  return Math.round(gardenHeight(w, vh) + Math.max(vh * 0.3, w * 0.1875));
+}
+
 export function shoreAt(x: number, w: number, vh: number) {
   const amp = Math.min(vh * 0.07, 70);
   const u = x / w;
-  return Math.round(vh * 1.3) - amp * 1.15 + amp * (Math.sin(u * Math.PI * 2.2 + 0.8) * 0.7 + Math.sin(u * Math.PI * 4.6 + 2.1) * 0.3);
+  return sandHeight(w, vh) - amp * 1.15 + amp * (Math.sin(u * Math.PI * 2.2 + 0.8) * 0.7 + Math.sin(u * Math.PI * 4.6 + 2.1) * 0.3);
 }
 
 const DESIGN_W = 1440;

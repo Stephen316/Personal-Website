@@ -5,12 +5,12 @@
 :root {
   --sand: #e4d5b8;
   --ink: #2a241c;
-  --muted: #6b5f4d;
-  --moss: #4f6b2a;
-  --card: rgb(248 242 229 / 0.9);
-  --card-line: #d8c8a6;
+  --muted: #314d49;
+  --moss: #244e36;
+  --card: rgb(249 253 242 / 0.73);
+  --card-line: rgb(255 255 255 / 0.55);
   --foam: #f4fbf8;
-  --water: rgb(96 222 231); /* the open pond's light, averaged: what it blurs to */
+  --water: #19696d;
   color-scheme: light;
 }
 
@@ -40,7 +40,208 @@ body:has(.pond-page) {
   background: var(--water);
 }
 
-:focus-visible {
-  outline: 2px solid var(--moss);
-  outline-offset: 2px;
+.site-frame {
+  --header-height: clamp(4rem, 7vw, 6rem);
+  width: min(88%, 72rem);
+  margin-inline: auto;
+}
+
+.nav-link,
+.project-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  text-underline-offset: 0.3em;
+}
+
+.nav-link:hover,
+.project-link {
+  text-decoration: underline;
+}
+
+.project-link {
+  text-decoration-color: rgb(26 63 58 / 0.5);
+}
+
+.project-link:hover {
+  color: var(--moss);
+  text-decoration-color: currentColor;
+}
+
+/* The scene sets these heights from the same measurements as the shoreline. */
+.garden {
+  --garden-height: max(100dvh, 480px);
+  --sand-height: calc(var(--garden-height) + max(30dvh, 18.75vw));
+  --shore-gap: calc(7.5vw + 2.5rem);
+  isolation: isolate;
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: calc(var(--garden-height) - var(--header-height));
+  padding-bottom: min(20dvh, 12rem);
+  margin-bottom: calc(var(--sand-height) - var(--garden-height) + var(--shore-gap));
+}
+
+.hero h1 {
+  font-size: clamp(3.75rem, 7.6vw, 7.5rem);
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+}
+
+.hero p {
+  color: #382f22;
+}
+
+.jump-link {
+  border-bottom: 1px solid currentColor;
+}
+
+.garden-sand {
+  height: var(--sand-height);
+  background: #e7d2af;
+}
+
+/* Soften the grooves locally, leaving the stone shadows and ripples intact. */
+.garden-sand canvas:first-child {
+  mask-image: radial-gradient(ellipse 52% 32% at 20% 33%, #0005, #0009 52%, black 85%);
+}
+
+@media (width < 760px) {
+  .garden {
+    --garden-height: max(100dvh, 680px);
+  }
+
+  .hero {
+    padding-bottom: var(--header-height);
+  }
+
+  .hero h1 {
+    font-size: clamp(3.75rem, min(20vw, 10.5dvh), 6rem);
+    max-width: 5em;
+    line-height: 0.9;
+  }
+
+  .hero p {
+    font-size: clamp(1rem, 4.5vw, 1.1875rem);
+  }
+
+  .garden-sand canvas:first-child {
+    mask-image: radial-gradient(ellipse 90% 25% at 32% 38%, #0005, #0008 53%, black);
+  }
+}
+
+/* Shade the water most where unboxed text sits, letting the changing
+   surface and fish shine through on the open side of the pond. */
+.pond-floor::after,
+.open-water::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.pond-floor::after {
+  --column: max(6vw, 50% - 36rem);
+  background:
+    radial-gradient(ellipse 32rem 15rem at calc(var(--column) + 5rem) calc(var(--sand-height) + var(--shore-gap) + 1.5rem), rgb(0 40 44 / 0.69) 20%, transparent),
+    radial-gradient(ellipse 35rem 16rem at calc(var(--column) + 6rem) calc(100% - 3rem), rgb(0 36 42 / 0.74) 20%, transparent),
+    rgb(0 64 58 / 0.14);
+}
+
+.open-water::after {
+  background:
+    linear-gradient(rgb(0 34 39 / 0.66) 3rem, transparent 17rem),
+    linear-gradient(95deg, rgb(0 40 44 / 0.72) 35%, rgb(0 57 57 / 0.2));
+}
+
+.section-title {
+  color: var(--foam);
+  font: 600 clamp(2.5rem, 4vw, 3.5rem)/1.08 var(--font-cormorant);
+  letter-spacing: -0.025em;
+}
+
+.project-title {
+  font-size: clamp(2.75rem, 13vw, 6rem);
+}
+
+.glass-panel {
+  --inset: clamp(1.25rem, 3vw, 2rem);
+  padding: var(--inset);
+  color: #182f2c;
+  background: var(--card);
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px var(--card-line), 0 8px 26px rgb(3 32 32 / 0.12);
+  backdrop-filter: blur(24px);
+}
+
+.glass-panel.with-lens {
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--card-line);
+}
+
+.project-heading {
+  font: 600 clamp(1.625rem, 2.5vw, 2rem)/1.1 var(--font-cormorant);
+  letter-spacing: -0.02em;
+}
+
+.project-summary {
+  line-height: 1.65;
+}
+
+/* Separators sit in the gaps so wrapping never splits a technology name
+   or leaves a stray dot at either end of a line. */
+.project-stack {
+  column-gap: 1.5rem;
+}
+
+.project-stack li {
+  pointer-events: none;
+  position: relative;
+}
+
+.project-stack li::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 0.6875rem);
+  width: 0.125rem;
+  height: 0.125rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.project-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+}
+
+.card-arrow {
+  top: calc(var(--inset) + 0.18em);
+  right: var(--inset);
+}
+
+.project-card:has(.project-name:is(:hover, :focus-visible)) .glass-panel {
+  background: rgb(249 253 242 / 0.84);
+}
+
+.project-card:has(.project-name:is(:hover, :focus-visible)) .card-arrow {
+  translate: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project-card .glass-panel,
+  .card-arrow {
+    transition: background-color 200ms, translate 200ms;
+  }
+}
+
+a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
 }

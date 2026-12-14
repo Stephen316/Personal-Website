@@ -6,6 +6,8 @@ import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { GlassCard } from "@/components/GlassCard";
 import { handOff, openWater } from "@/components/PondBackdrop";
+import { ProjectInfo } from "@/components/ProjectInfo";
+import { Arrow } from "@/components/SiteFrame";
 import { ProjectView } from "@/components/ProjectView";
 import { projects, type Project } from "@/content/site";
 import { SCATTER_EVENT } from "@/lib/koi";
@@ -25,27 +27,15 @@ export function ProjectCards() {
   const router = useRouter();
   const [opening, setOpening] = useState<Opening | null>(null);
 
-  // Capture phase, so the title's Link sees the click already handled. The
-  // card's own outbound links, and new-tab clicks, are left as links.
-  const open = (e: MouseEvent<HTMLElement>, p: Project) => {
+  const open = (e: MouseEvent<HTMLAnchorElement>, p: Project) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const link = (e.target as Element).closest("a");
-    if (link && !link.hasAttribute("data-open")) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     e.preventDefault();
     if (opening) return;
-    // GlassCard draws its content twice (a sizing copy and the glass); the
-    // glass's, the visible one, is measured.
-    const name = [...e.currentTarget.querySelectorAll("h3")].at(-1);
-    if (!name || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      router.push(href(p));
-      return;
-    }
-    const range = document.createRange();
-    range.selectNodeContents(name);
-    const text = range.getBoundingClientRect();
+    const name = e.currentTarget;
     const box = name.getBoundingClientRect();
     const cs = getComputedStyle(name);
-    setOpening({ project: p, from: new DOMRect(text.left, box.top, text.width, box.height), fromSize: parseFloat(cs.fontSize), fromLine: box.height });
+    setOpening({ project: p, from: box, fromSize: parseFloat(cs.fontSize), fromLine: parseFloat(cs.lineHeight) });
   };
 
   // Next keeps this page, hidden, for the back button. Once the project page
@@ -55,32 +45,17 @@ export function ProjectCards() {
 
   return (
     <>
-      <ol className="grid max-w-3xl gap-4">
+      <ol className="grid max-w-3xl gap-5 sm:gap-6">
         {projects.map((p) => (
-          <li key={p.slug} onClickCapture={(e) => open(e, p)} className="cursor-pointer">
+          <li key={p.slug} className="project-card">
             <GlassCard>
-              <div className="flex flex-col gap-3 p-6 text-ink">
-                <h3 className={`font-display text-2xl font-semibold ${opening?.project === p ? "invisible" : ""}`}>
-                  <Link href={href(p)} data-open="">
-                    {p.name}
-                  </Link>
-                </h3>
-                <p className="leading-relaxed text-muted">{p.summary}</p>
-                <p className="font-mono text-xs text-muted">{p.stack.join(" · ")}</p>
-                <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-sm">
-                  {p.links.map((l) => (
-                    <a
-                      key={l.href}
-                      href={l.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-medium underline decoration-ink/30 underline-offset-4 transition-colors hover:text-moss hover:decoration-moss"
-                    >
-                      {l.label} ↗
-                    </a>
-                  ))}
-                </div>
-              </div>
+              <h3 className={`project-heading mb-3 ${opening?.project === p ? "invisible" : ""}`}>
+                <Link href={href(p)} onClick={(e) => open(e, p)} className="project-name inline-block">
+                  {p.name}
+                  <Arrow className="card-arrow absolute size-6" />
+                </Link>
+              </h3>
+              <ProjectInfo project={p} />
             </GlassCard>
           </li>
         ))}
@@ -181,16 +156,16 @@ function OpeningProject({ opening, onDone, onLeft }: { opening: Opening; onDone:
         className="absolute inset-x-0 top-0 overflow-hidden"
         style={{ maskImage: `linear-gradient(transparent, black ${EDGE}px)`, transform: "translateY(100vh)" }}
       >
-        <div ref={pond} className="absolute inset-x-0 top-0 bg-water" />
+        <div ref={pond} className="open-water absolute inset-x-0 top-0 bg-water" />
       </div>
       <div ref={view} inert className="absolute inset-0 flex flex-col overflow-hidden opacity-0">
         <ProjectView project={opening.project} titleRef={title} hideTitle />
       </div>
       <div ref={flight} className="absolute origin-top-left leading-none will-change-transform">
-        <span ref={asCard} className="absolute top-0 left-0 font-display font-semibold whitespace-nowrap text-ink">
+        <span ref={asCard} className="absolute top-0 left-0 font-display font-semibold tracking-[-0.02em] whitespace-nowrap text-[#182f2c]">
           {opening.project.name}
         </span>
-        <span ref={asTitle} className="absolute inset-x-0 top-0 font-signature text-foam italic opacity-0 [text-shadow:0_1px_8px_rgb(0_40_45/0.5)]">
+        <span ref={asTitle} className="absolute inset-x-0 top-0 font-signature text-foam italic opacity-0">
           {opening.project.name}
         </span>
       </div>
