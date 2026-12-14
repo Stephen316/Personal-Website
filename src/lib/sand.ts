@@ -130,10 +130,40 @@ export class Sand {
     d.y1 = Math.max(d.y1, y1);
   }
 
-  // Straight lines across everything, the classic starting state.
-  rakeStraight(spacing: number) {
+  // Start with gently sweeping parallel furrows. Merge the oval distances
+  // with a smooth minimum so one set of grooves flows around the whole group.
+  rakeGarden(stones: Stone[], spacing: number, vh: number) {
     const { w, h, height } = this;
-    for (let y = 0; y < h; y++) height.fill(AMP * Math.cos((TAU * y) / spacing), y * w, (y + 1) * w);
+    const k = TAU / spacing;
+    const blend = stones[0].r * 0.85;
+    const width = Math.min(7 * spacing, stones[0].r * 0.89);
+    const reach = 2 * stones[0].r + width;
+    for (let x = 0; x < w; x++) {
+      const t = x / w;
+      const sweep = vh * (0.89 + 0.06 * Math.cos(7.5 * t + 0.35) - 0.082 * t);
+      const upper = vh * (0.11 + 0.085 * Math.cos(5.5 * t + 0.9));
+      for (let y = 0; y < h; y++) {
+        const lower = y - sweep;
+        const top = y - upper;
+        const v = Math.abs(top) < Math.abs(lower) ? top : lower;
+        const strength = Math.min(1, Math.max(0, 5.7 - Math.abs(v) / spacing));
+        const i = y * w + x;
+        height[i] = AMP * (0.08 + strength * (v === top ? 0.27 : 0.47)) * Math.cos(k * v);
+        if (Math.abs(x - stones[0].x) > reach || Math.abs(y - stones[0].y) > reach) continue;
+        let distance = Infinity;
+        for (const stone of stones) {
+          const dx = x - stone.x;
+          const dy = y - stone.y;
+          const radius = Math.sqrt(dx * dx + dy * dy);
+          const oval = Math.sqrt(dx * dx + dy * dy / (stone.aspect * stone.aspect));
+          const d = radius * (1 - 1.07 * stone.r / Math.max(oval, 0.001));
+          const overlap = Math.max(0, blend - Math.abs(d - distance));
+          distance = Math.min(d, distance) - overlap * overlap / (4 * blend);
+        }
+        const fade = Math.max(0, Math.min(1, (width - distance) / spacing));
+        height[i] += (AMP * Math.cos(k * distance) - height[i]) * fade;
+      }
+    }
     this.mark(0, 0, w - 1, h - 1);
   }
 
@@ -278,35 +308,6 @@ export class Sand {
     this.mark(rx0, ry0, rx1, ry1);
   }
 
-  // Concentric ripples raked around a stone.
-  ring(stone: Stone, spacing: number, count: number) {
-    const { w, h, height, mask } = this;
-    const inner = stone.r * 1.12;
-    const width = count * spacing;
-    const outer = inner + width;
-    const x0 = Math.max(1, Math.floor(stone.x - outer));
-    const x1 = Math.min(w - 2, Math.ceil(stone.x + outer));
-    const y0 = Math.max(1, Math.floor(stone.y - outer));
-    const y1 = Math.min(h - 2, Math.ceil(stone.y + outer));
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        const k = y * w + x;
-        if (mask[k]) continue;
-        // Distance out from the oval along the ray from its centre: hugs the
-        // stone up close and rounds out into circles further away.
-        const dx = x - stone.x;
-        const dy = y - stone.y;
-        const q = Math.hypot(dx / inner, dy / (inner * stone.aspect));
-        const v = q ? Math.hypot(dx, dy) * (1 - 1 / q) : -inner;
-        if (v < -spacing * 0.5 || v > width) continue;
-        const target = AMP * Math.cos((TAU * v) / spacing);
-        const a = Math.max(0, Math.min(1, (width - v) / (spacing * 0.75)));
-        height[k] += (target - height[k]) * a;
-      }
-    }
-    if (x1 >= x0 && y1 >= y0) this.mark(x0, y0, x1, y1);
-  }
-
   // Grooves raked along the shore: parallel to `top` (the y where they begin
   // at each x) from there down to the waterline. Spacing is measured square
   // to the curve, so they keep their width where it slopes.
@@ -422,9 +423,10 @@ export class Sand {
         const s = lit * (1 - 0.52 * a);
         const t = row + tileCol[x];
         const i = k * 4;
-        data[i] = tex[t] * s * (1 - 0.05 * a);
-        data[i + 1] = tex[t + 1] * s;
-        data[i + 2] = tex[t + 2] * s * (1 + 0.1 * a);
+        // Pale quartz with the variation of the original warm sand tile.
+        data[i] = (231 + (tex[t] - 211) * 0.72) * s * (1 - 0.05 * a);
+        data[i + 1] = (222 + (tex[t + 1] - 183) * 0.72) * s;
+        data[i + 2] = (202 + (tex[t + 2] - 144) * 0.72) * s * (1 + 0.1 * a);
         data[i + 3] = 255;
       }
     }

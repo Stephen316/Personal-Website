@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Blossoms } from "./Blossoms";
 import { startGarden } from "@/lib/garden";
 import { startPond } from "@/lib/pond";
 import SHORE_IMAGES from "@/lib/shore-images.json";
@@ -63,13 +64,6 @@ export function Scene() {
         edge.style.setProperty("--s", String(w / 1440));
       }
     };
-    const titleRight = () => {
-      const title = layer.parentElement?.querySelector(".hero h1");
-      if (!title) return 0;
-      const range = document.createRange();
-      range.selectNodeContents(title);
-      return range.getBoundingClientRect().right;
-    };
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let stopGarden = () => {};
     let stopPond = () => {};
@@ -81,7 +75,7 @@ export function Scene() {
       started = true;
       layout();
       addEventListener("resize", layout);
-      stopGarden = startGarden(sandCanvas, stoneCanvas, () => ({ w, h }), (x, y) => y < shore(x) - 4, titleRight, {
+      stopGarden = startGarden(sandCanvas, stoneCanvas, () => ({ w, h }), (x, y) => y < shore(x) - 4, {
         at: shore,
         grooves: (x) => groovesTop(x, w, innerHeight),
       });
@@ -108,8 +102,9 @@ export function Scene() {
         <canvas ref={floor} className="absolute inset-x-0 top-0 w-full" />
       </div>
       <div ref={sandLayer} aria-hidden="true" className="garden-sand pointer-events-none absolute inset-x-0 top-0 -z-10">
-        <canvas ref={sand} className="absolute inset-0 h-full w-full blur-[0.4px]" />
+        <canvas ref={sand} className="sand-grain absolute inset-0 h-full w-full" />
         <canvas ref={stones} className="absolute inset-0 h-full w-full" />
+        <Blossoms />
       </div>
       <div ref={shoreLayer} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-[5] overflow-hidden">
         {UNDER.map((p, i) => (

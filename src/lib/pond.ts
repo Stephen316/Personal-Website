@@ -395,7 +395,7 @@ void main() {
   vec2 grad = gSwell + gLip - wave / LENS;
   vec2 fw = w - gSwell * LENS - gLip * 260.0 + wave;
 
-  // Floor: weathered plaster with algae, lit by turquoise ambient light and
+  // Floor: weathered plaster with algae, lit by jade ambient light and
   // the caustic filaments.
   // The noise is one 512 px tile. A second lookup, turned 37 degrees at a
   // scale that never lines up with the first, keeps the plaster from
@@ -408,9 +408,9 @@ void main() {
   vec3 albedo = mix(vec3(0.82, 0.88, 0.88), vec3(0.64, 0.72, 0.72), n1.r) * (0.9 + 0.14 * grain);
   float algae = smoothstep(0.5, 0.72, n2.b) * (0.65 + 0.35 * n1.g);
   albedo = mix(albedo, vec3(0.36, 0.5, 0.28), algae * 0.75);
-  vec3 water = mix(vec3(0.02, 0.66, 0.78), vec3(0.07, 0.9, 0.98), smoothstep(0.42, 0.72, n2.a));
+  vec3 water = mix(vec3(0.044, 0.15, 0.125), vec3(0.13, 0.32, 0.26), smoothstep(0.42, 0.72, n2.a));
   float light = texture2D(uCaustics, band(fw)).r * uLight.x;
-  vec3 col = albedo * (water * uLight.y + vec3(0.68, 1.0, 1.05) * light * uLight.z);
+  vec3 col = albedo * (water * uLight.y + vec3(0.69, 0.85, 0.7) * min(light, 2.4) * uLight.z);
 
   // Filmic response: highlights roll off instead of clipping flat.
   col = vec3(1.0) - exp(-col * 1.3);
@@ -420,7 +420,7 @@ void main() {
   vec3 hlf = normalize(normalize(vec3(-0.45, 0.6, 0.66)) + vec3(0.0, 0.0, 1.0));
   float spec = pow(max(dot(n, hlf), 0.0), 70.0);
   float fresnel = pow(1.0 - n.z, 2.0);
-  col += vec3(1.0) * spec * 0.6 + vec3(0.85, 1.0, 0.98) * fresnel * 0.45;
+  col += vec3(1.0) * spec * 0.25 + vec3(0.85, 1.0, 0.98) * fresnel * 0.45;
   float depth = w.y - shoreY(w.x);
   col += vec3(1.0) * exp(-max(depth, 0.0) / 3.5) * 0.4;
   gl_FragColor = vec4(col, 1.0);
@@ -585,10 +585,9 @@ const CAUSTIC_GRID = 6; // page px between caustic mesh vertices, at full qualit
 const CAUSTIC_PAD = 140; // mesh overhang past the band: light can land from outside it
 // Floor light is linear: ambient sky through the water, plus sunlight that
 // averages 1 and is only moved around by the ripples, never added or thrown
-// away. Tuned, with the bloom, to the design's water: mean colour and
-// luminance percentiles measured in the same patch of both at 1440 x 900.
+// away. Keep the brightest reflections subdued beneath the lettering.
 const AMBIENT = 1.12;
-const SUN = 0.7;
+const SUN = 0.14;
 // The design's "Pond blur" over the pond, under the koi: a 3 px Gaussian
 // (CSS blur(3px)), in page px.
 const POND_BLUR = 3;

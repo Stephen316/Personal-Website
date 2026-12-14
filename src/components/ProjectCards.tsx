@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
+import { Arrow } from "./SiteFrame";
 import { GlassCard } from "@/components/GlassCard";
 import { handOff, takeReturn, takeWater } from "@/components/PondBackdrop";
 import { ProjectInfo } from "@/components/ProjectInfo";
@@ -56,14 +57,15 @@ export function ProjectCards() {
 
   return (
     <>
-      <ol ref={onListReady} inert={!!flight} className="grid max-w-3xl gap-4">
+      <ol ref={onListReady} inert={!!flight} className="project-list">
         {projects.map((p) => (
           <li key={p.slug} data-project={p.slug} className={`project-card ${flight?.project === p ? "opacity-0" : ""}`}>
             <GlassCard>
-              <h3 className="project-heading mb-3">
+              <h3 className="project-heading">
                 <Link href={href(p)} onClick={(e) => open(e, p)} className="project-name inline-block">
                   {p.name}
                 </Link>
+                <span className="open-project"><Arrow direction="right" /></span>
               </h3>
               <ProjectInfo project={p} />
             </GlassCard>
@@ -164,7 +166,7 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
         { opacity: 1, offset: 0.25 },
         { maskSize: `${radius * 3}px ${radius * 3}px`, opacity: 1 },
       ], 0, 610, "cubic-bezier(0.34,0.12,0.22,1)");
-      root.querySelectorAll("header, main > a, .project-about, footer").forEach((el, i) => {
+      root.querySelectorAll("header, main > a, .project-about, footer, .next-project").forEach((el, i) => {
         run(el, [{ opacity: 0, transform: move(0, i < 2 ? -10 : 24) }, { opacity: 1, transform: "none" }], 290 + i * 40, 350, "ease-out");
       });
 

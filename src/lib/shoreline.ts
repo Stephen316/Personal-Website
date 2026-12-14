@@ -8,7 +8,8 @@ export function gardenHeight(w: number, vh: number) {
 }
 
 export function sandHeight(w: number, vh: number) {
-  return Math.round(gardenHeight(w, vh) + Math.max(vh * 0.3, w * 0.1875));
+  // Keep the taller raked bank below the controls on wide screens.
+  return Math.round(gardenHeight(w, vh) + Math.max(vh * 0.3, w * 0.24 + vh * 0.07));
 }
 
 // The moss scales with width. Limit the bend on tall screens so adjacent
@@ -81,14 +82,14 @@ export const SHORE_PIECES: ShorePiece[] = [
 ];
 
 // Where a piece goes on a page w x vh: scaled with the width, and pinned to
-// the waterline under its centre, so it sits on the shore as in the design
-// (exactly so at 1440 x 900) however the wave is stretched.
+// the waterline under its centre. The original drawing ended at y=1170.
 export function placePiece(p: ShorePiece, w: number, vh: number) {
   const s = w / DESIGN_W;
   const [left, top, bw, bh] = p.box;
   const cx = left + bw / 2;
   const cy = top + bh / 2;
   const x = cx * s;
-  const y = shoreAt(x, w, vh) + (cy - shoreAt(cx, DESIGN_W, DESIGN_VH)) * s;
+  const designWaterline = shoreAt(cx, DESIGN_W, DESIGN_VH) - sandHeight(DESIGN_W, DESIGN_VH) + 1170;
+  const y = shoreAt(x, w, vh) + (cy - designWaterline) * s;
   return { left: x - (bw * s) / 2, top: y - (bh * s) / 2, width: bw * s, height: bh * s };
 }

@@ -1,15 +1,16 @@
 @import "tailwindcss";
-/* liquid-glass-react styles its layers with Tailwind class names. */
 @source "../../node_modules/liquid-glass-react/dist";
 
 :root {
-  --sand: #e4d5b8;
-  --ink: #2a241c;
-  --muted: #574e40;
-  --moss: #365226;
-  --foam: #f4fbf8;
-  --water: #60dee7;
-  --pond-ink: #123d40;
+  --sand: #e7deca;
+  --ink: #292820;
+  --muted: #42483e;
+  --moss: #385139;
+  --water: #20453c;
+  --paper: #fffcf0;
+  --seal: #ad3824;
+  --gutter: clamp(24px, 5vw, 104px);
+  --ease: cubic-bezier(.22, 1, .36, 1);
   color-scheme: light;
 }
 
@@ -17,198 +18,298 @@
   --color-sand: var(--sand);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
-  --color-moss: var(--moss);
-  --color-foam: var(--foam);
   --color-water: var(--water);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-cormorant);
   --font-signature: var(--font-instrument-serif);
 }
 
 body {
   background: var(--sand);
   color: var(--ink);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-geist-sans), sans-serif;
 }
 
-body:has(.pond-page) {
-  background: var(--water);
-}
+body:has(.pond-page) { background: var(--water); }
+.pond-floor, .pond-page > [aria-hidden], .flight-water { background: radial-gradient(ellipse at 75% 15%, #346150, var(--water) 75%); }
+a:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
+button { cursor: pointer; }
+.arrow { width: 1.15em; height: 1.15em; flex: none; }
+.arrow.up-right { rotate: -45deg; }
+.arrow.down { rotate: 90deg; }
+.arrow.up { rotate: -90deg; }
 
-.site-frame {
-  width: min(100%, 64rem);
-  margin-left: max(0px, 50% - 588px);
-  padding-inline: 1rem;
+.masthead, .garden-tools, .site-frame {
+  width: min(calc(100% - var(--gutter) * 2), 1600px);
+  margin-inline: auto;
 }
-
-@media (width >= 640px) {
-  .site-frame { padding-inline: 1.5rem; }
-}
-
-.nav-link,
-.project-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  text-underline-offset: 0.3em;
-}
-
-.nav-link:hover,
-.project-link {
-  text-decoration: underline;
-}
-
-.project-link {
-  text-decoration-color: rgb(42 36 28 / 0.35);
-}
-
-.project-link:hover {
-  color: var(--moss);
-  text-decoration-color: currentColor;
-}
-
-/* The scene sets these heights from the same measurements as the shoreline. */
-.garden {
-  --garden-height: max(100dvh, 480px);
-  --sand-height: calc(var(--garden-height) + max(30dvh, 18.75vw));
-  isolation: isolate;
-}
-
-.garden-sand {
-  height: var(--sand-height);
-  background: var(--sand);
-}
-
-.hero {
+.masthead, .masthead nav, .masthead a, .garden-tools, .garden-tools button,
+.rake-tools, footer, .nav-link, .project-link {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: calc(var(--garden-height) - 4rem);
-  padding-bottom: min(26dvh, 13rem);
-  margin-bottom: calc(var(--sand-height) - var(--garden-height) + 7vw + 1.5rem);
+  align-items: center;
 }
-
-@media (width < 760px) {
-  .garden { --garden-height: max(100dvh, 680px); }
-  .hero { padding-bottom: 6rem; }
-}
-
-@media (640px <= width < 1160px) {
-  .hero h1 { font-size: 8vw; }
-}
-
-/* Dark lettering sits directly on the moving, full-brightness water. */
-.project-view,
-.section-title,
-footer {
-  color: var(--pond-ink);
-}
-
-.section-title {
-  font: 600 1.875rem/1.2 var(--font-cormorant);
-}
-
-.project-title {
-  font-size: clamp(2.5rem, 14vw, 6rem);
-}
-
-.glass-panel {
-  color: var(--ink);
-  background: rgb(255 255 255 / 0.56);
-  border-radius: 20px;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.42);
-  backdrop-filter: blur(20px) saturate(115%);
-}
-
-.glass-panel.with-lens {
-  backdrop-filter: none;
-}
-
-.project-heading {
-  font: 600 1.5rem/2rem var(--font-cormorant);
-}
-
-/* Separators live in the gaps and clip at the start of wrapped lines. */
-.project-stack { column-gap: 1.5rem; }
-.project-stack li {
-  pointer-events: none;
+.masthead {
   position: relative;
+  gap: clamp(36px, 4vw, 76px);
+  padding-block: clamp(22px, 4vh, 60px);
+  font-size: 15px;
+  font-weight: 500;
+  z-index: 1;
 }
-
-.project-stack li::before {
+.garden > .masthead { position: absolute; inset: 0 0 auto; }
+.symbol { width: 48px; }
+.masthead nav { gap: clamp(24px, 2.8vw, 60px); }
+.masthead nav a, .nav-link, .project-link {
+  position: relative;
+  gap: 5px;
+  min-height: 44px;
+}
+.masthead nav a::after {
   content: "";
   position: absolute;
-  top: 50%;
-  right: calc(100% + 0.6875rem);
-  width: 0.125rem;
-  height: 0.125rem;
+  bottom: 6px;
+  width: 100%;
+  height: 1.5px;
+  background: var(--seal);
+  scale: 0 1;
+  transform-origin: left;
+}
+.masthead nav a:is([aria-current], :hover, :focus-visible)::after { scale: 1; }
+.garden {
+  --garden-height: max(100dvh, 480px);
+  --sand-height: calc(var(--garden-height) + max(30dvh, 24vw + 7dvh));
+  isolation: isolate;
+}
+.garden-sand { height: var(--sand-height); background: var(--sand); }
+.hero {
+  position: relative;
+  display: grid;
+  align-items: center;
+  height: var(--garden-height);
+  margin-bottom: calc(var(--sand-height) - var(--garden-height) + 10vw + 2rem);
+}
+.hero:has(.rake[aria-pressed=true]) { touch-action: none; }
+.introduction {
+  width: fit-content;
+  margin-left: max(10.3vw, 50% - 700px);
+  padding-bottom: 1vh;
+}
+.signature, .section-title, .project-heading, .project-title {
+  font: normal 400 1em/1 var(--font-instrument-serif), Georgia, serif;
+  letter-spacing: -.028em;
+}
+.signature {
+  font-size: min(11.25vw, 17.5vh, 216px);
+  line-height: .87;
+  margin-left: -.035em;
+}
+.signature em { display: block; position: relative; }
+.seal {
+  display: inline-block;
+  vertical-align: baseline;
+  transform: rotate(4deg);
+  width: .208em;
+  margin-left: .14em;
+  color: var(--seal);
+}
+.introduction p {
+  margin-top: clamp(24px, 4vh, 48px);
+  max-width: min(34vw, 23em);
+  font-size: clamp(16px, 1.34vw, 22px);
+  line-height: 1.55;
+  letter-spacing: -.016em;
+  color: #39392e;
+  text-wrap: balance;
+}
+.garden-tools {
+  position: absolute;
+  inset: auto 0 clamp(22px, 4vh, 64px);
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 500;
+}
+.garden-tools button { gap: 11px; min-height: 44px; }
+.garden-tools button:hover { color: var(--seal); }
+.rake-tools { gap: 17px; }
+.rake-tools::before { content: ""; order: 1; width: 1px; height: 16px; background: #28271d55; }
+.reset { order: 2; justify-content: center; padding-inline: 9px; margin-left: -9px; }
+.touch-tip { display: none; }
+.scroll-cue {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid #362e2280;
   border-radius: 50%;
-  background: currentColor;
+  width: 46px;
+  height: 46px;
+  font-size: 20px;
+}
+.sound-wave { display: flex; gap: 2px; align-items: center; height: 24px; }
+.sound-wave i { width: 2px; height: 5px; background: currentColor; border-radius: 2px; }
+.sound-wave i:nth-child(2n) { height: 12px; animation-delay: -.6s; }
+.sound-wave i:nth-child(3n) { height: 18px; animation-delay: -.25s; }
+.sound-wave i:nth-child(5) { height: 8px; animation-delay: -.45s; }
+.sound[aria-pressed=true] .sound-wave { color: var(--seal); }
+
+/* Light, the overhead cherry bough, and the petals lie above both canvases. */
+.blossoms {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--garden-height);
+  background: radial-gradient(ellipse at 38% 36%, #fff8df36, transparent 62%),
+    radial-gradient(ellipse at 99% 8%, #41280b21, transparent 39%);
+}
+.shade, .bough {
+  position: absolute;
+  background: url(/garden/cherry.webp) center / contain no-repeat;
+  aspect-ratio: 1.5;
+}
+.bough {
+  right: -3%;
+  top: -4%;
+  width: min(45vw, 68vh);
+  transform-origin: 95% 10%;
+  filter: saturate(.86) drop-shadow(15px 34px 14px rgb(52 32 19 / 31%));
+}
+.shade {
+  width: 52vw;
+  left: -21%;
+  bottom: -7%;
+  rotate: 172deg;
+  opacity: .16;
+  filter: brightness(.18) blur(6px);
+}
+.petal {
+  position: absolute;
+  display: block;
+  background: center / contain no-repeat;
+  aspect-ratio: 1;
+  filter: drop-shadow(1px 2px 1.2px rgb(69 40 14 / 34%));
+}
+.fall { display: none; position: absolute; top: 8%; }
+.fall .petal { width: clamp(13px, 1.5vw, 28px); }
+@media (hover: none), (pointer: coarse) {
+  .mouse-tip { display: none; }
+  .touch-tip { display: inline; }
+}
+@media (width < 760px) {
+  .garden { --garden-height: max(100dvh, 680px); }
+  .masthead { font-size: 13px; gap: 24px; padding-block: 18px; }
+  .symbol { width: 37px; }
+  .masthead nav { gap: 19px; }
+  .introduction { align-self: start; margin: max(124px, calc(var(--garden-height) * .17)) 0 0 9vw; }
+  .signature { font-size: min(21vw, calc(var(--garden-height) * .117)); line-height: .91; }
+  .introduction p { max-width: min(79vw, 23em); font-size: 15px; margin-top: 21px; }
+  .bough { width: min(55vw, 30vh); right: -14%; top: 8%; rotate: -6deg; mask-image: linear-gradient(transparent, black 10%); filter: drop-shadow(6px 13px 8px #55390f42); }
+  .shade { width: 88vw; bottom: -5%; left: -33%; }
+  .blossoms > .petal { scale: .74; }
+  .blossoms > .petal:nth-last-of-type(-n+2) { display: none; }
+  .blossoms > .petal:nth-child(-n+6), .blossoms > .petal:nth-child(14), .blossoms > .petal:nth-child(15) { display: none; }
+  .garden-tools { font-size: 13px; bottom: 19px; }
+  .rake-tools { gap: 11px; }
+  .garden-tools button { gap: 7px; }
+  .scroll-cue { width: 39px; height: 39px; font-size: 16px; left: 55%; }
+}
+@media (width < 370px) {
+  :root { --gutter: 16px; }
+  .rake-tools::before { display: none; }
+  .scroll-cue { left: 56%; width: 32px; height: 32px; }
 }
 
+/* The project list and detail use identical text widths during the flight. */
+.project-index, .project-view main, footer.site-frame { max-width: 860px; }
+.project-index { padding-bottom: 6rem; scroll-margin-top: 6vh; }
+.project-index, .project-view, footer { color: var(--paper); }
+.project-list { display: grid; gap: 20px; }
+.section-title, .project-title { font-size: clamp(62px, 8vw, 110px); margin-bottom: 36px; }
+.project-title { font-size: clamp(45px, 11vw, 104px); font-style: italic; }
+.glass-panel {
+  background: rgb(255 254 242 / .84);
+  color: var(--ink);
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px #fff9;
+  backdrop-filter: blur(20px);
+}
+.glass-panel.with-lens { backdrop-filter: none; }
+.panel-copy { padding: clamp(22px, 3.2vw, 40px); }
+.project-heading {
+  font-size: clamp(32px, 4vw, 48px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: .42em;
+}
 .project-name::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: 20px;
 }
-
-a:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 4px;
+.open-project { font-size: .6em; pointer-events: none; }
+.project-card:has(.project-name:is(:hover, :focus-visible)) .open-project { translate: 6px; }
+.project-stack { column-gap: 1.5rem; }
+.project-stack li { pointer-events: none; position: relative; }
+.project-stack li::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc(100% + .6875rem);
+  width: .125rem;
+  height: .125rem;
+  border-radius: 50%;
+  background: currentColor;
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .hero h1, .hero p {
-    animation: settle 750ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-  }
-
-  .hero p { animation-delay: 110ms; }
-
-  .project-card {
-    transition: translate 360ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .project-card:has(.project-name:is(:hover, :focus-visible)) {
-    translate: 0 -4px;
-  }
-
-  .project-card .glass-panel::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    border-radius: inherit;
-    background: linear-gradient(115deg, transparent 40%, rgb(255 255 255 / 0.32), transparent 60%) 100% 0 / 300% 100%;
-  }
-
-  .project-card:has(.project-name:is(:hover, :focus-visible)) .glass-panel::before {
-    animation: glint 850ms ease-out;
-  }
+.project-link { color: var(--ink); }
+.project-link, .nav-link:hover { text-decoration: underline; text-underline-offset: .3em; }
+.project-link:hover { color: var(--moss); }
+.project-view .nav-link { width: fit-content; }
+.project-about .section-title { font-size: 46px; }
+.project-about .project-heading { font-size: 32px; }
+.next-project { margin: 32px 0 0 auto; gap: 14px; font-size: 14px; }
+.next-project span { font: italic 30px var(--font-instrument-serif); }
+footer.site-frame {
+  justify-content: space-between;
+  border-top: 1px solid #fff6;
+  padding-block: 1.25rem 2rem;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-size: 14px;
 }
-
-@keyframes settle {
-  from { opacity: 0; transform: translateY(14px); }
-}
-
-@keyframes glint {
-  to { background-position: 0 0; }
-}
-
-.project-flight h1 {
-  position: relative;
-  z-index: 1;
-  transform-origin: top left;
-}
-
+.project-flight h1 { position: relative; z-index: 1; transform-origin: top left; }
 .flight-water {
   mask-image: radial-gradient(closest-side, black 68%, transparent 100%);
   mask-size: 300vmax 300vmax;
   mask-repeat: no-repeat;
   mask-position: center;
 }
+.flight-name:not([style]) { visibility: hidden; }
 
-.flight-name:not([style]) {
-  visibility: hidden;
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .signature, .introduction p, .garden-tools { animation: settle 950ms var(--ease) backwards; }
+  .introduction p { animation-delay: 130ms; }
+  .garden-tools { animation-delay: 260ms; }
+  .masthead nav a::after, .reset svg, .scroll-cue, .project-card, .open-project { transition: translate .45s var(--ease), scale .45s var(--ease), rotate .45s var(--ease), background-color .45s; }
+  .reset:hover svg { rotate: -50deg; }
+  .scroll-cue:hover { background: #fff4; translate: -50% 4px; }
+  .bough { animation: breeze 10s ease-in-out infinite alternate; }
+  .fall { display: block; animation: drift linear infinite; }
+  .fall .petal { animation: flutter 5s ease-in-out infinite alternate; }
+  .sound[aria-pressed=true] i { animation-name: wave; animation-duration: .85s; animation-iteration-count: infinite; animation-direction: alternate; }
+  .project-card:has(.project-name:is(:hover, :focus-visible)) { translate: 0 -4px; }
 }
+@keyframes settle { from { opacity: 0; transform: translateY(14px); } }
+@keyframes breeze { to { transform: rotate(1.7deg); } }
+@keyframes drift {
+  0% { opacity: 0; transform: translate(0, 0); }
+  8%, 59% { opacity: 1; }
+  78%, 100% { opacity: 0; transform: translate(var(--drift), calc(var(--garden-height) * .82)); }
+}
+@keyframes flutter {
+  0% { transform: translateX(24px) rotate(0) rotateX(10deg); }
+  44% { transform: translateX(-36px) rotate(140deg) rotateX(76deg); }
+  100% { transform: translateX(10px) rotate(230deg) rotateX(165deg); }
+}
+@keyframes wave { from { scale: 1 .35; } to { scale: 1 1.35; } }

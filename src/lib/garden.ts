@@ -2,59 +2,28 @@ import { gardenHeight } from "./shoreline";
 import { drawStone, grainTile, Sand, stoneBox, type SandTile, type Stone } from "./sand";
 
 export const SAND = { r: 211, g: 183, b: 144 }; // the sand photo's mean colour
-// How much larger than life-size the garden is drawn: the stones, and the
-// sand (grooves, rake and grain) separately.
-const STONE_SCALE = 1.5;
-const SAND_SCALE = 1.3;
+export const RESET_SAND = "garden:reset";
+const SAND_SCALE = 1.08;
 const SPACING = 13 * SAND_SCALE;
 const TINES = 7;
 
-// Aspect is height/width of each cropped photo in public/stones.
 const STONE_IMAGES = [
   { src: "/stones/stone-1.webp", aspect: 746 / 919 },
   { src: "/stones/stone-2.webp", aspect: 782 / 814 },
+  { src: "/garden/pebble.webp", aspect: 223 / 350 },
 ];
 
-const RINGS = 4;
-
-// Keep the big stone beside the title on wide layouts and above the
-// stacked name on narrow ones. `img` indexes STONE_IMAGES.
-function layoutStones(w: number, vh: number, textRight: number): (Stone & { img: number })[] {
-  const s = Math.min(w, vh) / 900;
-  const at = (x: number, y: number, r: number, img: number) => ({
-    x,
-    y,
-    r: r * STONE_SCALE,
-    img,
-    aspect: STONE_IMAGES[img].aspect,
+// Place the whole group as a single composition, with the smaller stones
+// tucked against the sunny boulder. On phones the group sits below the name.
+function layoutStones(w: number, vh: number): (Stone & { img: number })[] {
+  const narrow = w < 760;
+  const r = narrow ? Math.min(w * 0.145, vh * 0.092) : Math.min(w * 0.104, vh * 0.165);
+  const x = w * (narrow ? 0.62 : 0.739);
+  const y = vh * (narrow ? 0.708 : 0.496);
+  const at = (dx: number, dy: number, radius: number, img: number) => ({
+    x: x + dx * r, y: y + dy * r, r: radius * r, img, aspect: STONE_IMAGES[img].aspect,
   });
-  if (w >= 760) {
-    // Scale down on tablets so the rings still clear the name and the
-    // stone itself stays inside the right edge.
-    const big = at(w * 0.772, vh * 0.494, 110 * s + 18, 0);
-    const space = w - textRight - 12 - (RINGS + 1) * SPACING;
-    big.r = Math.min(big.r, Math.max(48, space / 2.24));
-    big.x = Math.min(w - big.r * 1.12 - SPACING, Math.max(big.x, textRight + 12 + ripples(big)));
-    return [big, apart(big, at(w * 0.396, vh * 0.781, 66 * s + 15, 1))];
-  }
-  const top = at(w * 0.62, vh * 0.175, 45 * s + 19, 0);
-  return [top, apart(top, at(w * 0.36, vh * 0.84, 38 * s + 17, 1))];
-}
-
-// How far a stone's outermost ripple reaches from its centre.
-function ripples(s: Stone) {
-  return s.r * 1.12 + RINGS * SPACING;
-}
-
-// Moves b straight away from a until their ripples no longer overlap, so
-// neither stone's rings are raked through the other's.
-function apart<T extends Stone>(a: Stone, b: T): T {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const d = Math.hypot(dx, dy);
-  const need = ripples(a) + ripples(b);
-  if (d >= need || d === 0) return b;
-  return { ...b, x: a.x + (dx / d) * need, y: a.y + (dy / d) * need };
+  return [at(0, 0, 1, 0), at(-1.16, 0.81, 0.53, 1), at(-0.22, 1.19, 0.29, 2)];
 }
 
 // The grain tile drawn SAND_SCALE times larger. Each side is rounded to whole
@@ -103,14 +72,12 @@ function grainCanvas(tile: SandTile) {
 // Hovering rakes the sand. The sand scrolls with the page, so everything
 // here is in document coordinates: `size` is the sand's extent and `canRake`
 // says whether a document point is on sand (above the shoreline),
-// `textRight` is the x where the hero title ends, and `shore` gives, at x,
-// the waterline and where the grooves raked along it begin.
+// and `shore` gives the waterline and start of the shore grooves at x.
 export function startGarden(
   sandCanvas: HTMLCanvasElement,
   stoneCanvas: HTMLCanvasElement,
   size: () => { w: number; h: number },
   canRake: (x: number, y: number) => boolean,
-  textRight: () => number,
   shore: { at: (x: number) => number; grooves: (x: number) => number },
 ) {
   const sandCtx = sandCanvas.getContext("2d");
@@ -172,6 +139,11 @@ export function startGarden(
   };
   for (const photo of photos) photo.addEventListener("load", onStonePhoto);
 
+  const arrange = () => {
+    const vh = gardenHeight(sand.w, innerHeight);
+    sand.rakeGarden(stones, sand.w < 760 ? 10 : SPACING, vh);
+    sand.rakeShore(shore.grooves, shore.at, SPACING);
+  };
   const build = () => {
     const { w, h } = size();
     const dpr = Math.min(devicePixelRatio, 2);
@@ -181,11 +153,9 @@ export function startGarden(
     stoneCanvas.height = h * dpr;
     sand = new Sand(w, h, tile, SAND_SCALE);
     img = sandCtx.createImageData(w, h);
-    stones = layoutStones(w, gardenHeight(w, innerHeight), textRight());
+    stones = layoutStones(w, gardenHeight(w, innerHeight));
     sand.buildMask(stones);
-    sand.rakeStraight(SPACING);
-    sand.rakeShore(shore.grooves, shore.at, SPACING);
-    for (const s of stones) sand.ring(s, SPACING, RINGS);
+    arrange();
     shadowed = new Set();
     castShadows();
     const r = sand.shade(img, true);
@@ -386,12 +356,55 @@ export function startGarden(
     }, 120);
   };
 
+  const rakeButton = sandCanvas.closest(".garden")?.querySelector(".rake");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const petals = Array.from(sandCanvas.parentElement!.querySelectorAll<HTMLElement>(".blossoms > .petal"),
+    (el) => ({ el, x: 0, y: 0, left: 0, top: 0 }));
+  const restorePetals = () => {
+    for (const p of petals) {
+      p.el.getAnimations().forEach((a) => a.cancel());
+      p.el.style.translate = "";
+      p.left = p.top = 0;
+      p.x = p.el.offsetWidth ? p.el.offsetLeft + p.el.offsetWidth / 2 : Infinity;
+      p.y = p.el.offsetTop + p.el.offsetHeight / 2;
+    }
+  };
+  restorePetals();
+
+  // Push a nearby petal along the stroke and let it coast to a stop.
+  const scatter = (x: number, y: number) => {
+    if (reduced.matches || !raw || y > innerHeight) return;
+    const dx = x - raw.x;
+    const dy = y - raw.y;
+    const speed = Math.hypot(dx, dy);
+    if (!speed || speed > 120) return;
+    for (const p of petals) {
+      const px = p.x + p.left;
+      const py = p.y + p.top;
+      if (Math.hypot(px - x, py - y) > 40 || p.el.getAnimations().length) continue;
+      const reach = 25 + Math.min(speed, 40);
+      const tx = Math.min(innerWidth - px - 14, Math.max(14 - px, dx / speed * reach));
+      const ty = Math.min(innerHeight - py - 14, Math.max(14 - py, dy / speed * reach));
+      const from = p.el.style.translate || "0px 0px";
+      p.left += tx;
+      p.top += ty;
+      const to = `${p.left}px ${p.top}px`;
+      p.el.style.translate = to;
+      p.el.animate([{ translate: from }, { translate: to }], { duration: 540, easing: "ease-out" });
+    }
+  };
   const onMove = (e: PointerEvent) => {
+    const enabled = rakeButton?.getAttribute("aria-pressed") === "true";
+    if (!enabled || !e.isPrimary || (e.target instanceof Element && e.target.closest("a, button"))) {
+      if (raw) end();
+      return;
+    }
     const top = scrollY;
     if (!canRake(e.clientX, e.clientY + top)) {
       if (raw) end();
       return;
     }
+    scatter(e.clientX, e.clientY + top);
     // Teleports (pointer left and came back elsewhere) start a fresh stroke.
     if (raw && Math.hypot(e.clientX - raw.x, e.clientY + top - raw.y) > 450) end();
     // Coalesced events carry the samples the browser merged between frames.
@@ -400,7 +413,16 @@ export function startGarden(
     else add({ x: e.clientX, y: e.clientY + top });
     if (!raf) raf = requestAnimationFrame(paint);
   };
+  const reset = () => {
+    end();
+    restorePetals();
+    arrange();
+    if (!raf) raf = requestAnimationFrame(paint);
+  };
   const onLeave = () => end();
+  addEventListener(RESET_SAND, reset);
+  addEventListener("pointerup", onLeave);
+  addEventListener("pointercancel", onLeave);
   addEventListener("pointermove", onMove, { passive: true });
   document.documentElement.addEventListener("mouseleave", onLeave);
   // Scrolling moves content, not the pointer, so the next move must not draw a jump.
@@ -411,6 +433,7 @@ export function startGarden(
     clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
       end();
+      restorePetals();
       build();
     }, 200);
   };
@@ -420,6 +443,9 @@ export function startGarden(
     cancelAnimationFrame(raf);
     clearTimeout(resizeTimer);
     clearTimeout(idle);
+    removeEventListener(RESET_SAND, reset);
+    removeEventListener("pointerup", onLeave);
+    removeEventListener("pointercancel", onLeave);
     removeEventListener("pointermove", onMove);
     removeEventListener("scroll", onLeave);
     removeEventListener("resize", onResize);
