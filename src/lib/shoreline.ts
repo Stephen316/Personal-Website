@@ -73,12 +73,12 @@ export const SHORE_PIECES: ShorePiece[] = [
   { src: "/shore/moss-fringe.webp", box: [105, 947, 635, 184], rotate: -4, shadow: "moss" },
   { src: "/shore/moss-fringe.webp", box: [935, 936, 614, 202], rotate: 14, shadow: "moss" },
   { src: "/shore/moss-fringe.webp", box: [496, 947, 655, 175], rotate: -2, shadow: "moss" },
-  { src: "/shore/shore-boulder-a.webp", box: [-68, 974, 268, 256], shadow: "rock" },
-  { src: "/shore/shore-boulder-b.webp", box: [138, 938, 305, 286], rotate: 4, shadow: "rock" },
-  { src: "/shore/shore-boulder-c.webp", box: [622, 894, 426, 250], rotate: 5, shadow: "rock" },
-  { src: "/shore/shore-boulder-d.webp", box: [1004, 914, 266, 260], rotate: 10, shadow: "rock" },
-  { src: "/shore/shore-boulder-e.webp", box: [1238, 973, 318, 261], rotate: -8, shadow: "rock" },
-  { src: "/shore/shore-boulder-f.webp", box: [401, 987, 252, 173], rotate: -7, shadow: "rock", overContent: true },
+  { src: "/shore/shore-boulder-a.webp", box: [-68, 974, 268, 264], shadow: "rock" },
+  { src: "/shore/shore-boulder-b.webp", box: [138, 938, 305, 281], shadow: "rock" },
+  { src: "/shore/shore-boulder-c.webp", box: [622, 894, 426, 250], shadow: "rock" },
+  { src: "/shore/shore-boulder-d.webp", box: [1004, 928, 266, 228], shadow: "rock" },
+  { src: "/shore/shore-boulder-e.webp", box: [1238, 973, 318, 280], shadow: "rock" },
+  { src: "/shore/shore-boulder-f.webp", box: [401, 995, 252, 148], shadow: "rock", overContent: true },
 ];
 
 // Where a piece goes on a page w x vh: scaled with the width, and pinned to

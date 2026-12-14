@@ -8,9 +8,9 @@ const SPACING = 13 * SAND_SCALE;
 const TINES = 7;
 
 const STONE_IMAGES = [
-  { src: "/stones/stone-1.webp", aspect: 1004 / 858 },
-  { src: "/stones/stone-2.webp", aspect: 418 / 659 },
-  { src: "/garden/pebble.webp", aspect: 241 / 360 },
+  { src: "/stones/stone-1.webp", aspect: 837 / 800 },
+  { src: "/stones/stone-2.webp", aspect: 302 / 520 },
+  { src: "/garden/pebble.webp", aspect: 278 / 280 },
 ];
 
 // Place the whole group as a single composition, with the smaller stones
@@ -23,7 +23,7 @@ function layoutStones(w: number, vh: number): (Stone & { img: number })[] {
   const at = (dx: number, dy: number, radius: number, img: number) => ({
     x: x + dx * r, y: y + dy * r, r: radius * r, img, aspect: STONE_IMAGES[img].aspect,
   });
-  return [at(0, 0, 1, 0), at(-1.36, 0.58, 0.64, 1), at(-0.95, 1.29, 0.32, 2)];
+  return [at(0, 0, 1, 0), at(-1.67, 0.42, 0.61, 1), at(-0.99, 1.31, 0.26, 2)];
 }
 
 // The grain tile drawn SAND_SCALE times larger. Each side is rounded to whole
@@ -43,7 +43,7 @@ function scaleTile(src: HTMLImageElement | HTMLCanvasElement): SandTile | null {
 
 // The stone's silhouette at sand resolution: its photo's alpha, drawn where
 // drawStone puts it and snapped to whole sand cells.
-function footprint(s: Stone, photo: HTMLImageElement) {
+function footprint(s: Stone & { img: number }, photo: HTMLImageElement, heights: HTMLImageElement) {
   const b = stoneBox(s);
   const x = Math.floor(b.x);
   const y = Math.floor(b.y);
@@ -58,7 +58,12 @@ function footprint(s: Stone, photo: HTMLImageElement) {
   const px = ctx.getImageData(0, 0, w, h).data;
   const alpha = new Float32Array(w * h);
   for (let i = 0; i < alpha.length; i++) alpha[i] = px[i * 4 + 3] / 255;
-  return { alpha, w, h, x, y };
+  // Each square in the atlas spans one whole image, including transparent edges.
+  const tile = heights.naturalWidth;
+  ctx.clearRect(0, 0, w, h);
+  if (tile) ctx.drawImage(heights, 0, tile * s.img, tile, tile, b.x - x, b.y - y, b.w, b.h);
+  const relief = ctx.getImageData(0, 0, w, h).data;
+  return { alpha, relief, w, h, x, y };
 }
 
 function grainCanvas(tile: SandTile) {
@@ -111,6 +116,8 @@ export function startGarden(
     photo.src = src;
     return photo;
   });
+  const heights = new Image();
+  heights.src = "/stones/heights.webp";
   const drawStones = () => {
     stoneCtx.clearRect(0, 0, stoneCanvas.width, stoneCanvas.height);
     for (const s of stones) {
@@ -123,12 +130,13 @@ export function startGarden(
   // is in, and again whenever a rebuild makes fresh sand.
   let shadowed = new Set<number>();
   const castShadows = () => {
+    if (!heights.complete) return;
     stones.forEach((s, i) => {
       const photo = photos[s.img];
       if (shadowed.has(i) || !photo.complete || !photo.naturalWidth) return;
-      const f = footprint(s, photo);
+      const f = footprint(s, photo, heights);
       if (!f) return;
-      sand.placeStone(s, f.alpha, f.w, f.h, f.x, f.y);
+      sand.placeStone(s, f.alpha, f.relief, f.w, f.h, f.x, f.y);
       shadowed.add(i);
     });
   };
@@ -137,7 +145,8 @@ export function startGarden(
     castShadows();
     if (!raf) raf = requestAnimationFrame(paint);
   };
-  for (const photo of photos) photo.addEventListener("load", onStonePhoto);
+  for (const photo of [...photos, heights]) photo.addEventListener("load", onStonePhoto);
+  heights.addEventListener("error", onStonePhoto);
 
   const arrange = () => {
     const vh = gardenHeight(sand.w, innerHeight);
@@ -449,7 +458,8 @@ export function startGarden(
     removeEventListener("scroll", onLeave);
     removeEventListener("resize", onResize);
     document.documentElement.removeEventListener("mouseleave", onLeave);
-    for (const photo of photos) photo.removeEventListener("load", onStonePhoto);
+    for (const photo of [...photos, heights]) photo.removeEventListener("load", onStonePhoto);
+    heights.removeEventListener("error", onStonePhoto);
     sandPhoto.removeEventListener("load", onSandPhoto);
   };
 }

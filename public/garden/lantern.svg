@@ -1,0 +1,43 @@
+<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <radialGradient id="washi" cx=".49" cy=".49" r=".51" fx=".33" fy=".2">
+      <stop stop-color="#fffcef"/><stop offset=".42" stop-color="#f8eaca"/>
+      <stop offset=".74" stop-color="#debf8c"/><stop offset=".9" stop-color="#ae835a"/>
+      <stop offset="1" stop-color="#5a3825"/>
+    </radialGradient>
+    <linearGradient id="brass" x2=".49" y2=".88">
+      <stop stop-color="#ffeba9"/><stop offset=".3" stop-color="#9f7243"/>
+      <stop offset=".5" stop-color="#ebca84"/><stop offset=".85" stop-color="#68401c"/>
+      <stop offset="1" stop-color="#be9356"/>
+    </linearGradient>
+    <radialGradient id="lacquer" fx=".27" fy=".1">
+      <stop stop-color="#686054"/><stop offset=".58" stop-color="#312e28"/><stop offset=".94" stop-color="#191611"/>
+      <stop offset="1" stop-color="#433525"/>
+    </radialGradient>
+    <filter id="fibres" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".41 .74" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComposite operator="in" in2="SourceGraphic"/>
+    </filter>
+    <path id="rib" d="M120 4V85" stroke="#57361c" stroke-opacity=".38" stroke-width="1.7"/>
+    <g id="pair"><use xlink:href="#rib"/><use xlink:href="#rib" transform="rotate(7.5 120 120)"/></g>
+    <g id="fan">
+      <use xlink:href="#pair"/><use xlink:href="#pair" transform="rotate(15 120 120)"/>
+      <use xlink:href="#pair" transform="rotate(30 120 120)"/><use xlink:href="#pair" transform="rotate(45 120 120)"/>
+      <use xlink:href="#pair" transform="rotate(60 120 120)"/><use xlink:href="#pair" transform="rotate(75 120 120)"/>
+    </g>
+  </defs>
+  <circle cx="120" cy="120" r="118" fill="url(#washi)" stroke="#433528" stroke-width="3"/>
+  <g fill="none" stroke="#70441d" stroke-width="1.5" opacity=".27">
+    <circle cx="120" cy="120" r="113"/><circle cx="120" cy="120" r="106"/>
+    <circle cx="120" cy="120" r="96"/><circle cx="120" cy="120" r="83"/>
+    <circle cx="120" cy="120" r="68"/><circle cx="120" cy="120" r="51"/>
+  </g>
+  <use xlink:href="#fan"/><use xlink:href="#fan" transform="rotate(90 120 120)"/>
+  <use xlink:href="#fan" transform="rotate(180 120 120)"/><use xlink:href="#fan" transform="rotate(270 120 120)"/>
+  <circle cx="120" cy="120" r="116" fill="white" filter="url(#fibres)" opacity=".37"/>
+  <circle cx="123" cy="126" r="46" opacity=".28" fill="#341f13"/>
+  <circle cx="120" cy="120" r="46" stroke="url(#brass)" stroke-width="3" fill="url(#lacquer)"/>
+  <circle cx="120" cy="120" r="39" stroke="url(#brass)" stroke-width="1.5" fill="url(#lacquer)"/>
+  <path d="M124 92a28 28 0 1 0 19 43 26 26 0 0 1-19-43" fill="#ffe5aa"/>
+</svg>

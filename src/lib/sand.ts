@@ -45,7 +45,7 @@ type Dir = { x: number; y: number };
 
 // A single high, upper-left light for the grooves, moss and cast shadows.
 const AWAY: Dir = { x: 0.48, y: 0.877 };
-const SHADOW_REACH = 0.32;
+const SHADOW_PER_HEIGHT = 0.75; // horizontal / vertical light components, 0.6 / 0.8
 
 function unit(from: Dir, to: Dir): Dir | null {
   const dx = to.x - from.x;
@@ -137,7 +137,7 @@ export class Sand {
     const k = TAU / spacing;
     const blend = stones[0].r * 0.85;
     const width = Math.min(7 * spacing, stones[0].r * 0.89);
-    const reach = 2.1 * stones[0].r + width;
+    const reach = 2.4 * stones[0].r + width;
     for (let x = 0; x < w; x++) {
       const t = x / w;
       const sweep = vh * (0.89 + 0.06 * Math.cos(7.5 * t + 0.35) - 0.082 * t);
@@ -333,13 +333,9 @@ export class Sand {
     if (y0 < h) this.mark(0, y0, w - 1, h - 1);
   }
 
-  // The shadow a stone casts, from its silhouette: `alpha` is the photo's
-  // coverage at sand resolution, aw by ah, with its top-left at (ax, ay).
-  // The silhouette is smeared away from the light, fading as it goes, then
-  // blurred, so the shadow is darkest against the stone and softens with
-  // distance. A tight blur of the bare silhouette adds the contact shadow
-  // where stone meets sand, all the way round.
-  placeStone(stone: Stone, alpha: Float32Array, aw: number, ah: number, ax: number, ay: number) {
+  // Project the visible surface onto the sand. The height atlas stores each
+  // scan's elevation in units of its own width, in the red channel.
+  placeStone(stone: Stone, alpha: Float32Array, relief: Uint8ClampedArray, aw: number, ah: number, ax: number, ay: number) {
     // Follow the actual rock edge. An ellipse would leave unrakeable sand
     // around the slanted faces and corners of angular stones.
     for (let y = Math.max(0, -ay); y < Math.min(ah, this.h - ay); y++) {
@@ -348,7 +344,10 @@ export class Sand {
       }
     }
 
-    const reach = stone.r * SHADOW_REACH;
+    const projection = aw * SHADOW_PER_HEIGHT / 255;
+    let peak = 0;
+    for (let i = 0; i < relief.length; i += 4) peak = Math.max(peak, relief[i]);
+    const reach = peak * projection;
     const soft = Math.max(1, Math.round(stone.r * 0.075));
     const tight = Math.max(1, Math.round(stone.r * 0.028));
     const pad = Math.ceil(reach + 3 * soft);
@@ -358,19 +357,19 @@ export class Sand {
     for (let y = 0; y < ah; y++) sil.set(alpha.subarray(y * aw, (y + 1) * aw), (y + pad) * bw + pad);
 
     const cast = new Float32Array(bw * bh);
-    const steps = Math.max(1, Math.ceil(reach / 2));
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const ox = Math.round(AWAY.x * reach * t);
-      const oy = Math.round(AWAY.y * reach * t);
-      const fade = 1 - 0.35 * t;
-      for (let y = oy; y < bh; y++) {
-        const src = (y - oy) * bw - ox;
-        const dst = y * bw;
-        for (let x = ox; x < bw; x++) {
-          const v = sil[src + x] * fade;
-          if (v > cast[dst + x]) cast[dst + x] = v;
+    // Trace parallel rays down the rows. Each ray carries the furthest
+    // shadow end it has seen, so tall scans still take one pass per pixel.
+    const ends = new Float32Array(aw + ah + pad).fill(-1);
+    for (let y = 0; y < ah + pad; y++) {
+      const shift = Math.round(y * AWAY.x / AWAY.y);
+      for (let x = 0; x < aw + pad; x++) {
+        const ray = x + ah + pad - shift;
+        if (ray >= ends.length) continue;
+        const j = (y + pad) * bw + x + pad;
+        if (y < ah && x < aw && sil[j] > 0.5) {
+          ends[ray] = Math.max(ends[ray], y + relief[4 * (y * aw + x)] * projection * AWAY.y);
         }
+        cast[j] = ends[ray] >= y ? 1 : sil[j];
       }
     }
     blur(cast, bw, bh, soft);

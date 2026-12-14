@@ -15,52 +15,58 @@
   ]
  },
  "/shore/shore-boulder-a.webp": {
-  "width": 481,
-  "height": 476,
+  "width": 600,
+  "height": 592,
   "widths": [
-   385,
-   308
+   480,
+   384,
+   307
   ]
  },
  "/shore/shore-boulder-b.webp": {
-  "width": 479,
-  "height": 459,
+  "width": 600,
+  "height": 552,
   "widths": [
-   383,
-   306
+   480,
+   384,
+   307
   ]
  },
  "/shore/shore-boulder-c.webp": {
-  "width": 538,
-  "height": 403,
+  "width": 850,
+  "height": 499,
   "widths": [
-   430,
-   344
+   680,
+   544,
+   435,
+   348
   ]
  },
  "/shore/shore-boulder-d.webp": {
-  "width": 450,
-  "height": 474,
+  "width": 600,
+  "height": 515,
   "widths": [
-   360,
-   288
+   480,
+   384,
+   307
   ]
  },
  "/shore/shore-boulder-e.webp": {
-  "width": 465,
-  "height": 472,
+  "width": 600,
+  "height": 529,
   "widths": [
-   372,
-   298
+   480,
+   384,
+   307
   ]
  },
  "/shore/shore-boulder-f.webp": {
-  "width": 571,
-  "height": 347,
+  "width": 600,
+  "height": 353,
   "widths": [
-   457,
-   366,
-   293
+   480,
+   384,
+   307
   ]
  },
  "/shore/shoreline.webp": {
