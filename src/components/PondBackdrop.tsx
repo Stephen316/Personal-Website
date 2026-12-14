@@ -1,43 +1,66 @@
 "use client";
 
+import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
-import { startPond } from "@/lib/pond";
+import { startPond, type Pulse } from "@/lib/pond";
 
-// Open water: the home page's pond with its light still moving but no koi or
-// ripples in it, pinned to the screen.
+// Keep the same live canvas across the route change and the card flight.
 type Water = { canvas: HTMLCanvasElement; stop: () => void };
+let waiting: Water | null = null;
 
-export function openWater(): Water {
+export function takeWater(pulse?: Pulse): Water {
+  if (waiting) {
+    const water = waiting;
+    waiting = null;
+    return water;
+  }
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.className = "block size-full";
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return { canvas, stop: startPond(canvas, null, reduced ? "still" : "calm") };
+  return { canvas, stop: startPond(canvas, null, reduced ? "still" : "calm", pulse) };
 }
 
-// The opening transition raises open water over the home page, then leaves
-// it here for the page it opens, so the light runs on without a cut.
-let waiting: Water | null = null;
 export function handOff(water: Water) {
   waiting?.stop();
   waiting = water;
 }
 
-// The project pages' background. It takes the water the opening left, or,
-// arriving any other way, starts its own and fades it up from the page's
-// water colour.
+// Only an ordinary in-app return should bring the project back to its card.
+// Direct visits to /#projects and modified clicks still use native navigation.
+let returning: { slug: string; top: number } | null = null;
+
+export function takeReturn() {
+  const request = returning;
+  returning = null;
+  return request;
+}
+
+export function AllProjects({ slug }: { slug: string }) {
+  return (
+    <Link
+      href="/#projects"
+      className="nav-link text-sm font-medium"
+      onNavigate={() => {
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) returning = { slug, top: scrollY };
+      }}
+    >
+      ← All projects
+    </Link>
+  );
+}
+
 export function PondBackdrop() {
   const box = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const water = waiting ?? openWater();
-    if (!waiting && !matchMedia("(prefers-reduced-motion: reduce)").matches) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 800, easing: "ease-out" });
-    waiting = null;
+    if (!waiting && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: "ease-out" });
+    }
+    const water = takeWater();
     el.append(water.canvas);
-    // Left waiting rather than stopped, for a remount straight after (Strict
-    // Mode does one) to pick up.
     return () => {
       handOff(water);
       setTimeout(() => {
@@ -49,5 +72,5 @@ export function PondBackdrop() {
     };
   }, []);
 
-  return <div ref={box} aria-hidden="true" className="open-water pointer-events-none fixed inset-0 -z-20" />;
+  return <div ref={box} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-20" />;
 }

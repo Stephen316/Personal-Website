@@ -2,57 +2,67 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { GlassCard } from "@/components/GlassCard";
-import { handOff, openWater } from "@/components/PondBackdrop";
+import { handOff, takeReturn, takeWater } from "@/components/PondBackdrop";
 import { ProjectInfo } from "@/components/ProjectInfo";
-import { Arrow } from "@/components/SiteFrame";
 import { ProjectView } from "@/components/ProjectView";
 import { projects, type Project } from "@/content/site";
 import { SCATTER_EVENT } from "@/lib/koi";
-import { shoreAt } from "@/lib/shoreline";
 
 const href = (p: Project) => `/projects/${p.slug}`;
 
-// Where the clicked card's name was on screen, as the flight starts from it.
-type Opening = { project: Project; from: DOMRect; fromSize: number; fromLine: number };
+type Flight = {
+  project: Project;
+  card: HTMLElement;
+  point?: { x: number; y: number };
+  returnFrom?: number;
+};
 
-// The project cards. Clicking one opens its page in place: open water rises
-// up the screen over everything, which blurs behind it, the koi dart off the
-// sides, and the card's name grows into the page's title. Only then does the
-// router move to the page, which draws exactly that last frame and takes the
-// water over as its background.
 export function ProjectCards() {
-  const router = useRouter();
-  const [opening, setOpening] = useState<Opening | null>(null);
+  const [flight, setFlight] = useState<Flight | null>(null);
+  const restoreFocus = useRef<HTMLElement | null>(null);
+  const close = useCallback((target?: HTMLElement) => {
+    restoreFocus.current = target ?? null;
+    setFlight(null);
+  }, []);
+  useLayoutEffect(() => {
+    if (!flight && restoreFocus.current) {
+      restoreFocus.current.focus({ preventScroll: true });
+      restoreFocus.current = null;
+    }
+  }, [flight]);
+  const onListReady = useCallback((list: HTMLOListElement | null) => {
+    if (!list) return;
+    const back = takeReturn();
+    if (!back) return;
+    const project = projects.find((p) => p.slug === back.slug);
+    const card = list.querySelector<HTMLElement>(`[data-project="${back.slug}"]`);
+    if (project && card) setFlight({ project, card, returnFrom: back.top });
+  }, []);
 
-  const open = (e: MouseEvent<HTMLAnchorElement>, p: Project) => {
+  const open = (e: MouseEvent<HTMLAnchorElement>, project: Project) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const card = e.currentTarget.closest<HTMLElement>(".project-card");
+    if (!card) return;
     e.preventDefault();
-    if (opening) return;
-    const name = e.currentTarget;
-    const box = name.getBoundingClientRect();
-    const cs = getComputedStyle(name);
-    setOpening({ project: p, from: box, fromSize: parseFloat(cs.fontSize), fromLine: parseFloat(cs.lineHeight) });
+    if (flight) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const point = e.detail ? { x: e.clientX, y: e.clientY } : { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    setFlight({ project, card, point });
   };
-
-  // Next keeps this page, hidden, for the back button. Once the project page
-  // has replaced it, it's put back as it was before the click, or going back
-  // would play the opening again.
-  const close = () => setOpening(null);
 
   return (
     <>
-      <ol className="grid max-w-3xl gap-5 sm:gap-6">
+      <ol ref={onListReady} inert={!!flight} className="grid max-w-3xl gap-4">
         {projects.map((p) => (
-          <li key={p.slug} className="project-card">
+          <li key={p.slug} data-project={p.slug} className={`project-card ${flight?.project === p ? "opacity-0" : ""}`}>
             <GlassCard>
-              <h3 className={`project-heading mb-3 ${opening?.project === p ? "invisible" : ""}`}>
+              <h3 className="project-heading mb-3">
                 <Link href={href(p)} onClick={(e) => open(e, p)} className="project-name inline-block">
                   {p.name}
-                  <Arrow className="card-arrow absolute size-6" />
                 </Link>
               </h3>
               <ProjectInfo project={p} />
@@ -60,115 +70,143 @@ export function ProjectCards() {
           </li>
         ))}
       </ol>
-      {opening && createPortal(<OpeningProject opening={opening} onDone={() => router.push(href(opening.project))} onLeft={close} />, document.body)}
+      {flight && createPortal(<ProjectFlight flight={flight} close={close} />, document.body)}
     </>
   );
 }
 
-const DURATION = 900; // ms
-const EDGE = 140; // px: the rising water's soft top edge
-const EASE = "cubic-bezier(0.65, 0, 0.35, 1)";
+const DURATION = 760;
+const EASE = "cubic-bezier(0.32, 0, 0.12, 1)";
 
-function OpeningProject({ opening, onDone, onLeft }: { opening: Opening; onDone: () => void; onLeft: () => void }) {
-  const blur = useRef<HTMLDivElement>(null);
-  const water = useRef<HTMLDivElement>(null);
-  const pond = useRef<HTMLDivElement>(null);
-  const view = useRef<HTMLDivElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
-  const flight = useRef<HTMLDivElement>(null);
-  const asCard = useRef<HTMLSpanElement>(null);
-  const asTitle = useRef<HTMLSpanElement>(null);
-  const done = useRef(onDone);
-  const left = useRef(onLeft);
+function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTMLElement) => void }) {
+  const router = useRouter();
+  const layer = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (!blur.current || !water.current || !pond.current || !view.current || !title.current || !flight.current || !asCard.current || !asTitle.current) return;
-    // The flight sits on the page's title, and starts scaled down onto the
-    // card's name. Both spans share the title's line box (its font size), so
-    // the start is nudged to centre that in the card name's taller one.
-    const to = title.current.getBoundingClientRect();
-    const size = parseFloat(getComputedStyle(title.current).fontSize);
-    const { from, fromSize, fromLine } = opening;
-    const s = fromSize / size;
-    Object.assign(flight.current.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, fontSize: `${size}px` });
-    const dx = from.left - to.left;
-    const dy = from.top - to.top + (fromLine - fromSize) / 2;
+    const root = layer.current!;
+    const { card, point, project, returnFrom } = flight;
+    const back = returnFrom !== undefined;
+    const pond = root.querySelector<HTMLElement>(".flight-water")!;
+    const water = takeWater(point && { ...point, start: performance.now(), duration: DURATION });
+    pond.append(water.canvas);
+    if (!back) dispatchEvent(new Event(SCATTER_EVENT));
 
-    // The floor rises from the waterline on screen; from the bottom of the
-    // screen when the shore is off the top or nearly so, so the rise is seen.
-    const vh = innerHeight;
-    const shore = shoreAt(innerWidth / 2, innerWidth, vh) - scrollY;
-    const start = shore > vh * 0.25 && shore < vh ? shore : vh;
-    water.current.style.height = `${vh + EDGE}px`;
-    pond.current.style.height = `${vh}px`;
-    const open = openWater();
-    pond.current.append(open.canvas);
-
-    dispatchEvent(new Event(SCATTER_EVENT));
-    const run = (el: HTMLElement, frames: Keyframe[], o: KeyframeAnimationOptions) => el.animate(frames, { duration: DURATION, fill: "both", ...o });
-    // The water's edge rises while the pond inside it is held still on
-    // screen, so it reads as the water extending, not sliding up.
-    const rise = "cubic-bezier(0.5, 0, 0.25, 1)";
-    const animations = [
-      run(water.current, [{ transform: `translateY(${start - EDGE / 2}px)`, opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: `translateY(${-EDGE}px)`, opacity: 1 }], {
-        easing: rise,
-      }),
-      run(pond.current, [{ transform: `translateY(${EDGE / 2 - start}px)` }, { transform: `translateY(${EDGE}px)` }], { easing: rise }),
-      run(blur.current, [{ opacity: 0 }, { opacity: 1 }], { duration: DURATION * 0.6, easing: "ease-out" }),
-      run(flight.current, [{ transform: `translate(${dx}px, ${dy}px) scale(${s})` }, { transform: "none" }], { easing: EASE }),
-      run(asCard.current, [{ opacity: 1 }, { opacity: 1, offset: 0.15 }, { opacity: 0, offset: 0.6 }, { opacity: 0 }], {}),
-      run(asTitle.current, [{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.6 }, { opacity: 1 }], {}),
-      run(view.current, [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { delay: DURATION * 0.5, duration: DURATION * 0.5, easing: "ease-out" }),
-    ];
-    const finish = done.current;
-    const leave = left.current;
+    const animations: Animation[] = [];
+    let left = false;
     let live = true;
-    let navigated = false;
-    Promise.all(animations.map((a) => a.finished)).then(() => {
-      if (!live) return;
-      navigated = true;
-      handOff(open);
-      finish();
-    }, () => {});
+    const play = () => {
+      if (back && card.getBoundingClientRect().bottom > innerHeight) {
+        card.scrollIntoView({ block: "center", behavior: "instant" });
+      }
+      const name = card.querySelector<HTMLElement>(".project-name")!;
+      const from = name.getBoundingClientRect();
+      const title = root.querySelector<HTMLElement>("h1")!;
+      const to = title.getBoundingClientRect();
+      const scale = parseFloat(getComputedStyle(name).fontSize) / parseFloat(getComputedStyle(title).fontSize);
+      const start = card.getBoundingClientRect();
+      const info = root.querySelector<HTMLElement>(".project-info")!;
+      const end = info.getBoundingClientRect();
+      const textTop = (panel: HTMLElement) => panel.querySelector(".project-summary")!.getBoundingClientRect().top;
+      const inset = (textTop(card) - start.top) - (textTop(info) - end.top);
+      const move = (x: number, y: number) => `translate3d(${x}px, ${y}px, 0)`;
+      // Use one timeline for both directions, including each stagger's delay.
+      const run = (el: Element, frames: Keyframe[], delay = 0, duration = DURATION, easing = EASE) => {
+        const animation = el.animate(frames, { duration, delay, easing, fill: "both" });
+        if (back) {
+          animation.currentTime = DURATION;
+          animation.playbackRate = -1.32;
+          animation.play();
+        }
+        animations.push(animation);
+      };
 
-    // The page underneath stays put while it plays.
+      // Let the neighbouring cards drift clear before the title crosses them.
+      const list = card.parentElement!;
+      for (const other of list.children) {
+        if (other === card) continue;
+        const bounds = other.getBoundingClientRect();
+        if (bounds.bottom < 0 || bounds.top > innerHeight) continue;
+        run(other, [
+          { opacity: 1, transform: "none" },
+          { opacity: 0, transform: move(0, bounds.top < start.top ? -32 : 32) },
+        ], 0, 210, "ease-out");
+      }
+
+      // Keep the text at its natural size. Only the top edge of the glass
+      // contracts as the title detaches from the rest of the card.
+      run(info, [{ transform: move(start.left - end.left, start.top + inset - end.top) }, { transform: "none" }]);
+      run(info.querySelector(".glass-panel")!, [{ top: `-${inset}px` }, { top: "0px" }]);
+      const oldName = root.querySelector<HTMLElement>(".flight-name")!;
+      oldName.style.left = `${from.left}px`;
+      oldName.style.top = `${from.top}px`;
+      const dx = from.left - to.left;
+      const dy = from.top - to.top + (from.height - to.height * scale) / 2;
+      run(oldName, [
+        { opacity: 1, transform: "none" },
+        { opacity: 0, offset: 0.21 },
+        { opacity: 0, transform: move(-dx, -dy) },
+      ]);
+      run(title, [
+        { opacity: 0, transform: `${move(dx, dy)} scale(${scale})` },
+        { opacity: 0, offset: 0.18 },
+        { opacity: 1, offset: 0.4 },
+        { opacity: 1, transform: "none" },
+      ]);
+
+      // Expand a feathered window into the live pond from the tap. The
+      // canvas itself stays fixed, so the water never scales with the mask.
+      const x = point?.x ?? start.left + start.width / 2;
+      const y = point?.y ?? start.top + start.height / 2;
+      const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      pond.style.maskPosition = `calc(50% + ${x - innerWidth / 2}px) calc(50% + ${y - innerHeight / 2}px)`;
+      run(pond, [
+        { maskSize: "0px 0px", opacity: 0 },
+        { opacity: 1, offset: 0.25 },
+        { maskSize: `${radius * 3}px ${radius * 3}px`, opacity: 1 },
+      ], 0, 610, "cubic-bezier(0.34,0.12,0.22,1)");
+      root.querySelectorAll("header, main > a, .project-about, footer").forEach((el, i) => {
+        run(el, [{ opacity: 0, transform: move(0, i < 2 ? -10 : 24) }, { opacity: 1, transform: "none" }], 290 + i * 40, 350, "ease-out");
+      });
+
+      Promise.all(animations.map((animation) => animation.finished)).then(() => {
+        if (!live) return;
+        if (back) {
+          close(name);
+        } else {
+          left = true;
+          handOff(water);
+          router.push(href(project));
+        }
+      }, () => {});
+    };
+    // On return Next first restores the hash position. Measure after that
+    // scroll, with the project still covering the list.
+    const frame = back ? requestAnimationFrame(play) : 0;
+    if (!back) play();
     const hold = (e: Event) => e.preventDefault();
     addEventListener("wheel", hold, { passive: false });
     addEventListener("touchmove", hold, { passive: false });
     return () => {
       live = false;
-      for (const a of animations) a.cancel();
+      cancelAnimationFrame(frame);
+      animations.forEach((animation) => animation.cancel());
       removeEventListener("wheel", hold);
       removeEventListener("touchmove", hold);
-      if (navigated) leave();
+      if (left) close();
       else {
-        open.stop();
-        open.canvas.remove();
+        water.stop();
+        water.canvas.remove();
       }
     };
-  }, [opening]);
+  }, [flight, close, router]);
 
   return (
-    <div aria-hidden="true" className="fixed inset-0 z-50">
-      <div ref={blur} className="absolute inset-0 opacity-0 backdrop-blur-[10px]" />
-      <div
-        ref={water}
-        className="absolute inset-x-0 top-0 overflow-hidden"
-        style={{ maskImage: `linear-gradient(transparent, black ${EDGE}px)`, transform: "translateY(100vh)" }}
-      >
-        <div ref={pond} className="open-water absolute inset-x-0 top-0 bg-water" />
+    <div ref={layer} aria-hidden="true" className="project-flight fixed inset-0 z-50 overflow-hidden">
+      <div className="flight-water absolute inset-0 bg-water" />
+      <div inert className="absolute inset-x-0 bottom-0 flex flex-col" style={{ top: -(flight.returnFrom ?? 0) }}>
+        <ProjectView project={flight.project} />
       </div>
-      <div ref={view} inert className="absolute inset-0 flex flex-col overflow-hidden opacity-0">
-        <ProjectView project={opening.project} titleRef={title} hideTitle />
-      </div>
-      <div ref={flight} className="absolute origin-top-left leading-none will-change-transform">
-        <span ref={asCard} className="absolute top-0 left-0 font-display font-semibold tracking-[-0.02em] whitespace-nowrap text-[#182f2c]">
-          {opening.project.name}
-        </span>
-        <span ref={asTitle} className="absolute inset-x-0 top-0 font-signature text-foam italic opacity-0">
-          {opening.project.name}
-        </span>
-      </div>
+      <span className="flight-name project-heading absolute text-ink">{flight.project.name}</span>
     </div>
   );
 }

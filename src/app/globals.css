@@ -5,12 +5,11 @@
 :root {
   --sand: #e4d5b8;
   --ink: #2a241c;
-  --muted: #314d49;
-  --moss: #244e36;
-  --card: rgb(249 253 242 / 0.73);
-  --card-line: rgb(255 255 255 / 0.55);
+  --muted: #574e40;
+  --moss: #365226;
   --foam: #f4fbf8;
-  --water: #19696d;
+  --water: #60dee7;
+  --pond-ink: #123d40;
   color-scheme: light;
 }
 
@@ -19,8 +18,6 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-moss: var(--moss);
-  --color-card: var(--card);
-  --color-card-line: var(--card-line);
   --color-foam: var(--foam);
   --color-water: var(--water);
   --font-sans: var(--font-geist-sans);
@@ -35,22 +32,24 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
-/* Project pages are water to the edges, overscroll included. */
 body:has(.pond-page) {
   background: var(--water);
 }
 
 .site-frame {
-  --header-height: clamp(4rem, 7vw, 6rem);
-  width: min(88%, 72rem);
-  margin-inline: auto;
+  width: min(100%, 64rem);
+  margin-left: max(0px, 50% - 588px);
+  padding-inline: 1rem;
+}
+
+@media (width >= 640px) {
+  .site-frame { padding-inline: 1.5rem; }
 }
 
 .nav-link,
 .project-link {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
   min-height: 2.75rem;
   text-underline-offset: 0.3em;
 }
@@ -61,7 +60,7 @@ body:has(.pond-page) {
 }
 
 .project-link {
-  text-decoration-color: rgb(26 63 58 / 0.5);
+  text-decoration-color: rgb(42 36 28 / 0.35);
 }
 
 .project-link:hover {
@@ -73,131 +72,65 @@ body:has(.pond-page) {
 .garden {
   --garden-height: max(100dvh, 480px);
   --sand-height: calc(var(--garden-height) + max(30dvh, 18.75vw));
-  --shore-gap: calc(7.5vw + 2.5rem);
   isolation: isolate;
+}
+
+.garden-sand {
+  height: var(--sand-height);
+  background: var(--sand);
 }
 
 .hero {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   justify-content: center;
-  min-height: calc(var(--garden-height) - var(--header-height));
-  padding-bottom: min(20dvh, 12rem);
-  margin-bottom: calc(var(--sand-height) - var(--garden-height) + var(--shore-gap));
-}
-
-.hero h1 {
-  font-size: clamp(3.75rem, 7.6vw, 7.5rem);
-  line-height: 0.98;
-  letter-spacing: -0.025em;
-}
-
-.hero p {
-  color: #382f22;
-}
-
-.jump-link {
-  border-bottom: 1px solid currentColor;
-}
-
-.garden-sand {
-  height: var(--sand-height);
-  background: #e7d2af;
-}
-
-/* Soften the grooves locally, leaving the stone shadows and ripples intact. */
-.garden-sand canvas:first-child {
-  mask-image: radial-gradient(ellipse 52% 32% at 20% 33%, #0005, #0009 52%, black 85%);
+  min-height: calc(var(--garden-height) - 4rem);
+  padding-bottom: min(26dvh, 13rem);
+  margin-bottom: calc(var(--sand-height) - var(--garden-height) + 7vw + 1.5rem);
 }
 
 @media (width < 760px) {
-  .garden {
-    --garden-height: max(100dvh, 680px);
-  }
-
-  .hero {
-    padding-bottom: var(--header-height);
-  }
-
-  .hero h1 {
-    font-size: clamp(3.75rem, min(20vw, 10.5dvh), 6rem);
-    max-width: 5em;
-    line-height: 0.9;
-  }
-
-  .hero p {
-    font-size: clamp(1rem, 4.5vw, 1.1875rem);
-  }
-
-  .garden-sand canvas:first-child {
-    mask-image: radial-gradient(ellipse 90% 25% at 32% 38%, #0005, #0008 53%, black);
-  }
+  .garden { --garden-height: max(100dvh, 680px); }
+  .hero { padding-bottom: 6rem; }
 }
 
-/* Shade the water most where unboxed text sits, letting the changing
-   surface and fish shine through on the open side of the pond. */
-.pond-floor::after,
-.open-water::after {
-  content: "";
-  position: absolute;
-  inset: 0;
+@media (640px <= width < 1160px) {
+  .hero h1 { font-size: 8vw; }
 }
 
-.pond-floor::after {
-  --column: max(6vw, 50% - 36rem);
-  background:
-    radial-gradient(ellipse 32rem 15rem at calc(var(--column) + 5rem) calc(var(--sand-height) + var(--shore-gap) + 1.5rem), rgb(0 40 44 / 0.69) 20%, transparent),
-    radial-gradient(ellipse 35rem 16rem at calc(var(--column) + 6rem) calc(100% - 3rem), rgb(0 36 42 / 0.74) 20%, transparent),
-    rgb(0 64 58 / 0.14);
-}
-
-.open-water::after {
-  background:
-    linear-gradient(rgb(0 34 39 / 0.66) 3rem, transparent 17rem),
-    linear-gradient(95deg, rgb(0 40 44 / 0.72) 35%, rgb(0 57 57 / 0.2));
+/* Dark lettering sits directly on the moving, full-brightness water. */
+.project-view,
+.section-title,
+footer {
+  color: var(--pond-ink);
 }
 
 .section-title {
-  color: var(--foam);
-  font: 600 clamp(2.5rem, 4vw, 3.5rem)/1.08 var(--font-cormorant);
-  letter-spacing: -0.025em;
+  font: 600 1.875rem/1.2 var(--font-cormorant);
 }
 
 .project-title {
-  font-size: clamp(2.75rem, 13vw, 6rem);
+  font-size: clamp(2.5rem, 14vw, 6rem);
 }
 
 .glass-panel {
-  --inset: clamp(1.25rem, 3vw, 2rem);
-  padding: var(--inset);
-  color: #182f2c;
-  background: var(--card);
+  color: var(--ink);
+  background: rgb(255 255 255 / 0.56);
   border-radius: 20px;
-  box-shadow: inset 0 0 0 1px var(--card-line), 0 8px 26px rgb(3 32 32 / 0.12);
-  backdrop-filter: blur(24px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.42);
+  backdrop-filter: blur(20px) saturate(115%);
 }
 
 .glass-panel.with-lens {
   backdrop-filter: none;
-  box-shadow: inset 0 0 0 1px var(--card-line);
 }
 
 .project-heading {
-  font: 600 clamp(1.625rem, 2.5vw, 2rem)/1.1 var(--font-cormorant);
-  letter-spacing: -0.02em;
+  font: 600 1.5rem/2rem var(--font-cormorant);
 }
 
-.project-summary {
-  line-height: 1.65;
-}
-
-/* Separators sit in the gaps so wrapping never splits a technology name
-   or leaves a stray dot at either end of a line. */
-.project-stack {
-  column-gap: 1.5rem;
-}
-
+/* Separators live in the gaps and clip at the start of wrapped lines. */
+.project-stack { column-gap: 1.5rem; }
 .project-stack li {
   pointer-events: none;
   position: relative;
@@ -221,27 +154,61 @@ body:has(.pond-page) {
   border-radius: 20px;
 }
 
-.card-arrow {
-  top: calc(var(--inset) + 0.18em);
-  right: var(--inset);
-}
-
-.project-card:has(.project-name:is(:hover, :focus-visible)) .glass-panel {
-  background: rgb(249 253 242 / 0.84);
-}
-
-.project-card:has(.project-name:is(:hover, :focus-visible)) .card-arrow {
-  translate: 4px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .project-card .glass-panel,
-  .card-arrow {
-    transition: background-color 200ms, translate 200ms;
-  }
-}
-
 a:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero h1, .hero p {
+    animation: settle 750ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  .hero p { animation-delay: 110ms; }
+
+  .project-card {
+    transition: translate 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .project-card:has(.project-name:is(:hover, :focus-visible)) {
+    translate: 0 -4px;
+  }
+
+  .project-card .glass-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background: linear-gradient(115deg, transparent 40%, rgb(255 255 255 / 0.32), transparent 60%) 100% 0 / 300% 100%;
+  }
+
+  .project-card:has(.project-name:is(:hover, :focus-visible)) .glass-panel::before {
+    animation: glint 850ms ease-out;
+  }
+}
+
+@keyframes settle {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+@keyframes glint {
+  to { background-position: 0 0; }
+}
+
+.project-flight h1 {
+  position: relative;
+  z-index: 1;
+  transform-origin: top left;
+}
+
+.flight-water {
+  mask-image: radial-gradient(closest-side, black 68%, transparent 100%);
+  mask-size: 300vmax 300vmax;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+.flight-name:not([style]) {
+  visibility: hidden;
 }

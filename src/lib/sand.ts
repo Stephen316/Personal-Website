@@ -43,14 +43,9 @@ const LOOK = 4;
 
 type Dir = { x: number; y: number };
 
-// The way light travels across the garden, matched to the stone photos:
-// both are lit from above, the large one from about 22° left of overhead
-// and the small one 16° right. This is 15° left, favouring the large one.
-// Slopes facing it are lit and shadows fall almost straight down.
-const AWAY: Dir = { x: 0.26, y: 0.966 };
-// How far a stone's shadow reaches past it, as a share of its half-width:
-// a sun high enough that the shadow barely clears the stone.
-const SHADOW_REACH = 0.3;
+// A single high, upper-left light for the grooves, moss and cast shadows.
+const AWAY: Dir = { x: 0.48, y: 0.877 };
+const SHADOW_REACH = 0.24;
 
 function unit(from: Dir, to: Dir): Dir | null {
   const dx = to.x - from.x;
@@ -360,8 +355,8 @@ export class Sand {
   // where stone meets sand, all the way round.
   castShadow(stone: Stone, alpha: Float32Array, aw: number, ah: number, ax: number, ay: number) {
     const reach = stone.r * SHADOW_REACH;
-    const soft = Math.max(1, Math.round(stone.r * 0.11));
-    const tight = Math.max(1, Math.round(stone.r * 0.035));
+    const soft = Math.max(1, Math.round(stone.r * 0.085));
+    const tight = Math.max(1, Math.round(stone.r * 0.045));
     const pad = Math.ceil(reach + 3 * soft);
     const bw = aw + pad * 2;
     const bh = ah + pad * 2;
@@ -374,7 +369,7 @@ export class Sand {
       const t = i / steps;
       const ox = Math.round(AWAY.x * reach * t);
       const oy = Math.round(AWAY.y * reach * t);
-      const fade = 1 - 0.3 * t;
+      const fade = 1 - 0.48 * t;
       for (let y = oy; y < bh; y++) {
         const src = (y - oy) * bw - ox;
         const dst = y * bw;
@@ -393,7 +388,7 @@ export class Sand {
     for (let y = Math.max(0, -y0); y < Math.min(bh, h - y0); y++) {
       for (let x = Math.max(0, -x0); x < Math.min(bw, w - x0); x++) {
         const j = y * bw + x;
-        const v = 1 - (1 - 0.45 * cast[j]) * (1 - 0.4 * sil[j]);
+        const v = 1 - (1 - 0.74 * cast[j]) * (1 - 0.86 * sil[j]);
         const k = (y0 + y) * w + x0 + x;
         if (v > shadow[k]) shadow[k] = v;
       }
@@ -424,7 +419,7 @@ export class Sand {
         const gy = height[k + down] - height[k + up];
         const a = shadow[k];
         const lit = 1 + (gx * AWAY.x + gy * AWAY.y) * slope * (1 - 0.7 * a) + height[k] * 0.07;
-        const s = lit * (1 - 0.3 * a);
+        const s = lit * (1 - 0.52 * a);
         const t = row + tileCol[x];
         const i = k * 4;
         data[i] = tex[t] * s * (1 - 0.05 * a);
@@ -446,17 +441,33 @@ export function stoneBox({ x, y, r, aspect }: Stone) {
   return { x: x - w / 2, y: y - h / 2, w, h };
 }
 
-// The photo, ringed by a thin dark rim where it sits down into the sand.
-// The cast shadow is part of the sand (Sand.castShadow); the rim is drawn
-// here, at the stone layer's full resolution, so it stays crisp. Canvas
-// shadows ignore the transform, so their sizes are scaled by it by hand.
+// Light the original silhouettes at display resolution. Tint only the
+// opaque stone, so the surrounding grooves keep their own sand lighting.
 export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTMLImageElement) {
   const b = stoneBox(stone);
   const px = ctx.getTransform().a;
   ctx.save();
-  ctx.shadowColor = "rgba(46, 34, 18, 0.75)";
-  ctx.shadowBlur = Math.max(2, stone.r * 0.03) * px;
-  ctx.shadowOffsetY = stone.r * 0.006 * px;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, b.x, b.y, b.w, b.h);
+  ctx.globalCompositeOperation = "source-atop";
+  const light = ctx.createLinearGradient(
+    stone.x - AWAY.x * stone.r, stone.y - AWAY.y * b.h / 2,
+    stone.x + AWAY.x * stone.r, stone.y + AWAY.y * b.h / 2,
+  );
+  light.addColorStop(0, "rgba(255, 239, 167, 0.17)");
+  light.addColorStop(0.35, "rgba(183, 162, 46, 0.06)");
+  light.addColorStop(0.67, "rgba(35, 38, 11, 0.12)");
+  light.addColorStop(1, "rgba(20, 22, 10, 0.57)");
+  ctx.fillStyle = light;
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+
+  // The short contact shadow follows the irregular photo edge. The much
+  // softer directional shadow is already baked into the sand height map.
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.shadowColor = "rgba(39, 28, 12, 0.82)";
+  ctx.shadowBlur = Math.max(2, stone.r * 0.04) * px;
+  ctx.shadowOffsetX = stone.r * 0.012 * px;
+  ctx.shadowOffsetY = stone.r * 0.025 * px;
   ctx.drawImage(img, b.x, b.y, b.w, b.h);
   ctx.restore();
 }

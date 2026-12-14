@@ -366,6 +366,7 @@ uniform float uOrigin;   // page y of the canvas's top row
 uniform vec3 uBand;      // page width, page y and height of the band buffers
 uniform vec4 uLight;     // caustic texel to light, ambient, sun, mean light
 uniform sampler2D uCaustics;
+uniform vec4 uPulse; // click in screen px, wave radius and remaining strength
 ${SURFACE}
 
 // The caustics live in a band-sized buffer; p is a page position.
@@ -380,6 +381,15 @@ void main() {
   // The floor offset (restOffset + waveOffset), split up so the glints can
   // use the slopes too.
   vec2 gSwell = swellSlope(w, t) + simSlope(w);
+  // A travelling wave packet bends the caustics and catches a glint on
+  // its facing slope. It dies away before the project takes over the canvas.
+  if (uPulse.w > 0.0) {
+    vec2 delta = w - uPulse.xy;
+    float r = length(delta);
+    float d = (r - uPulse.z) / 22.0;
+    float crest = sin(d * 2.7) * exp(-d * d * 0.32);
+    gSwell += delta / max(1.0, r) * crest * uPulse.w * 0.014;
+  }
   vec2 gLip = lipSlope(w);
   vec2 wave = waveOffset(w);
   vec2 grad = gSwell + gLip - wave / LENS;
@@ -564,6 +574,7 @@ const NO_SHORE: Shore = { base: () => -2e4, amp: () => 0, at: () => -2e4 };
 
 // How much of the pond moves: everything; only the light (no koi, and no
 // ripples, so nothing to touch); or nothing, for reduced motion.
+export type Pulse = { x: number; y: number; start: number; duration: number };
 export type Motion = "full" | "calm" | "still";
 
 const NOISE_SIZE = 512;
@@ -618,7 +629,7 @@ const MAX_CANVAS = 8192;
 
 // Without a shore the pond is open water pinned to the screen: it fills the
 // canvas's box and doesn't scroll.
-export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion: Motion) {
+export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion: Motion, pulse?: Pulse) {
   const shore = edge ?? NO_SHORE;
   trackPointer();
   const gl = canvas.getContext("webgl", {
@@ -832,6 +843,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   const muScale = mu("uScale");
   const muOrigin = mu("uOrigin");
   const muTime = mu("uTime");
+  const muPulse = mu("uPulse");
   const muShore = mu("uShore");
   const muBand = mu("uBand");
   const muSimRect = mu("uSimRect");
@@ -1287,6 +1299,12 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     }
     gl.uniform1f(muScale, scale);
     gl.uniform1f(muTime, t);
+    if (pulse) {
+      const phase = Math.min(1, Math.max(0, (now - pulse.start) / pulse.duration));
+      const radius = Math.hypot(vw, vh) * 0.63 * phase * (2 - phase);
+      gl.uniform4f(muPulse, pulse.x, pulse.y, radius, 1 - phase * phase);
+      if (phase === 1) pulse = undefined;
+    }
     gl.uniform3f(muShore, shore.base(), shore.amp(), vw);
     gl.uniform3f(muBand, vw, bandTop, bandH);
     gl.uniform4f(muSimRect, 0, simY, simW * SIM_PX, simH * SIM_PX);

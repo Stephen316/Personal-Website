@@ -1,35 +1,34 @@
-import Link from "next/link";
-import type { Ref } from "react";
 import type { Project } from "@/content/site";
 import { ProjectInfo } from "@/components/ProjectInfo";
 import { Footer, Header } from "@/components/SiteFrame";
+import { AllProjects } from "@/components/PondBackdrop";
 
-// The opening transition also renders this view. The flight measures the
-// title's line box, which must stay the same height as its font size.
-export function ProjectView({ project, titleRef, hideTitle }: { project: Project; titleRef?: Ref<HTMLHeadingElement>; hideTitle?: boolean }) {
+// The same view is used on the route and during the flight. Its first panel
+// shares the card's text metrics, so no line breaks change while it moves.
+export function ProjectView({ project }: { project: Project }) {
   return (
-    <div className="site-frame flex flex-1 flex-col text-foam">
+    <div className="site-frame project-view flex flex-1 flex-col">
       <Header />
-      <main className="max-w-3xl flex-1 pt-3 pb-16 sm:pt-8">
-        <Link href="/#projects" className="nav-link text-sm font-medium">
-          ← All projects
-        </Link>
-        <h1 ref={titleRef} className={`project-title mt-3 mb-8 font-signature leading-none font-normal italic ${hideTitle ? "invisible" : ""}`}>
+      <main className="max-w-3xl flex-1 pt-6 pb-24">
+        <AllProjects slug={project.slug} />
+        <h1 className="project-title mt-4 mb-7 font-signature leading-none font-normal italic">
           {project.name}
         </h1>
-
-        <section className="glass-panel text-base leading-relaxed sm:text-lg">
-          <ProjectInfo project={project} />
+        <section className="project-info relative">
+          <div className="glass-panel absolute inset-0" />
+          <div className="relative p-6">
+            <ProjectInfo project={project} />
+          </div>
         </section>
 
         {project.about && (
-          <section className="mt-10">
-            <h2 className="section-title mb-4">About</h2>
-            <div className="glass-panel">
-              <h3 className="project-heading mb-2">What it does</h3>
-              <p className="leading-relaxed text-pretty">{project.about.what}</p>
-              <h3 className="project-heading mt-6 mb-2">How it&apos;s built</h3>
-              <p className="leading-relaxed text-pretty">{project.about.built}</p>
+          <section className="project-about mt-7">
+            <h2 className="section-title mb-6">About</h2>
+            <div className="glass-panel p-6 sm:p-8">
+              <h3 className="project-heading mb-3">What it does</h3>
+              <p className="leading-relaxed text-muted">{project.about.what}</p>
+              <h3 className="project-heading mt-5 mb-3">How it&apos;s built</h3>
+              <p className="leading-relaxed text-muted">{project.about.built}</p>
             </div>
           </section>
         )}

@@ -40,7 +40,7 @@ export function GlassCard({ children }: { children: ReactNode }) {
           </LiquidGlass>
         </div>
       )}
-      <div className={`glass-panel relative ${size?.width ? "with-lens" : ""}`}>{children}</div>
+      <div className={`glass-panel relative p-6 ${size?.width ? "with-lens" : ""}`}>{children}</div>
     </div>
   );
 }

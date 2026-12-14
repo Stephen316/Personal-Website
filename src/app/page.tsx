@@ -1,6 +1,6 @@
 import { ProjectCards } from "@/components/ProjectCards";
 import { Scene } from "@/components/Scene";
-import { Arrow, Footer, Header } from "@/components/SiteFrame";
+import { Footer, Header } from "@/components/SiteFrame";
 import { site } from "@/content/site";
 
 export default function Home() {
@@ -11,15 +11,11 @@ export default function Home() {
         <Header home />
         <main>
           <section className="hero">
-            <h1 className="font-signature font-normal italic">{site.name}</h1>
-            <p className="mt-5 max-w-[36ch] text-lg leading-relaxed text-balance sm:text-xl">{site.intro}</p>
-            <a href="#projects" className="jump-link group mt-5 inline-flex min-h-11 items-center gap-3 font-medium">
-              Projects
-              <Arrow className="rotate-90 motion-safe:transition-transform motion-safe:group-hover:translate-y-1" />
-            </a>
+            <h1 className="font-signature text-6xl font-normal italic sm:text-8xl">{site.name}</h1>
+            <p className="mt-5 max-w-md text-lg text-muted">{site.intro}</p>
           </section>
 
-          <section id="projects" aria-labelledby="projects-title" className="scroll-mt-10 pb-16 sm:pb-24">
+          <section id="projects" aria-labelledby="projects-title" className="scroll-mt-10 pb-32">
             <h2 id="projects-title" className="section-title mb-6">Projects</h2>
             <ProjectCards />
           </section>
