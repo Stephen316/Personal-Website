@@ -45,7 +45,7 @@ type Dir = { x: number; y: number };
 
 // A single high, upper-left light for the grooves, moss and cast shadows.
 const AWAY: Dir = { x: 0.48, y: 0.877 };
-const SHADOW_REACH = 0.24;
+const SHADOW_REACH = 0.32;
 
 function unit(from: Dir, to: Dir): Dir | null {
   const dx = to.x - from.x;
@@ -355,8 +355,8 @@ export class Sand {
   // where stone meets sand, all the way round.
   castShadow(stone: Stone, alpha: Float32Array, aw: number, ah: number, ax: number, ay: number) {
     const reach = stone.r * SHADOW_REACH;
-    const soft = Math.max(1, Math.round(stone.r * 0.085));
-    const tight = Math.max(1, Math.round(stone.r * 0.045));
+    const soft = Math.max(1, Math.round(stone.r * 0.075));
+    const tight = Math.max(1, Math.round(stone.r * 0.028));
     const pad = Math.ceil(reach + 3 * soft);
     const bw = aw + pad * 2;
     const bh = ah + pad * 2;
@@ -369,7 +369,7 @@ export class Sand {
       const t = i / steps;
       const ox = Math.round(AWAY.x * reach * t);
       const oy = Math.round(AWAY.y * reach * t);
-      const fade = 1 - 0.48 * t;
+      const fade = 1 - 0.35 * t;
       for (let y = oy; y < bh; y++) {
         const src = (y - oy) * bw - ox;
         const dst = y * bw;
@@ -388,7 +388,7 @@ export class Sand {
     for (let y = Math.max(0, -y0); y < Math.min(bh, h - y0); y++) {
       for (let x = Math.max(0, -x0); x < Math.min(bw, w - x0); x++) {
         const j = y * bw + x;
-        const v = 1 - (1 - 0.74 * cast[j]) * (1 - 0.86 * sil[j]);
+        const v = 1 - (1 - 0.85 * cast[j]) * (1 - 0.86 * sil[j]);
         const k = (y0 + y) * w + x0 + x;
         if (v > shadow[k]) shadow[k] = v;
       }
@@ -441,33 +441,63 @@ export function stoneBox({ x, y, r, aspect }: Stone) {
   return { x: x - w / 2, y: y - h / 2, w, h };
 }
 
-// Light the original silhouettes at display resolution. Tint only the
-// opaque stone, so the surrounding grooves keep their own sand lighting.
-export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTMLImageElement) {
+// A rounded height field from the alpha silhouette, shared by the garden
+// and shore. Sample it at a fixed scale with transparent padding so the
+// normal at a cropped edge still turns away from the viewer.
+export function lightStone(photo: HTMLImageElement | ImageBitmap, canvas: HTMLCanvasElement, rotation = 0) {
+  const size = 144;
+  const pad = 32;
+  const stride = size + pad * 2;
+  const map = document.createElement("canvas");
+  map.width = map.height = stride;
+  const ctx = map.getContext("2d", { willReadFrequently: true });
+  const out = canvas.getContext("2d");
+  if (!ctx || !out) return false;
+  ctx.drawImage(photo, pad, pad, size, size);
+  const pixels = ctx.getImageData(0, 0, stride, stride);
+  const rgba = pixels.data;
+  const height = new Float32Array(stride * stride);
+  for (let i = 0; i < height.length; i++) height[i] = rgba[i * 4 + 3] / 255;
+  blur(height, stride, stride, 15);
+
+  // The cut-outs rotate on the page. Rotate the sun back into their local
+  // coordinates so all the lit faces still point toward the upper left.
+  const angle = rotation * Math.PI / 180;
+  const dx = AWAY.x * Math.cos(angle) + AWAY.y * Math.sin(angle);
+  const dy = AWAY.y * Math.cos(angle) - AWAY.x * Math.sin(angle);
+  for (let y = pad; y < pad + size; y++) {
+    for (let x = pad; x < pad + size; x++) {
+      const i = y * stride + x;
+      const gx = (height[i + 1] - height[i - 1]) * 28;
+      const gy = (height[i + stride] - height[i - stride]) * 28;
+      const sun = (0.76 + dx * gx + dy * gy) / Math.hypot(1, gx, gy);
+      const shade = Math.min(1, Math.max(0, 0.9 - sun));
+      rgba[i * 4] = 15;
+      rgba[i * 4 + 1] = 21;
+      rgba[i * 4 + 2] = 12;
+      rgba[i * 4 + 3] = 145 * shade;
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  canvas.width = photo.width;
+  canvas.height = photo.height;
+  out.drawImage(photo, 0, 0);
+  out.globalCompositeOperation = "source-atop";
+  out.drawImage(map, pad, pad, size, size, 0, 0, canvas.width, canvas.height);
+  return true;
+}
+
+export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTMLImageElement | HTMLCanvasElement) {
   const b = stoneBox(stone);
   const px = ctx.getTransform().a;
   ctx.save();
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, b.x, b.y, b.w, b.h);
-  ctx.globalCompositeOperation = "source-atop";
-  const light = ctx.createLinearGradient(
-    stone.x - AWAY.x * stone.r, stone.y - AWAY.y * b.h / 2,
-    stone.x + AWAY.x * stone.r, stone.y + AWAY.y * b.h / 2,
-  );
-  light.addColorStop(0, "rgba(255, 239, 167, 0.17)");
-  light.addColorStop(0.35, "rgba(183, 162, 46, 0.06)");
-  light.addColorStop(0.67, "rgba(35, 38, 11, 0.12)");
-  light.addColorStop(1, "rgba(20, 22, 10, 0.57)");
-  ctx.fillStyle = light;
-  ctx.fillRect(b.x, b.y, b.w, b.h);
-
-  // The short contact shadow follows the irregular photo edge. The much
-  // softer directional shadow is already baked into the sand height map.
-  ctx.globalCompositeOperation = "destination-over";
-  ctx.shadowColor = "rgba(39, 28, 12, 0.82)";
-  ctx.shadowBlur = Math.max(2, stone.r * 0.04) * px;
-  ctx.shadowOffsetX = stone.r * 0.012 * px;
-  ctx.shadowOffsetY = stone.r * 0.025 * px;
+  // A narrow seam where the stone meets the sand. The wider cast shadow
+  // is already shaded into the grooves by Sand.castShadow.
+  ctx.shadowColor = "rgba(36, 27, 11, 0.86)";
+  ctx.shadowBlur = Math.max(1, stone.r * 0.025) * px;
+  ctx.shadowOffsetX = stone.r * 0.014 * px;
+  ctx.shadowOffsetY = stone.r * 0.026 * px;
   ctx.drawImage(img, b.x, b.y, b.w, b.h);
   ctx.restore();
 }

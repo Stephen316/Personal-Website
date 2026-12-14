@@ -1,5 +1,5 @@
 import { gardenHeight } from "./shoreline";
-import { drawStone, grainTile, Sand, stoneBox, type SandTile, type Stone } from "./sand";
+import { drawStone, grainTile, lightStone, Sand, stoneBox, type SandTile, type Stone } from "./sand";
 
 export const SAND = { r: 211, g: 183, b: 144 }; // the sand photo's mean colour
 // How much larger than life-size the garden is drawn: the stones, and the
@@ -144,11 +144,19 @@ export function startGarden(
     photo.src = src;
     return photo;
   });
+  // Cache the lighting at the photo's resolution, independent of the
+  // viewport. Sand strokes and resizes never rebuild the light maps.
+  const lit = new Map<HTMLImageElement, HTMLCanvasElement>();
   const drawStones = () => {
     stoneCtx.clearRect(0, 0, stoneCanvas.width, stoneCanvas.height);
     for (const s of stones) {
       const photo = photos[s.img];
-      if (photo.complete && photo.naturalWidth) drawStone(stoneCtx, s, photo);
+      if (!photo.complete || !photo.naturalWidth) continue;
+      if (!lit.has(photo)) {
+        const texture = document.createElement("canvas");
+        if (lightStone(photo, texture)) lit.set(photo, texture);
+      }
+      drawStone(stoneCtx, s, lit.get(photo) ?? photo);
     }
   };
   // A shadow needs its stone's silhouette, so each stone casts once its photo
