@@ -441,53 +441,7 @@ export function stoneBox({ x, y, r, aspect }: Stone) {
   return { x: x - w / 2, y: y - h / 2, w, h };
 }
 
-// A rounded height field from the alpha silhouette, shared by the garden
-// and shore. Sample it at a fixed scale with transparent padding so the
-// normal at a cropped edge still turns away from the viewer.
-export function lightStone(photo: HTMLImageElement | ImageBitmap, canvas: HTMLCanvasElement, rotation = 0) {
-  const size = 144;
-  const pad = 32;
-  const stride = size + pad * 2;
-  const map = document.createElement("canvas");
-  map.width = map.height = stride;
-  const ctx = map.getContext("2d", { willReadFrequently: true });
-  const out = canvas.getContext("2d");
-  if (!ctx || !out) return false;
-  ctx.drawImage(photo, pad, pad, size, size);
-  const pixels = ctx.getImageData(0, 0, stride, stride);
-  const rgba = pixels.data;
-  const height = new Float32Array(stride * stride);
-  for (let i = 0; i < height.length; i++) height[i] = rgba[i * 4 + 3] / 255;
-  blur(height, stride, stride, 15);
-
-  // The cut-outs rotate on the page. Rotate the sun back into their local
-  // coordinates so all the lit faces still point toward the upper left.
-  const angle = rotation * Math.PI / 180;
-  const dx = AWAY.x * Math.cos(angle) + AWAY.y * Math.sin(angle);
-  const dy = AWAY.y * Math.cos(angle) - AWAY.x * Math.sin(angle);
-  for (let y = pad; y < pad + size; y++) {
-    for (let x = pad; x < pad + size; x++) {
-      const i = y * stride + x;
-      const gx = (height[i + 1] - height[i - 1]) * 28;
-      const gy = (height[i + stride] - height[i - stride]) * 28;
-      const sun = (0.76 + dx * gx + dy * gy) / Math.hypot(1, gx, gy);
-      const shade = Math.min(1, Math.max(0, 0.9 - sun));
-      rgba[i * 4] = 15;
-      rgba[i * 4 + 1] = 21;
-      rgba[i * 4 + 2] = 12;
-      rgba[i * 4 + 3] = 145 * shade;
-    }
-  }
-  ctx.putImageData(pixels, 0, 0);
-  canvas.width = photo.width;
-  canvas.height = photo.height;
-  out.drawImage(photo, 0, 0);
-  out.globalCompositeOperation = "source-atop";
-  out.drawImage(map, pad, pad, size, size, 0, 0, canvas.width, canvas.height);
-  return true;
-}
-
-export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTMLImageElement | HTMLCanvasElement) {
+export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTMLImageElement) {
   const b = stoneBox(stone);
   const px = ctx.getTransform().a;
   ctx.save();
