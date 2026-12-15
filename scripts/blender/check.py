@@ -131,6 +131,13 @@ atlas_crop=(left,top,left+1440*scale,top+256*scale)
 tips=crowns.crop(atlas_crop).resize((1440,256),Image.Resampling.LANCZOS)
 exposed=np.asarray(tips)>127
 underwater=np.asarray(shallow.getchannel('A'))[:256]>80
+# The three overhangs need a dry crown and a submerged foot even where
+# another pebble hides the outer edge. Sample 6 x 4 cm at both heights.
+for x,y in [(301,1261),(664,1192),(788,1181)]:
+    row=round(y-sheet['topLeft'][1])
+    foot=np.s_[row+7:row+11,x-3:x+3]
+    assert exposed[row-2:row+2,x-3:x+3].mean()>.75, ('Buried crown',x,y)
+    assert exposed[foot].mean()<.4 and underwater[foot].mean()>.75, ('Floating crown',x,y)
 footprint=exposed | underwater
 # Past the gravel lip, a projecting stone must meet the water through
 # its submerged sides. A dry silhouette against open water looks afloat.

@@ -67,23 +67,34 @@ def crown_offsets(name,item,elevation,level):
     """Set the web waterline on the visible face of each partly exposed stone."""
     owner=np.load(src/(name+'-owner.npy'))
     stones=item['pebblesXYDiameter']
-    offsets=np.zeros(len(stones)+1,dtype=np.float32)
+    # Three overhangs, including the small stones tucked beneath them.
+    # Identify them by their bank anchors in cm, independent of mesh order.
+    lip={(301,1261), (321,1261), (302,1272), (664,1192), (788,1181), (791,1192)}
+    past_lip=shore_distance(elevation.shape[::-1], (*item['center'],*item['size']))
+    offsets=np.zeros_like(elevation)
     for i,region in enumerate(find_objects(owner),1):
         if region is None: continue
         x,y,span=stones[i-1]
         if span<16 or not 0<=x<1440: continue
         distance=y-water[round(x)+120]  # cm past the curved lip in plan view
         broad=14<=distance<=18 and span>=23
-        if not broad and distance<27: continue
-        face=elevation[region][owner[region]==i]
+        if not broad and distance<27 and (x,y) not in lip: continue
+        visible=owner[region]==i
+        face=elevation[region][visible]
+        if (x,y) in lip:
+            # Follow the submerged shelf (4 mm per cm), retaining the
+            # ridges where the water crosses the lower third of the face.
+            shelf=level+.004*(8-past_lip[region][visible])
+            offsets[region][visible]=shelf+.6*(face-np.median(face))-face
+            continue
         # Sink broad stones at the lip a little deeper. Farther out, bring
         # up just the larger pebbles already within 6 cm of the surface.
         if not broad and not 0<level-face.max()<=.06: continue
         # Follow each mesh's ridges, exposing progressively less of its
         # face as the shelf drops away from the bank.
         submerged=np.interp(distance,[14,40],[.70,.86])
-        offsets[i]=level-np.quantile(face,submerged)
-    return offsets[owner]
+        offsets[region][visible]=level-np.quantile(face,submerged)
+    return offsets
 
 def surface_depth(box,target,level,distance):
     """Reassemble the nearest stone surface, resolving group overlaps in Z."""
