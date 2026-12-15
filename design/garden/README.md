@@ -43,11 +43,15 @@ The quartz tile starts at Blender’s world origin, pixel (720, 450) in the Hero
 
 ### Lantern swing
 
-Run `python scripts/blender/render.py --lantern-swing` with FFmpeg on the path to rebuild the [silent MP4](../../public/garden/lantern-swing.mp4). [Cycles](../../scripts/blender/lantern_swing.py) moves the night rig through 26 poses from the [same path as the page](../../src/lib/lantern-swing.json). The left half measures the tilted disk on a uniform receiver. The right half records the boulder. [The encoder](../../scripts/blender/pack_swing.py) checks the decoded colours against the renders in `build/lantern-swing`.
+Run `python scripts/blender/render.py --lantern-swing` with `ffmpeg` and `ffprobe` on the path to rebuild the [silent MP4](../../public/garden/lantern-swing.mp4) and its [packet index](../../src/lib/lantern-frames.json). [Cycles](../../scripts/blender/lantern_swing.py) samples the night rig at 26 equal angles around the outer brass pin. The left camera follows the lamp and measures its tilted disk on a uniform receiver. The right camera stays on the boulder. The rig moves relative to that stone as the garden pans. [The encoder](../../scripts/blender/pack_swing.py) checks the decoded colours against the renders in `build/lantern-swing`.
 
-The [garden pan](../../src/lib/gardenPan.ts) moves the paper and the light together for 560 ms. The page reads the eased animation time in both directions. Each gesture starts or reverses the trip, which continues to Home or About after input stops. Daylight and reduced motion skip the clip.
+The [garden pan](../../src/lib/gardenPan.ts) holds the pin fixed in the viewport while the arm turns through 102° in 560 ms. The paper, its shadow and the pool of light follow the same arc between video samples. The page and Blender share the [hinge, angle and camera timing](../../src/lib/lantern-swing.json). Rebuild both passes after changing them. Each gesture starts or reverses the trip, which continues to Home or About after input stops. Daylight and reduced motion skip the clip.
 
-At night the rake saves the moonlit sand under the resting lamp as each stroke changes it. During the swing, [the renderer](../../src/lib/lanternSwing.ts) projects the moving light onto those grains and traces the shadow against the current stone positions. Only the changing reflection covers the original rock texture. Phones keep the stones in moonlight and retain only the ground samples. If the clip is still loading or unavailable, the fitted disk follows the same path and the boulder fades to its moonlit exposure.
+At night [the renderer](../../src/lib/lanternSwing.ts) decodes the clip in one pass with WebCodecs. Browsers without the required decoder can read the same file through a video element. Phones keep only the ground samples because the stones sit outside the pool.
+
+The rake saves the moonlit sand under the resting lamp as each stroke changes it. During the swing the renderer projects the moving light onto those grains and traces the shadow against the current stone positions. The broad highlight eases back to moonlight over the [whole arc](../../src/lib/lanternArc.ts). The warm spill stays at full strength until the centre of the lamp crosses the right edge and fades out as the arm finishes turning. Only the changing reflection covers the original rock texture. If the clip is still loading or unavailable, the fitted disk follows the same path and the boulder fades to its moonlit exposure.
+
+At night the [Home vignette](../../src/app/globals.css) fades into a continuation of About's moonlight. The two surfaces share the same light across the join, including the lighter shade on phones.
 
 ### Daylight
 

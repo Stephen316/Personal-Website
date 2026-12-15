@@ -1,5 +1,6 @@
 import { watchGardenScroll } from "./gardenScroll";
 import { isNight } from "./gardenAssets";
+import { lanternPin, swingFrames, swingLightFrames } from "./lanternArc";
 import { swingLights } from "./lanternSwing";
 import swing from "./lantern-swing.json";
 
@@ -57,10 +58,9 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     // Harcourt starts on the garden, one pan below its place on the About sand.
     const surname = measure(last, signature.children[1], distance);
     const lantern = garden.querySelector(".lantern")!.getBoundingClientRect();
-    // Use the outer brass pin. On very wide screens keep the hinge far
-    // enough past the edge that the short end of the bracket clears it too.
-    const gap = innerWidth - lantern.left - lantern.width / 2;
-    const pin = Math.max(lantern.width * swing.pin / swing.diameter, gap + lantern.width / 2);
+    const centre = lantern.left + lantern.width / 2;
+    const pin = lanternPin(lantern.width, innerWidth - centre);
+    const gap = garden.getBoundingClientRect().right - centre;
 
     // Let the first links and the top line of copy clear the left edge first.
     const leave = (el: Element, x: number, y: number, delay: number, duration: number) => {
@@ -88,18 +88,15 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
       { rotate: "0deg" }, { rotate: "90deg" },
     ], 0, 620, "cubic-bezier(.5,0,.68,.65)");
     leave(garden.querySelector(".falling-petals")!, -32, -innerHeight * .42, 0, 440);
-    // Rotate around a fixed point in the viewport. Matching transform lists
-    // make the browser interpolate the angle itself, including on reversal.
-    const hinge = move(pin, -swing.slope * pin);
-    const backToLamp = move(-pin, swing.slope * pin);
-    const swingArm = (el: Element, baked = false) => {
+    // Cancel the camera translation independently of the arm's rotation.
+    const withArm = (el: Element, frames: Keyframe[]) =>
+      run(el, frames, swing.delay, swing.duration, `cubic-bezier(${swing.easing.join(",")})`);
+    const swingArm = (el: Element, pool = false) => {
       run(el, [
         { translate: "-50% -50%" },
         { translate: `-50% calc(-50% - ${distance}px)` },
       ], swing.pan.delay, DURATION - swing.pan.delay);
-      return run(el, [0, swing.degrees].map((angle) => ({
-        transform: `${hinge} rotate(${angle}deg) ${backToLamp}` + (baked ? ` rotate(${-angle}deg)` : ""),
-      })), swing.delay, swing.duration, `cubic-bezier(${swing.easing.join(",")})`);
+      return withArm(el, swingFrames(pin, pool));
     };
     const arm = swingArm(garden.querySelector(".lantern")!);
     swingArm(garden.querySelector(".suspension-shadow")!);
@@ -107,6 +104,9 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
       // Let the compositor carry the pool with the paper even between
       // video frames. The rotation of the tilted disk is in the bake.
       swingArm(garden.querySelector(".lamp-spill")!, true);
+      const { moon, spill } = swingLightFrames(pin, gap);
+      withArm(garden.querySelector(".moon-vignette")!, moon);
+      withArm(garden.querySelector(".light-pool")!, spill);
       const follow = () => {
         if (!live) return;
         const progress = arm.effect!.getComputedTiming().progress ?? 0;

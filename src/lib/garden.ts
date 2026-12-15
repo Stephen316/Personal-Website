@@ -82,17 +82,39 @@ export function startGarden(
   let swing: LanternSwing | undefined;
   let stones: ReturnType<typeof layoutStones> = [];
   let tile = grainTile(SAND);
+  let raf = 0;
+  const queuePaint = () => {
+    if (!raf) raf = requestAnimationFrame(paint);
+  };
+
+  // An immediate swipe can race the first image loads. Keep the current
+  // sand and lamp intact through the pan. Collision masks and late grain
+  // updates can wait until the garden settles, even on a reversal.
+  const pending = new Set<() => void>();
+  const resume = new MutationObserver(() => {
+    if (garden.inert) return;
+    resume.disconnect();
+    for (const run of pending) run();
+    pending.clear();
+  });
+  const afterPan = (run: () => void) => {
+    if (!garden.inert) return false;
+    if (!pending.size) resume.observe(garden, { attributeFilter: ["inert"] });
+    pending.add(run);
+    return true;
+  };
 
   // The seamless quartz scan replaces the stand-in grain once decoded.
   const sandPhoto = new Image();
   sandPhoto.decoding = "async";
   sandPhoto.src = "/sand.webp";
   const onSandPhoto = () => {
+    if (afterPan(onSandPhoto)) return;
     const scaled = readTile(sandPhoto);
     if (!scaled) return;
     tile = scaled;
     sand.setTile(tile);
-    if (!raf) raf = requestAnimationFrame(paint);
+    queuePaint();
   };
   sandPhoto.addEventListener("load", onSandPhoto);
 
@@ -123,9 +145,10 @@ export function startGarden(
     return [...rocks, elevations];
   };
   const opening = [sandPhoto, ...loadStones(isNight()), ...relief, ...receivers];
+  let lampChanged = false;
   const onElevations = () => {
-    lamp = undefined;
-    if ((mix || target) && !raf) raf = requestAnimationFrame(paint);
+    lampChanged = true;
+    if (mix || target) queuePaint();
   };
   elevations.addEventListener("load", onElevations);
   const ready = (photo: HTMLImageElement) => photo.complete && photo.naturalWidth > 0;
@@ -142,10 +165,10 @@ export function startGarden(
     for (const s of stones) {
       const photo = silhouette(s.img);
       if (!ready(photo)) continue;
-      if (!masked.has(s.img)) {
+      if (!masked.has(s.img) && !afterPan(queueStones)) {
         maskStone(sand, s, photo);
         masked.add(s.img);
-        if (!raf) raf = requestAnimationFrame(paint);
+        queuePaint();
       }
       // Each tile shares the stone anchor. Shade the raised sand first,
       // then attenuate that result with the shadow on the same surface.
@@ -193,6 +216,7 @@ export function startGarden(
   let maskFrame = 0;
   const maskBank = () => {
     maskFrame = 0;
+    if (afterPan(queueMask)) return;
     const image = bankImages.find(ready);
     if (!image) return;
     const r = placePiece(WEB_BANK, shore.frame());
@@ -202,7 +226,7 @@ export function startGarden(
     const c = document.createElement("canvas");
     c.width = sand.w;
     c.height = bottom - top;
-    const ctx = c.getContext("2d");
+    const ctx = c.getContext("2d", { willReadFrequently: true });
     if (!ctx) return;
     ctx.drawImage(image, r.left, r.top - top, r.width, r.height);
     sand.maskBank(ctx.getImageData(0, 0, c.width, c.height), top);
@@ -248,8 +272,11 @@ export function startGarden(
       swing = undefined;
       lamp = undefined;
     }
-    const relight = night && !lamp;
-    if (relight) lamp = measureLamp();
+    const relight = night && (!lamp || lampChanged);
+    if (relight) {
+      lamp = measureLamp();
+      lampChanged = false;
+    }
     const dirty = sand.takeDirty(night);
     const paintLayer = (ctx: CanvasRenderingContext2D, active: boolean, light?: SandLamp) => {
       const canvas = ctx.canvas;
@@ -291,17 +318,17 @@ export function startGarden(
     drawStones();
   };
   let idle = 0;
-  let raf = 0;
   const paint = () => {
     raf = 0;
+    if (afterPan(queuePaint)) return;
     rake.flush();
-    if (sand.isDirty || (!lamp && (mix || target))) paintSand();
+    if (sand.isDirty || ((!lamp || lampChanged) && (mix || target))) paintSand();
   };
   build();
   const end = () => {
     clearTimeout(idle);
     rake.end();
-    if (sand.isDirty && !raf) raf = requestAnimationFrame(paint);
+    if (sand.isDirty) queuePaint();
   };
 
   const rakeButton = garden.querySelector(".rake");
@@ -411,15 +438,15 @@ export function startGarden(
     clearTimeout(idle);
     idle = window.setTimeout(() => {
       rake.settle();
-      if (!raf) raf = requestAnimationFrame(paint);
+      queuePaint();
     }, 75);
-    if (!raf) raf = requestAnimationFrame(paint);
+    queuePaint();
   };
   const reset = () => {
     end();
     restorePetals();
     arrange();
-    if (!raf) raf = requestAnimationFrame(paint);
+    queuePaint();
   };
   const onLeave = () => {
     if (rake.position) end();
@@ -449,6 +476,7 @@ export function startGarden(
   addEventListener("resize", onResize);
 
   return () => {
+    resume.disconnect();
     loading.stop();
     swingLights.delete(garden);
     swing?.stop();

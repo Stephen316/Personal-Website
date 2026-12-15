@@ -650,12 +650,25 @@ footer.site-frame {
   background: #516474;
   isolation: isolate;
 }
-.blue-hour::after {
-  content: "";
+.night-vignette, .moon-vignette {
   position: absolute;
   inset: 0;
+}
+.night-vignette {
   background: radial-gradient(ellipse at 68% 28%, white 12%, #9495ab 47%, #43516a 90%);
   mix-blend-mode: multiply;
+}
+/* Fade Home's top edge into the lower half of About's moonlight. Its
+   mirrored centre sits at 62%, just over half a screen above the join. */
+.moon-vignette {
+  opacity: 0;
+  background: radial-gradient(ellipse 88% calc(1.22 * var(--garden-height))
+    at 62% calc(-.51 * var(--garden-height)),
+    white 8%, var(--moon-shade, #a6aec2) 62%, #43516a 142%);
+}
+@media (width < 760px) {
+  /* Match the lighter .about-sand::after on phones. */
+  .moon-vignette { --moon-shade: color-mix(in srgb, #a6aec2 72%, white); }
 }
 /* Shared layout reference for the sand light and the moving petals. */
 .light-pool {

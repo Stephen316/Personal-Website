@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, scatter, updateSchool, writeKoiMesh } from "../src/lib/koi.ts";
+import { lampOffset, lanternPin, swingFrames, swingLightFrames } from "../src/lib/lanternArc.ts";
 import { boulderRadius, CELLS, createSandLamp, drawReceiver, mulberry32, rakePitch, Sand, SIDE, stoneBox, writeSpill } from "../src/lib/sand.ts";
 import { Rake } from "../src/lib/rake.ts";
 import { gardenHeight, groovesTop, placePiece, shoreAt, shoreFrame, SOURCE_SHORE, WEB_BANK } from "../src/lib/shoreline.ts";
@@ -111,6 +112,49 @@ test("the moving light leaves a moonlit copy of the current rake marks behind", 
   const center = 4 * (160 * bed.w + 610);
   assert.ok(still.data[center] - reference.data[center] > 100);
   assert.ok(reference.data[center] < reference.data[center + 7 * bed.w * 4] - 8);
+});
+
+test("the paper and lamp keep one fixed hinge through the entire pan and return", () => {
+  const swing = json("src/lib/lantern-swing.json");
+  assert.equal(lanternPin(135, 144), 307);
+  for (const [width, gap] of [[60, 42], [135, 144], [135, 310]]) {
+    const pin = lanternPin(width, gap);
+    const arm = swingFrames(pin);
+    const light = swingFrames(pin, true);
+    // Both endpoints must have the same bracket offsets. Interpolating
+    // those offsets would turn the second half of the arc into a slide.
+    const bracket = frame => frame.transform.replace(/ rotate\([^)]+\)/g, "");
+    for (const frame of [...arm, ...light]) assert.equal(bracket(frame), bracket(arm[0]));
+    assert.ok(arm[1].transform.includes(`rotate(${swing.degrees}deg)`));
+    assert.ok(light[1].transform.endsWith(`rotate(${-swing.degrees}deg)`));
+    const radius = Math.hypot(pin, pin * swing.slope);
+    for (let i = 0; i <= 100; i++) {
+      const progress = i / 100;
+      const shift = 240 * progress ** 2;
+      const { x, y, angle } = lampOffset(progress, pin, shift);
+      const dx = x - pin, dy = y + shift + pin * swing.slope;
+      assert.ok(Math.abs(Math.hypot(dx, dy) - radius) < 1e-8);
+      const bearing = Math.atan2(pin * swing.slope, -pin) + angle;
+      assert.ok(Math.abs(dx - radius * Math.cos(bearing)) < 1e-8);
+      assert.ok(Math.abs(dy - radius * Math.sin(bearing)) < 1e-8);
+    }
+    const end = lampOffset(1, pin, 0);
+    assert.ok(end.angle < -Math.PI / 2 && end.x - width / 2 > gap);
+    assert.equal(lampOffset(0, pin, 0).x, 0);
+  }
+});
+
+test("the sand fades throughout the swing and the warm spill trails the lamp off screen", () => {
+  for (const [width, gap] of [[50, 23], [58.5, 42.9], [135, 144], [135, 344]]) {
+    const pin = lanternPin(width, gap);
+    const { moon, spill } = swingLightFrames(pin, gap);
+    // Both ends of the broad fade stay at the arm's endpoints on every screen.
+    assert.deepEqual(moon.map((frame, i) => [frame.offset ?? i, frame.opacity]), [[0, 0], [1, 1]]);
+    assert.deepEqual(spill.map(frame => frame.opacity), [1, 1, 0]);
+    const crossing = spill[1].offset;
+    assert.ok(0 < crossing && crossing < 1);
+    assert.ok(Math.abs(lampOffset(crossing, pin, 0).x - gap) < 1e-8);
+  }
 });
 
 test("the baked field and the fallback both follow the lamp past a fixed stone", () => {

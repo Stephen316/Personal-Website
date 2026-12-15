@@ -102,6 +102,28 @@ test("the exported lamp clip stays out of the initial page and smaller than a se
   assert.deepEqual(readFileSync("out/" + clip), readFileSync("public/" + clip));
 });
 
+test("the lamp packet index matches the exported MP4 and covers the full swing in display order", () => {
+  const clip = readFileSync("out/garden/lantern-swing.mp4");
+  const track = JSON.parse(readFileSync("src/lib/lantern-frames.json", "utf8"));
+  const { frames, duration } = JSON.parse(readFileSync("src/lib/lantern-swing.json", "utf8"));
+  assert.equal(track.bytes, clip.length);
+  assert.equal(track.config, clip.indexOf("avcC") + 4);
+  assert.equal(track.length, clip.readUInt32BE(track.config - 8) - 8);
+  assert.equal(track.codec, "avc1." + clip.toString("hex", track.config + 1, track.config + 4));
+  assert.equal(track.start, clip.indexOf("mdat") + 4);
+  assert.equal(track.samples.length, frames);
+  // The encoder writes one video track with a variable sample size table.
+  const sizes = clip.indexOf("stsz") + 16;
+  const times = track.samples.map(([, time]) => time).sort((a, b) => a - b);
+  let end = track.start;
+  for (const [i, [size]] of track.samples.entries()) {
+    assert.equal(size, clip.readUInt32BE(sizes + 4 * i));
+    assert.equal(times[i], Math.round(i * duration * 1000 / frames));
+    end += size;
+  }
+  assert.equal(end, clip.length);
+});
+
 test("the close-up has three samples per centimetre and no cut edges at the sand or water", async () => {
   const { data, info } = await sharp("out" + WEB_BANK.src).extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
   const [, , w, h] = WEB_BANK.box;
