@@ -275,16 +275,18 @@ dialog:has(> .equilibrium-zoom[data-playing]) {
   }
 }
 
-/* On the card, keep the building in view and fade between centred captions. */
+/* On the card, fade the plan over the last moving caption, then reveal
+   the wordmark. Keep the intro opaque across the frame where time wraps. */
 .equilibrium-screen[data-loop] {
-  --position: 1;
-  .equilibrium-intro { display: none; }
-  .equilibrium-copy {
-    transform: translateY(-50%);
-    transition: opacity 450ms ease;
+  .equilibrium-intro {
+    z-index: 1;
+    --remaining: calc(var(--loop-distance) - var(--position));
+    --fade-in: calc((0.225 - var(--remaining)) * 8);
+    opacity: clamp(0, max((0.63 - var(--position)) * 4, var(--fade-in)), 1);
+    --word-opacity: clamp(0, max((0.4 - var(--position)) * 5, 1 - var(--remaining) * 10), 1);
   }
-  .equilibrium-copy[data-active] { transition-delay: 400ms; }
-  [data-floor-index] { transition: transform 1.6s ease-in-out, opacity 800ms ease; }
+  &[data-returning] .equilibrium-intro > * { --position: 0; }
+  .equilibrium-wordmark, .equilibrium-cue { opacity: var(--word-opacity); }
 }
 
 /* The floor shells and overlays share their scroll transforms. Only colour

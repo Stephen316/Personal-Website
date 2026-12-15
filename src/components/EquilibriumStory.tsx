@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Screenshot } from "@/content/site";
-import { centres, end, floorPosition, updateBuildingFloors } from "@/lib/equilibrium";
+import { cardScrollPosition, centres, end, floorPosition, loopDistance, updateBuildingFloors } from "@/lib/equilibrium";
 import { EquilibriumJourney } from "./EquilibriumJourney";
 import { ProjectImage } from "./ProjectImage";
 import "./EquilibriumStory.css";
@@ -11,7 +11,7 @@ type Layout = "portrait" | "wide";
 export function EquilibriumStory({ shot, preview, enlarged }: Props) {
   const screen = useRef<HTMLSpanElement>(null);
   const savedPosition = useRef<number | null>(null);
-  const loopStep = useRef(0);
+  const elapsed = useRef(0);
   const [layout, setLayout] = useState<Layout>();
   const [active, setActive] = useState(0);
 
@@ -27,19 +27,21 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
     let nearby = false;
     const sync = () => {
       const mode = !preview && phone.matches ? "portrait" : "wide";
-      setLayout(nearby && motion.matches ? mode : undefined);
+      setLayout(nearby && motion.matches && !(preview && document.hidden) ? mode : undefined);
     };
     const observer = new IntersectionObserver(([entry]) => {
       nearby = entry.isIntersecting;
       sync();
-    }, { rootMargin: "300px" });
+    }, { rootMargin: preview ? "0px" : "300px" });
     observer.observe(dialog ?? track);
     motion.addEventListener("change", sync);
     phone.addEventListener("change", sync);
+    if (preview) document.addEventListener("visibilitychange", sync);
     return () => {
       observer.disconnect();
       motion.removeEventListener("change", sync);
       phone.removeEventListener("change", sync);
+      if (preview) document.removeEventListener("visibilitychange", sync);
     };
   }, [preview]);
 
@@ -62,19 +64,30 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
 
     const parts = el.querySelectorAll<SVGGElement>("[data-floor-index]");
     if (preview) {
-      // Reverse at each end so the tower never snaps back to the roof.
-      const last = centres.length - 1;
-      const renderFloor = () => {
-        const floor = last - Math.abs(last - loopStep.current);
-        updateBuildingFloors(parts, floor, innerWidth, innerHeight);
-        return floor;
+      // Only the project card simulates scrolling. Resume from the last
+      // visible frame so time offscreen never skips part of the tour.
+      el.dataset.entered = "";
+      el.style.setProperty("--loop-distance", String(loopDistance));
+      let start: number | undefined;
+      let previous = floorPosition(cardScrollPosition(elapsed.current));
+      updateBuildingFloors(parts, previous, innerWidth, innerHeight);
+      let frame: number;
+      const tick = (now: number) => {
+        start ??= now - elapsed.current;
+        elapsed.current = now - start;
+        const scroll = cardScrollPosition(elapsed.current);
+        const floor = floorPosition(scroll);
+        if (floor !== previous) {
+          updateBuildingFloors(parts, floor, innerWidth, innerHeight);
+          const scene = Math.round(floor);
+          if (scene !== Math.round(previous)) setActive(scene);
+          previous = floor;
+        }
+        el.style.setProperty("--position", String(scroll));
+        frame = requestAnimationFrame(tick);
       };
-      renderFloor();
-      const timer = window.setInterval(() => {
-        loopStep.current = (loopStep.current + 1) % (2 * last);
-        setActive(renderFloor());
-      }, 4000);
-      return () => window.clearInterval(timer);
+      frame = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(frame);
     }
 
     const scroller = dialog ?? window;
@@ -144,7 +157,8 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
   }, [layout, preview]);
 
   return (
-    <span ref={screen} className={enlarged ? "equilibrium-zoom" : "equilibrium-screen"} data-playing={layout} data-loop={preview || undefined}>
+    <span ref={screen} className={enlarged ? "equilibrium-zoom" : "equilibrium-screen"} data-playing={layout}
+      data-loop={preview || undefined} data-returning={preview && active === centres.length - 1 || undefined}>
       <ProjectImage src={shot.image} alt={shot.alt} preview={preview} />
       {layout && <EquilibriumJourney active={active} portrait={layout === "portrait"} />}
     </span>

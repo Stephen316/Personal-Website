@@ -1,7 +1,31 @@
 // Run with Node 24 from the repository root.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { floorPosition, updateBuildingFloors } from "../src/lib/equilibrium.ts";
+import { cardScrollPosition, end, floorPosition, loopDistance, updateBuildingFloors } from "../src/lib/equilibrium.ts";
+
+const msPerViewport = 3600;
+const duration = loopDistance * msPerViewport;
+
+test("the card scrolls at a steady speed past the project page's last stop, then wraps", () => {
+  assert.equal(cardScrollPosition(0), 0);
+  assert.equal(end, 3.88);
+  assert.ok(loopDistance > end);
+  for (const ms of [17, 510, 1187, msPerViewport, 5925, 8672, 10148, 13240, duration - 1]) {
+    assert.ok(Math.abs(cardScrollPosition(ms) - ms / msPerViewport) < 1e-9);
+    assert.equal(cardScrollPosition(ms + duration * 3), cardScrollPosition(ms));
+  }
+  assert.equal(cardScrollPosition(duration), 0);
+  assert.equal(floorPosition(cardScrollPosition(duration - 1)), 4);
+});
+
+test("each pass visits all five scenes once from the roof down", () => {
+  const scenes = [];
+  for (let ms = 0; ms < 2 * duration; ms += 137) {
+    const active = Math.round(floorPosition(cardScrollPosition(ms)));
+    if (active !== scenes.at(-1)) scenes.push(active);
+  }
+  assert.deepEqual(scenes, [0, 1, 2, 3, 4, 0, 1, 2, 3, 4]);
+});
 
 function tower() {
   // The SVG has separate passes for the shell and its callouts.
