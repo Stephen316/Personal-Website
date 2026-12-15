@@ -37,9 +37,9 @@ The [comparison](../../scripts/check-sand-light.mjs) measures the RGB change fro
 
 The site measures the lamp position on each layout and uses the stone heights to estimate how much of the amber disk reaches the bed. The rake updates slopes and short shadows only around the edited patch. The two lighting states share one height field, so switching the lantern preserves every stroke.
 
-In deep shade, the night canvas uses the height and slope of each groove to bring out the ridges against the quartz grain. This extra contrast fades as the lantern brightens and leaves flat sand unchanged. The Cycles comparison sets `shadowContrast` to zero to isolate the original lighting response. The garden tests check the visible contrast of quick strokes at both phone and desktop spacing.
+In deep shade, the night canvas gives the visitor’s rake strokes a little extra contrast against the quartz grain. This fades as the lantern brightens. The original grooves keep their natural shading, including after reset. A cool vignette darkens the edges of the sand. The Cycles comparison sets `shadowContrast` to zero to isolate the original lighting response. The garden tests check quick strokes at both phone and desktop spacing before the vignette is applied.
 
-The quartz tile starts at Blender’s world origin, pixel (720, 450) in the Hero camera. At night, one lookup gives the slope response on uniform quartz. A second lookup adds the colour difference measured on the textured Hero bed at the same flat irradiance. This keeps the falloff of the paper lantern independent of the direction of a rake stroke. At the Bank camera the shader applies the measured sky colour to the open water and reflections before the koi are drawn.
+The quartz tile starts at Blender’s world origin, pixel (720, 450) in the Hero camera. At night, one lookup gives the slope response on uniform quartz. A second lookup adds the colour difference measured on the textured Hero bed at the same flat irradiance. This keeps the falloff of the paper lantern independent of the direction of a rake stroke. The pond keeps its green base and reflections, with a CSS filter dimming the canvas at night.
 
 ### Daylight
 

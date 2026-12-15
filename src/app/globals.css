@@ -6,8 +6,7 @@
   --ink: #292820;
   --muted: #42483e;
   --moss: #385139;
-  --water: #31433d;
-  --shallow: #40564c;
+  --water: #20453c;
   --paper: #fffcf0;
   --seal: #ad3824;
   --gutter: clamp(24px, 5vw, 104px);
@@ -32,7 +31,7 @@ body {
 }
 
 body:has(.pond-page) { background: var(--water); }
-.pond-floor, .pond-page > [aria-hidden] { background: radial-gradient(ellipse at 75% 15%, var(--shallow), var(--water) 75%); }
+.pond-floor, .pond-page > [aria-hidden] { background: radial-gradient(ellipse at 75% 15%, #346150, var(--water) 75%); }
 .still-shallows canvas { display: none; }
 .still-shallows::before, .still-shallows::after {
   content: "";
@@ -510,11 +509,20 @@ footer.site-frame {
   .lantern:hover .lantern-paper { scale: 1.045; }
 }
 
-/* Cycles' blue skylight and the angled lantern are already in the canvas. */
+/* The night canvas includes skylight and the angled lantern. Keep the
+   garden's cool vignette separate so it doesn't flatten the lit walls. */
 .blue-hour {
   position: absolute;
   inset: 0;
-  background: #4f6172;
+  background: #516474;
+  isolation: isolate;
+}
+.blue-hour::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 68% 28%, white 12%, #9495ab 47%, #43516a 90%);
+  mix-blend-mode: multiply;
 }
 /* Shared layout reference for the sand light and the moving petals. */
 .light-pool {
@@ -530,8 +538,7 @@ footer.site-frame {
   --muted: #d3dae2;
   --seal: #ff9774;
   --moss: #ffbf78;
-  --water: #040f16;
-  --shallow: #0a1a23;
+  --water: #0c202a;
   color-scheme: dark;
 }
 [data-night] body { background: var(--water); }

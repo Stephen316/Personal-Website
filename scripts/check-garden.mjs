@@ -90,7 +90,8 @@ test("a tall stone blocks the amber spill without blocking the sky or the rake",
   assert.equal(cast[1], clear[1]);
   rake([[80, 160, 0], [300, 160, 500]], bed);
   assert.ok(at(bed, 260) < -.5);
-  assert.ok(red(lamp)[0] < cast[0] - 10);
+  const cut = cast[0] - red(lamp)[0];
+  assert.ok(cut >= 8 && cut <= 12);
 });
 
 test("outside the lantern pool, opposite sides of a stone face different open sky", () => {
@@ -116,14 +117,30 @@ test("quick rake passes stay visible in shadow without changing the lantern pool
     bed.shade(img, { x: 160, y: 160, w: 1, h: 10 }, lamp);
     const green = (x, y) => img.data[4 * (y * bed.w + x) + 1];
     const ridge = 160 + Math.round(pitch / 2);
-    // The quartz grain varies by about four levels in the night exposure.
-    assert.ok(green(160, ridge) - green(160, 160) >= 16);
+    // Keep the cut above the grain but subtle before the CSS vignette.
+    const contrast = green(160, ridge) - green(160, 160);
+    assert.ok(contrast >= 10 && contrast <= 14);
     const pool = { x: 590, y: 120, w: 60, h: 80 };
     const lit = pixels(bed), reference = pixels(bed);
     bed.shade(lit, pool, lamp);
     bed.shade(reference, pool, { ...lamp, shadowContrast: 0 });
     assert.deepEqual(lit.data, reference.data);
   }
+});
+
+test("the original grooves keep their night shading on load and after reset", () => {
+  const bed = flat();
+  const lamp = createSandLamp({ x: 660, y: 160, height: 45 }, [], null);
+  const reset = () => bed.rakeGarden([{ x: 220, y: 160, r: 60, aspect: 1 }], 14.04, 310);
+  const img = pixels(bed), reference = pixels(bed);
+  reset();
+  bed.shade(reference, full(bed), { ...lamp, shadowContrast: 0 });
+  bed.shade(img, full(bed), lamp);
+  assert.deepEqual(img.data, reference.data);
+  rake([[40, 160, 0], [400, 160, 250]], bed);
+  reset();
+  bed.shade(img, full(bed), lamp);
+  assert.deepEqual(img.data, reference.data);
 });
 
 test("a night patch includes cast shadows and relighting preserves the whole stroke", () => {

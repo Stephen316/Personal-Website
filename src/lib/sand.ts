@@ -140,7 +140,7 @@ export function createSandLamp(lamp: Dir & { height: number }, stones: Stone[], 
       light[y * SIDE + x] = (1 - blocked / 9) * beam * edge / (1 + radius2) ** 2;
     }
   }
-  return { ...lamp, light, stones, shadowContrast: 1 };
+  return { ...lamp, light, stones, shadowContrast: .6 };
 }
 
 // The open sky lights the wall facing away from a nearby stone. Fit to a
@@ -231,6 +231,7 @@ export class Sand {
   // with a smooth minimum so one set of grooves flows around the whole group.
   rakeGarden(stones: Stone[], spacing: number, vh: number) {
     const { w, h, height } = this;
+    this.owner.fill(0);
     const k = TAU / spacing;
     const blend = stones[0].r * 0.85;
     const width = Math.min(7 * spacing, stones[0].r * 0.89);
@@ -610,11 +611,12 @@ export class Sand {
         if (nearRocks && Math.abs(x - rock.x) < 3.6 * rock.r) {
           sky += skyRelief(lamp.stones, x, y, gx, gy);
         }
-        // In shadow the grain can hide the cut. Lift the sky-facing wall
-        // and use height to keep strokes parallel to the light legible.
-        // Fade with the local spill so this also works behind stones.
-        const shade = ramp(1 - beam / .032);
-        sky += lamp.shadowContrast * shade * (15 * z + 5 * gx + 8 * gy);
+        // Only give the visitor's cuts extra definition in shadow. Leave
+        // the original sweeps and rings at their natural sky exposure.
+        if (this.owner[k] && beam < .032) {
+          const shade = ramp(1 - beam / .032);
+          sky += lamp.shadowContrast * shade * (15 * z + 5 * gx + 8 * gy);
+        }
         // Keep the high-frequency grain near its measured contrast. Scaling
         // it by the lamp brightness would clip the quartz to white.
         data[i] = exposure[index] + tint[flat] + sky + (tex[t] - 224) * .36;

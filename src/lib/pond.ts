@@ -443,11 +443,6 @@ void main() {
   // Filmic response: highlights roll off instead of clipping flat.
   col = vec3(1.0) - exp(-col * 1.3);
 
-  // Match open water in the Bank camera. The night sky is much bluer
-  // than the sunlit floor. Submerged stones have their own two exposures.
-  vec3 skyLight = mix(vec3(1.0), vec3(0.055, 0.42, 0.72), uDusk);
-  col = col * skyLight + vec3(0.088, 0.079, 0.067) * (1.0 - uDusk);
-
   // The emergent crowns stay in the page layer. Only the part below the
   // surface sees refraction, increasing gently with distance from the lip.
   float cm = waterline * 1440.0 / uShore.z;
@@ -475,11 +470,11 @@ void main() {
   float leaves = texture2D(uNoise, reflected / 157.0).r;
   float sky = smoothstep(0.38, 0.65, canopy.b * 0.68 + canopy.r * 0.17 + leaves * 0.15);
   vec3 reflection = mix(vec3(0.079, 0.123, 0.085), vec3(0.57, 0.695, 0.76), sky);
-  col = mix(col, reflection * skyLight, 0.29 - 0.13 * shallows);
+  col = mix(col, reflection, 0.29 - 0.13 * shallows);
   vec3 n = normalize(vec3(-grad * 12.0, 1.0));
   vec3 hlf = normalize(vec3(-0.288, -0.526, 1.8));
   float spec = pow(max(dot(n, hlf), 0.0), 310.0);
-  col += vec3(0.39, 0.38, 0.34) * spec * skyLight;
+  col += vec3(0.39, 0.38, 0.34) * spec;
   col *= 1.0 - 0.33 * exp(-depth / 12.0);
   gl_FragColor = vec4(col, 1.0);
 }`;
