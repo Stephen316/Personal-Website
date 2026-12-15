@@ -53,9 +53,20 @@ export function makeSchool(count: number, w: number, y0: number, y1: number, sca
   });
 }
 
-// The pond in page coordinates: top(x) is the shoreline, bottom the end of
+// The pond in page coordinates: top(x) is the outer rock edge, bottom the end of
 // the page, and view the part of the page currently on screen.
 export type Water = { w: number; top: (x: number) => number; bottom: number; view: { y0: number; y1: number } };
+
+// build-shore-variants samples the outer bank in 1440-wide design space.
+// Extend the end samples past the viewport while a fish is leaving.
+export function koiBank(profile: readonly number[], w: number, base: number) {
+  const last = profile.length - 1;
+  return (x: number) => {
+    const u = Math.max(0, Math.min(last, x * last / w));
+    const i = Math.min(last - 1, Math.floor(u));
+    return base + (profile[i] + (profile[i + 1] - profile[i]) * (u - i)) * w / 1440;
+  };
+}
 
 // The cursor in page coordinates, with how fast it's moving (px/s).
 export type Cursor = P & { speed: number };
@@ -161,9 +172,17 @@ export function updateSchool(school: Koi[], cursor: Cursor | null, water: Water,
       }
     }
 
-    // Turn away from the shore as it gets close.
-    const gap = head.y - top(head.x);
-    if (gap < 110) vy += ((110 - gap) / 110) * 2.5;
+    // Look into the turn. A startled koi covers several body widths
+    // before it can change course, especially beside a projecting rock.
+    const look = Math.max(f.width * 1.5, f.speed * 0.26);
+    const ahead = head.x + Math.cos(f.angle) * look;
+    const gap = Math.min(head.y - top(head.x), head.y + Math.sin(f.angle) * look - top(ahead));
+    const steer = Math.min(1, Math.max(0, 1 - gap / (margin + f.width)));
+    if (steer > 0) {
+      const slope = (top(ahead + f.width) - top(ahead - f.width)) / (2 * f.width);
+      vx -= slope * steer * 1.5;
+      vy += steer * 2.5;
+    }
 
     const want = Math.atan2(vy, vx);
     let diff = (want - f.angle) % (Math.PI * 2);
@@ -249,6 +268,34 @@ const BODY_SEGS = 20;
 const TAIL_SEGS = 6;
 const FINS = 4;
 export const KOI_FLOATS_PER_FISH = (BODY_SEGS + TAIL_SEGS + FINS) * 6 * 4;
+export const MAX_KOI_BEND = 14; // CSS pixels of refraction in the pond shader
+
+// Steering can't cover every tail flick, spawn or sudden reversal. Check
+// the actual quads including fins and move the rig and its wake together.
+// The bank rises at most 0.5 px per px. At the middle of a quad's span,
+// adding span / 4 therefore bounds the entire interval, even between tips.
+export function keepKoiClear(school: Koi[], mesh: Float32Array, top: Water["top"], scale: number) {
+  // Refraction projected onto a 1:2 slope, plus fish and canvas filtering.
+  const clearance = MAX_KOI_BEND * Math.hypot(1, 0.5) + 3 + 1.5 / scale;
+  let start = 0;
+  for (const f of school) {
+    const end = start + KOI_FLOATS_PER_FISH;
+    let shift = 0;
+    for (let i = start; i < end; i += 24) {
+      // Two triangles share corners 1 and 2. Each vertex is x, y, u, v.
+      const left = Math.min(mesh[i], mesh[i + 4], mesh[i + 8], mesh[i + 16]);
+      const right = Math.max(mesh[i], mesh[i + 4], mesh[i + 8], mesh[i + 16]);
+      const y = Math.min(mesh[i + 1], mesh[i + 5], mesh[i + 9], mesh[i + 17]);
+      const edge = top((left + right) * 0.5) + (right - left) * 0.25;
+      shift = Math.max(shift, edge + clearance - y);
+    }
+    if (shift > 0) {
+      for (const p of f.pts) p.y += shift;
+      for (let i = start + 1; i < end; i += 4) mesh[i] += shift;
+    }
+    start = end;
+  }
+}
 
 // The tail fin's root is a stub of peduncle: its first TAIL_TUCK (of the fin's
 // length) tucks under the body, and the stub, a little taller than the body's

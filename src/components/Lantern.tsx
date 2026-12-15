@@ -22,7 +22,16 @@ export function Lantern() {
 
   return (
     <button type="button" className="lantern" aria-label="Night mode" aria-pressed={night} onClick={toggle}>
-      <span className="lantern-paper" aria-hidden="true" />
+      <span className="lantern-paper exposures" aria-hidden="true">
+        <span className="sunlit" />
+        <span className="moonlit" />
+      </span>
+      <span className="beam" aria-hidden="true">
+        <span className="exposures">
+          <span className="sunlit" />
+          <span className="moonlit" />
+        </span>
+      </span>
       <span className="lantern-hint" aria-hidden="true">{night ? "Daylight" : "Nightfall"}</span>
     </button>
   );

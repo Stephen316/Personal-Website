@@ -32,6 +32,18 @@ body {
 
 body:has(.pond-page) { background: var(--water); }
 .pond-floor, .pond-page > [aria-hidden], .flight-water { background: radial-gradient(ellipse at 75% 15%, #346150, var(--water) 75%); }
+.still-shallows canvas { display: none; }
+.still-shallows::before, .still-shallows::after {
+  content: "";
+  position: absolute;
+  inset: var(--shallows-top) 0 auto;
+  aspect-ratio: 1440 / 256;
+  background: url(/garden/shallows.webp) top / 100% 300% no-repeat;
+  opacity: .8;
+}
+.still-shallows::after { background-position: center; opacity: 0; }
+[data-night] .still-shallows::before { opacity: 0; }
+[data-night] .still-shallows::after { opacity: .8; }
 a:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
 button { cursor: pointer; }
 .arrow { width: 1.15em; height: 1.15em; flex: none; }
@@ -74,12 +86,13 @@ button { cursor: pointer; }
 }
 .masthead nav a:is([aria-current], :hover, :focus-visible)::after { scale: 1; }
 .garden {
+  overflow-x: clip;
   --garden-height: max(100dvh, 480px);
   --branch: min(45vw, 68vh);
   --lamp-width: clamp(80px, min(9.6vw, 15vh), 160px);
   --branch-offset: min(3vw, var(--branch) * .1);
   --lamp-x: min(90%, calc(100% - var(--lamp-width) * .86));
-  --glow: calc(var(--lamp-width) * 3.5);
+  --glow: calc(var(--lamp-width) * 6.963);
   --light-y: calc(var(--garden-height) * .335);
   --sand-height: calc(var(--garden-height) + max(30dvh, 24vw + 7dvh));
   isolation: isolate;
@@ -175,7 +188,7 @@ button { cursor: pointer; }
   top: -4%;
   width: var(--branch);
   transform-origin: 95% 10%;
-  filter: saturate(.86) drop-shadow(18px 33px 14px rgb(52 32 19 / 31%));
+  background: none;
 }
 .shade {
   width: 52vw;
@@ -192,7 +205,13 @@ button { cursor: pointer; }
   aspect-ratio: 1;
   filter: drop-shadow(1px 2px 1.2px rgb(69 40 14 / 34%));
 }
-.fall { display: none; position: absolute; top: 8%; }
+.petal-filter { position: absolute; pointer-events: none; }
+/* Separate transparent receivers retain the bough's paint order. The filter
+   multiplies only petal pixels, with a fixed garden-space light texture. */
+.petal-field { position: absolute; inset: 0; }
+.petal-daylight { flood-opacity: 1; }
+.falling-petals { display: none; }
+.fall { position: absolute; top: 8%; }
 .fall .petal { width: clamp(13px, 1.5vw, 28px); }
 @media (hover: none), (pointer: coarse) {
   .mouse-tip { display: none; }
@@ -204,7 +223,7 @@ button { cursor: pointer; }
     --branch: min(55vw, 30vh);
     --lamp-width: clamp(50px, 15vw, 86px);
     --lamp-x: 89%;
-    --glow: calc(var(--lamp-width) * 2.35);
+
     --light-y: calc(var(--garden-height) * .222);
   }
   .masthead { font-size: 13px; padding-block: 18px; }
@@ -212,11 +231,12 @@ button { cursor: pointer; }
   .introduction { align-self: start; margin: max(124px, calc(var(--garden-height) * .17)) 0 0 9vw; }
   .signature { font-size: min(21vw, calc(var(--garden-height) * .117)); line-height: .91; }
   .introduction p { max-width: min(79vw, 23em); font-size: 15px; margin-top: 21px; }
-  .bough { right: calc(var(--branch) * -.45 + 11vw); top: 8%; rotate: -6deg; mask-image: linear-gradient(transparent, black 10%); filter: drop-shadow(7px 13px 8px #55390f42); }
+  .bough { right: calc(var(--branch) * -.45 + 11vw); top: 8%; }
+  .bough .exposures { mask-image: linear-gradient(transparent, black 10%); }
   .shade { width: 88vw; bottom: -5%; left: -33%; }
-  .blossoms > .petal { scale: .74; }
-  .blossoms > .petal:nth-last-of-type(-n+2) { display: none; }
-  .blossoms > .petal:nth-child(-n+6), .blossoms > .petal:nth-child(14), .blossoms > .petal:nth-child(15) { display: none; }
+  .settled-petals > .petal { scale: .74; }
+  .settled-petals > .petal:nth-last-of-type(-n+2) { display: none; }
+  .settled-petals > .petal:nth-child(-n+5), .settled-petals > .petal:nth-child(13), .settled-petals > .petal:nth-child(14) { display: none; }
   .garden-tools { font-size: 13px; bottom: 19px; }
   .rake-tools { gap: 11px; }
   .garden-tools button { gap: 7px; }
@@ -228,11 +248,89 @@ button { cursor: pointer; }
   .scroll-cue { left: 56%; width: 32px; height: 32px; }
 }
 
-/* The project list and detail use identical text widths during the flight. */
+/* Projects */
 .project-index, .project-view main, footer.site-frame { max-width: 860px; }
 .project-index { padding-bottom: 6rem; scroll-margin-top: 6vh; }
 .project-index, .project-view, footer { color: var(--paper); }
 .project-list { display: grid; gap: 20px; }
+.project-view { isolation: isolate; }
+.project-shots {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2%;
+  margin-top: 24px;
+}
+.project-card .project-shots { pointer-events: none; }
+@media (min-width: 760px) {
+  .project-card .panel-copy:has(.project-shots) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 40%;
+    align-items: center;
+    gap: 5%;
+  }
+  .project-card .project-shots { margin-top: 0; }
+}
+.project-shot, .expand-shot { display: grid; min-width: 0; }
+.project-shot > img, .expand-shot > img {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+  border-radius: inherit;
+}
+.project-card .project-shot, .expand-shot {
+  border-radius: clamp(8px, 1.4vw, 18px);
+  box-shadow: 0 12px 32px -12px #041e22a6;
+}
+.project-card .project-shot { border-radius: 9px; }
+.expand-shot {
+  position: relative;
+  cursor: zoom-in;
+  transform-origin: top left;
+}
+.expand-shot svg, .shot-dialog button {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  color: var(--paper);
+  background: #101e22cc;
+  border-radius: 50%;
+}
+.expand-shot svg { width: 32px; height: 32px; padding: 6px; opacity: 0; }
+.expand-shot:is(:hover, :focus-visible) svg { opacity: 1; }
+html:has(.shot-dialog[open]) { overflow: hidden; }
+.shot-dialog {
+  margin: auto;
+  background: transparent;
+  max-width: 96vw;
+  max-height: 96dvh;
+  cursor: zoom-out;
+}
+.shot-dialog::backdrop { background: #061818ed; }
+.shot-dialog img { max-height: 96dvh; width: auto; object-fit: contain; }
+.shot-dialog button {
+  position: fixed;
+  width: 44px;
+  height: 44px;
+  font-size: 30px;
+  line-height: 1;
+}
+.next-cover { opacity: 0; }
+.project-shot[data-second] .next-cover { opacity: 1; }
+.album-caption, .album-caption button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.album-caption { margin-top: 14px; }
+.album-caption img { border-radius: 6px; }
+.album-caption span { font: italic clamp(20px, 5vw, 28px) var(--font-instrument-serif); }
+.album-caption button { flex-shrink: 0; margin-left: auto; min-height: 44px; font-size: 14px; }
+.album-caption button:hover { text-decoration: underline; text-underline-offset: .3em; }
+.album-caption svg { width: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .next-cover { transition: opacity 800ms ease-in-out; }
+}
 .section-title, .project-title { font-size: clamp(62px, 8vw, 110px); margin-bottom: 36px; }
 .project-title { font-size: clamp(45px, 11vw, 104px); font-style: italic; }
 .glass-panel {
@@ -243,6 +341,30 @@ button { cursor: pointer; }
   backdrop-filter: blur(20px);
 }
 .glass-panel.with-lens { backdrop-filter: none; }
+.glass-card {
+  --ink: #fffcef;
+  --muted: #e0e9df;
+  --moss: #d3f1cd;
+  border-radius: 20px;
+  box-shadow: 0 16px 40px -16px #071e2780;
+}
+.glass-card > .glass-panel {
+  background: linear-gradient(135deg, #ffffff24, #ffffff05 48%, #c4e8df14), #153c34a6;
+  box-shadow: inset 0 1px 0 #ffffffe0, inset 1px 0 0 #ffffff66,
+    inset -1px -1px 0 #ffffff38;
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(135%);
+  text-shadow: 0 1px 3px #092b2980;
+}
+.glass-card > .glass-panel.with-lens {
+  background: linear-gradient(135deg, #ffffff24, #ffffff05 48%, #c4e8df14), #12372f66;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.glass-card:has(.project-name:is(:hover, :focus-visible)) > .glass-panel {
+  box-shadow: inset 0 1px 0 #fff, inset 1px 0 0 #ffffff99,
+    inset -1px -1px 0 #ffffff66;
+}
 .panel-copy { padding: clamp(22px, 3.2vw, 40px); }
 .project-heading {
   font-size: clamp(32px, 4vw, 48px);
@@ -294,7 +416,7 @@ footer.site-frame {
   mask-repeat: no-repeat;
   mask-position: center;
 }
-.flight-name:not([style]) { visibility: hidden; }
+.flight-name:not([style]), .flight-copy:not([style]) { visibility: hidden; }
 
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
@@ -305,7 +427,8 @@ footer.site-frame {
   .reset:hover svg { rotate: -50deg; }
   .scroll-cue:hover { background: #fff4; translate: -50% 4px; }
   .bough { animation: breeze 10s ease-in-out infinite alternate; }
-  .fall { display: block; animation: drift linear infinite; }
+  .falling-petals { display: block; }
+  .fall { animation: drift linear infinite; }
   .fall .petal { animation: flutter 5s ease-in-out infinite alternate; }
   .sound[aria-pressed=true] i { animation-name: wave; animation-duration: .85s; animation-iteration-count: infinite; animation-direction: alternate; }
   .project-card:has(.project-name:is(:hover, :focus-visible)) { translate: 0 -4px; }
@@ -325,41 +448,42 @@ footer.site-frame {
 @keyframes wave { from { scale: 1 .35; } to { scale: 1 1.35; } }
 
 /* The cap, shadow and light spill share the same centre on the sand. */
-.lantern {
+.lantern, .suspension-shadow {
   position: absolute;
   left: var(--lamp-x);
   top: var(--light-y);
   translate: -50% -50%;
   width: var(--lamp-width);
   aspect-ratio: 1;
-  filter: drop-shadow(1px 2px 2px #3826128c)
-    drop-shadow(calc(var(--lamp-width) * .09) calc(var(--lamp-width) * .165) calc(var(--lamp-width) * .073) #392a1875);
   border-radius: 50%;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.lantern-paper, .lantern-paper::after, .lantern::after {
+
+/* The beam and the shadow receivers follow the cap centre at every width. */
+.beam {
   position: absolute;
-  inset: 0;
   pointer-events: none;
+  left: 32.963%;
+  top: -32.963%;
+  width: 299.259%;
+  height: 100.741%;
 }
-.lantern-paper {
-  background: url(/garden/lantern.svg) center / contain no-repeat;
-  border-radius: 50%;
+.exposures, .sunlit, .moonlit, .sun-shadow {
+  position: absolute;
+  pointer-events: none;
+  background-size: 100% 100%;
 }
-.lantern-paper::after {
-  content: "";
-  background: radial-gradient(closest-side, transparent 37%, #ffdf97 44%, #ffbb55 74%, #ff9037 98%, transparent);
-  mix-blend-mode: multiply;
-  opacity: 0;
-}
-.lantern::after {
-  content: "";
-  z-index: -1;
-  inset: -66%;
-  background: radial-gradient(ellipse closest-side, #fff5b4 16%, #ffb441a8 40%, #ff7d2426 77%, transparent);
-  opacity: 0;
-}
+.exposures { inset: 0; isolation: isolate; }
+.sunlit, .moonlit { inset: 0; width: 100%; height: 100%; mix-blend-mode: plus-lighter; }
+.lantern-paper .sunlit { background-image: url(/garden/lantern.webp); }
+.lantern-paper .moonlit { background-image: url(/garden/lantern-night.webp); }
+.beam .sunlit { background-image: url(/garden/beam.webp); }
+.beam .moonlit { background-image: url(/garden/beam-night.webp); }
+.bough .sunlit { background-image: url(/garden/cherry.webp); }
+.bough .moonlit { background-image: url(/garden/cherry-night.webp); }
+.bough .sun-shadow { opacity: .73; }
+.moonlit, .blue-hour, .light-pool { opacity: 0; }
 .lantern-hint {
   position: absolute;
   top: 50%;
@@ -376,20 +500,25 @@ footer.site-frame {
 .lantern:focus-visible .lantern-hint { opacity: 1; }
 @media (hover: hover) {
   .lantern:hover .lantern-hint { opacity: 1; }
-  .lantern:hover { scale: 1.045; }
+  .lantern:hover .lantern-paper { scale: 1.045; }
 }
 
-/* Multiply over the live sand and rocks, retaining the grain and rake marks. */
-.garden-sand::after {
-  content: "";
+/* Keep grain, rake relief and moving petals live beneath the light. */
+.blue-hour {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(circle var(--glow) at var(--lamp-x) var(--light-y),
-      #fff1ae, #ffca76d1 15%, #fc9d538c 33%, #f3964a30 59%, transparent),
-    radial-gradient(ellipse at 68% 28%, #687fa2, #354564 47%, #18263c 90%);
+  background: radial-gradient(ellipse at 68% 28%, #687fa2, #354564 47%, #18263c 90%);
   mix-blend-mode: multiply;
-  opacity: 0;
+}
+.light-pool {
+  position: absolute;
+  width: var(--glow);
+  aspect-ratio: 1;
+  left: var(--lamp-x);
+  top: var(--light-y);
+  translate: -50% -50%;
+  background: url(/garden/spill.webp) center / contain no-repeat;
+  mix-blend-mode: screen;
 }
 :root[data-night] {
   --ink: #fff5df;
@@ -400,28 +529,39 @@ footer.site-frame {
   color-scheme: dark;
 }
 [data-night] body { background: var(--water); }
-[data-night] .garden-sand::after,
-[data-night] .lantern::after,
-[data-night] .lantern-paper::after { opacity: 1; }
-[data-night] .lantern { filter: drop-shadow(0 0 8px #ffae4566); }
-[data-night] .lantern-paper { filter: brightness(1.48) saturate(1.28); }
+[data-night] :is(.blue-hour, .light-pool, .moonlit) { opacity: 1; }
+[data-night] .sunlit, [data-night] .sun-shadow { opacity: 0; }
+[data-night] .petal-field { filter: var(--petal-filter); }
+[data-night] .petal-daylight { flood-opacity: 0; }
+[data-night] .blossoms { background: none; }
+[data-night] .shade { opacity: .055; }
 [data-night] .introduction p { color: #f0eee3; }
 [data-night] .rake-tools::before { background: #fff5df75; }
 [data-night] .scroll-cue { border-color: #fff5df99; }
-[data-night] .garden-stones { filter: brightness(1.34); }
-[data-night] .shore-piece { filter: brightness(.5) saturate(.5) hue-rotate(42deg); }
 [data-night] :is(.pond-floor, .pond-page, .flight-water) canvas {
   filter: brightness(.67) saturate(.78);
 }
 [data-night] .glass-panel { background: #172635e3; box-shadow: inset 0 0 0 1px #e1edf733; }
+[data-night] .glass-card > .glass-panel {
+  background: linear-gradient(135deg, #d6eaff24, #d6eaff04 48%, #a4d5ef12), #102530a6;
+  box-shadow: inset 0 1px 0 #e1edf78c, inset 1px 0 0 #e1edf73d,
+    inset -1px -1px 0 #e1edf729;
+}
+[data-night] .glass-card > .glass-panel.with-lens {
+  background: linear-gradient(135deg, #d6eaff24, #d6eaff04 48%, #a4d5ef12), #10253066;
+}
 
 @media (prefers-reduced-motion: no-preference) {
-  .lantern { transition: scale .45s var(--ease), filter .55s; }
-  .lantern:active { scale: .96; transition-duration: .15s; }
+  .lantern-paper { transition: scale .45s var(--ease); }
+  .lantern:active .lantern-paper { scale: .96; transition-duration: .15s; }
   .lantern-hint { transition: opacity .25s; }
   .glass-panel { transition: background-color .9s, box-shadow .9s; }
-  .lantern-paper, .lantern-paper::after, .lantern::after { transition: opacity .6s, filter .6s; }
-  .garden-sand::after { transition: opacity 1s ease-in-out; }
+  .sunlit, .moonlit, .light-pool, .sun-shadow, .blue-hour,
+  .still-shallows::before, .still-shallows::after { transition: opacity .9s ease-in-out; }
   body, .introduction p, .seal { transition: color .85s; }
-  .garden-stones, .shore-piece, :is(.pond-floor, .pond-page, .flight-water) canvas { transition: filter .9s; }
+  :is(.pond-floor, .pond-page, .flight-water) canvas { transition: filter .9s; }
+  .petal-daylight { transition: flood-opacity .9s ease-in-out; }
+  /* Keep the light map for the return fade, then release both filters. */
+  .petal-field { transition: filter 0s .9s allow-discrete; }
+  [data-night] .petal-field { transition-delay: 0s; }
 }

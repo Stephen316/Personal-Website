@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stephen Harcourt · Garden studies</title>
+<style>
+  body { margin: 0; color: var(--foreground,#272722); font: 14px/1.4 system-ui,sans-serif; }
+  main { max-width: 1870px; margin: auto; }
+  nav { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  nav[aria-label="Camera"] { border-bottom: 1px solid var(--border,#d6d3c8); }
+  nav[aria-label="Study"] { padding: 12px 0; }
+  button { cursor: pointer; color: inherit; background: transparent; font: inherit; border: 0; padding: 8px 12px; }
+  button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .camera { border-bottom: 2px solid transparent; }
+  .camera[aria-pressed=true] { border-color: var(--foreground,#45562d); font-weight: 600; }
+  .study { border-radius: 40px; font-size: 13px; border: 1px solid var(--border,#cccabe); padding: 5px 12px; }
+  .study[aria-pressed=true] { background: var(--foreground,#343e2c); color: var(--background,#fff); border-color: transparent; }
+  section { display: grid; grid-template-columns: 1440fr 416fr; gap: 8px; align-items: start; }
+  section.single { grid-template-columns: 1fr; }
+  img { display: block; width: 100%; }
+  [hidden] { display: none; }
+  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px; padding: 10px 0; color: var(--muted-foreground,#666457); }
+  @media (max-width: 620px) {
+    button, .study { padding: 6px 9px; font-size: 12px; }
+    section { grid-template-columns: 1fr; }
+    img + img { max-width: 390px; margin: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Camera"></nav>
+<nav aria-label="Study"></nav>
+<section data-camera="Cycles · Hero" data-name="Daylight" class="single" data-default hidden><img alt="Full Cycles garden in daylight" src="cycles/hero-day.webp"></section>
+<section data-camera="Cycles · Hero" data-name="Lantern light" class="single" hidden><img alt="Full Cycles garden under the lantern" src="cycles/hero-night.webp"></section>
+<section data-camera="Cycles · Bank" data-name="Daylight" class="single" data-default hidden><img alt="Full Cycles shoreline in daylight" src="cycles/bank-day.webp"></section>
+<section data-camera="Cycles · Bank" data-name="Lantern light" class="single" hidden><img alt="Full Cycles shoreline at night" src="cycles/bank-night.webp"></section>
+<section data-camera="Denoising" data-name="Lamp before" class="single" hidden><img alt="Same-seed Cycles lantern detail before denoising" src="cycles/details/hero-night-raw.webp"></section>
+<section data-camera="Denoising" data-name="Lamp after" class="single" data-default hidden><img alt="Lantern detail with guided denoising" src="cycles/details/hero-night.webp"></section>
+<section data-camera="Denoising" data-name="Bank before" class="single" hidden><img alt="Same-seed Cycles bank detail before denoising" src="cycles/details/bank-day-raw.webp"></section>
+<section data-camera="Denoising" data-name="Bank after" class="single" hidden><img alt="Bank detail with guided denoising" src="cycles/details/bank-day.webp"></section>
+<section data-camera="Garden" data-name="Grey study" hidden><img alt="grey desktop" src="proofs/grey.png"><img alt="grey phone" src="proofs/grey-phone.png"></section>
+<section data-camera="Garden" data-name="Daylight" hidden><img alt="day desktop" src="proofs/day.png"><img alt="day phone" src="proofs/day-phone.png"></section>
+<section data-camera="Garden" data-name="First lantern study" hidden><img alt="night desktop" src="proofs/night.png"><img alt="night phone" src="proofs/night-phone.png"></section>
+<section data-camera="Garden" data-name="Uniform petals" hidden><img alt="Original uniform pink tint on the loose petals" src="proofs/petals-uniform.png"><img alt="Uniform petal tint on phone" src="proofs/petals-uniform-phone.png"></section>
+<section data-camera="Garden" data-name="Petal lighting" data-default><img alt="Moonlit petals with a warm falloff at the lantern, at the same instant in the animation" src="proofs/petals-lit.png"><img alt="The same petals lit from the phone layout’s lantern" src="proofs/petals-lit-phone.png"></section>
+<section data-camera="Garden" data-name="Slow rake" hidden><img alt="Slow seven-tooth rake stroke across the top of the desktop garden" src="proofs/rake-slow.png"><img alt="Slow touch strokes above and between the stones" src="proofs/rake-slow-phone.png"></section>
+<section data-camera="Garden" data-name="Fast rake" hidden><img alt="A lighter pass following the same desktop path" src="proofs/rake-fast.png"><img alt="Quick passes following the same phone paths" src="proofs/rake-fast-phone.png"></section>
+
+<section data-camera="Pond" data-name="First course" hidden><img alt="First, evenly spaced pebble course" src="proofs/day-first.png"></section>
+<section data-camera="Pond" data-name="Stacking" hidden><img alt="Stacked pebbles before the gravel course" src="proofs/day-stack.png"></section>
+<section data-camera="Pond" data-name="Grey study" hidden><img alt="grey-shore desktop" src="proofs/grey-shore.png"><img alt="grey-shore phone" src="proofs/grey-bank-phone.png"></section>
+<section data-camera="Pond" data-name="Smaller pebbles" hidden><img alt="Earlier pond with 10 cm stones on desktop" src="proofs/pebbles-small.png"><img alt="Earlier pond on phone" src="proofs/pebbles-small-phone.png"></section>
+<section data-camera="Pond" data-name="Larger stones" hidden><img alt="Larger stones before blending the bank" src="proofs/bank-before-spread.png"><img alt="Earlier pond with larger stones on phone" src="proofs/bank-before-spread-phone.png"></section>
+<section data-camera="Pond" data-name="Daylight" hidden><img alt="Regraded bank and shallow stones on desktop" src="proofs/day-shore.png"><img alt="Shallows on phone" src="proofs/day-bank-phone.png"></section>
+<section data-camera="Pond" data-name="Koi at the bank" data-default hidden><img alt="Koi turning beside the submerged stones" src="proofs/koi.png"><img alt="Koi staying clear of the phone shoreline" src="proofs/koi-phone.png"></section>
+<section data-camera="Pond" data-name="Night" hidden><img alt="night-shore desktop" src="proofs/night-shore.png"><img alt="night-shore phone" src="proofs/night-bank-phone.png"></section>
+
+<section data-camera="Full bank · 14.4 m" data-name="First shallows" class="single" hidden><img alt="First study of stones entering the water" src="proofs/shore-first-dip.png"></section>
+<section data-camera="Full bank · 14.4 m" data-name="Scattered edges" class="single" hidden><img alt="Uneven groups in the moss and shallows before grading the gravel lip" src="proofs/shore-scatter.png"></section>
+<section data-camera="Full bank · 14.4 m" data-name="Raised moss" class="single" hidden><img alt="Earlier regraded bank with two broad moss shoulders" src="proofs/shore-before-moss.png"></section>
+<section data-camera="Full bank · 14.4 m" data-name="Low moss" class="single" hidden><img alt="First low planting across the whole bank" src="proofs/moss-first.png"></section>
+<section data-camera="Full bank · 14.4 m" data-name="Broken edges" class="single" hidden><img alt="Small pockets of moss with irregular edges" src="proofs/moss-pockets.png"></section>
+<section data-camera="Full bank · 14.4 m" data-name="Between stones" class="single" data-default hidden><img alt="Low moss following sheltered gaps in the rock from left to right" src="proofs/shore-overview.png"></section>
+
+<section data-camera="Moss · 4.8 m" data-name="Earlier pebbles" class="single" hidden><img alt="Cycles close-up before enlarging the stones" src="proofs/pebbles-small-detail.png"></section>
+<section data-camera="Moss · 4.8 m" data-name="Larger stones" class="single" hidden><img alt="Earlier steep bed with the larger pebbles" src="proofs/bank-before-spread-detail.png"></section>
+<section data-camera="Moss · 4.8 m" data-name="Raised banks" class="single" hidden><img alt="Raised moss before the planting was thinned" src="proofs/moss-raised.png"></section>
+<section data-camera="Moss · 4.8 m" data-name="Low growth" class="single" data-default hidden><img alt="4.8 metre crop with stones bedded into moss and water" src="proofs/moss-detail.png"></section>
+
+<section data-camera="Sand · 1.6 m" data-name="Gravel lip" class="single" hidden><img alt="Original gravel lip on the quartz" src="proofs/sand-before.png"></section>
+<section data-camera="Sand · 1.6 m" data-name="Regraded slope" class="single" hidden><img alt="First reshaping of the gravel slope" src="proofs/sand-slope.png"></section>
+<section data-camera="Sand · 1.6 m" data-name="Rounded gravel" class="single" hidden><img alt="The same 1.6 metre crop after settling the stones and rounding the gravel" src="proofs/sand-rounded.png"></section>
+<section data-camera="Sand · 1.6 m" data-name="First growth" class="single" hidden><img alt="New low moss in the openings behind the first course" src="proofs/moss-pockets-detail.png"></section>
+<section data-camera="Sand · 1.6 m" data-name="Sand and moss" class="single" data-default hidden><img alt="Fine shoots in the sheltered crevices and quartz showing between them" src="proofs/sand-detail.png"></section>
+<footer><span>Stephen Harcourt · Garden studies</span><span id="caption" aria-live="polite"></span></footer>
+</main>
+<script>
+  const views = Array.from(document.querySelectorAll('section'))
+  const cameras = document.querySelector('nav[aria-label="Camera"]')
+  const studies = document.querySelector('nav[aria-label="Study"]')
+  const selected = new Map()
+  const cameraButtons = new Map()
+  const studyButtons = new Map()
+  function control(nav, label, type, select) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = type
+    b.textContent = label
+    b.addEventListener('click', select)
+    nav.append(b)
+    return b
+  }
+  for (const view of views) {
+    const { camera, name } = view.dataset
+    if (!cameraButtons.has(camera)) {
+      cameraButtons.set(camera, control(cameras, camera, 'camera', () => show(selected.get(camera))))
+    }
+    if (view.hasAttribute('data-default')) selected.set(camera, view)
+    studyButtons.set(view, control(studies, name, 'study', () => show(view)))
+  }
+  function show(view) {
+    const { camera, name } = view.dataset
+    selected.set(camera,view)
+    for (const [group, button] of cameraButtons) {
+      button.setAttribute('aria-pressed',String(group === camera))
+    }
+    for (const [item, button] of studyButtons) {
+      item.hidden = item !== view
+      button.hidden = item.dataset.camera !== camera
+      button.setAttribute('aria-pressed',String(item === view))
+    }
+    const format = view.classList.contains('single') ? 'Cycles' :
+      view.children.length === 2 ? '1440 × 900 and 390 × 844' : '1440 × 900'
+    document.getElementById('caption').textContent = [camera, name, format].join(' · ')
+  }
+  for (const nav of [cameras,studies]) {
+    nav.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      event.preventDefault()
+      const items = Array.from(nav.querySelectorAll('button:not([hidden])'))
+      const delta = event.key === 'ArrowRight' ? 1 : -1
+      const next = items[(items.indexOf(event.target)+delta+items.length)%items.length]
+      next.focus()
+      next.click()
+    })
+  }
+  show(views.find(view => !view.hidden))
+</script>
+</body>
+</html>

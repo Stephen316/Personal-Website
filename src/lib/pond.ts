@@ -1,4 +1,5 @@
-import { KOI_FLOATS_PER_FISH, makeSchool, scatter, SCATTER_EVENT, schoolBounds, updateSchool, writeKoiMesh, type KoiKind } from "./koi";
+import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, scatter, SCATTER_EVENT, schoolBounds, updateSchool, writeKoiMesh, type KoiKind } from "./koi";
+import bankProfile from "./koi-bank.json";
 import { pointer, trackPointer } from "./pointer";
 import { mulberry32 } from "./sand";
 
@@ -23,8 +24,7 @@ import { mulberry32 } from "./sand";
 //      own plane, so there's no light-space projection, wall test or
 //      derivative extension. Without vertex textures the old procedural web
 //      stands in.
-//   4. composite (per frame): floor, koi (a 2D canvas uploaded as a texture),
-//      their shadows, and the liquid-glass surface over everything.
+//   4. composite (per frame): floor and submerged stones under the reflected sky.
 //   5. bloom (per frame): the design's Bloom effect on the pond, glow added
 //      back over the composited band.
 
@@ -117,11 +117,11 @@ const float LENS = 2600.0; // floor offset per unit of surface slope, px
 
 float shoreY(float x) {
   float u = x / uShore.z;
-  return uShore.x + uShore.y * (sin(u * PI * 2.2 + 0.8) * 0.7 + sin(u * PI * 4.6 + 2.1) * 0.3);
+  return uShore.x + uShore.y * (0.82 * cos(5.65 * u + 0.16) + 0.16 * sin(9.0 * u - 1.0));
 }
 float shoreSlope(float x) {
   float u = x / uShore.z;
-  return uShore.y * (cos(u * PI * 2.2 + 0.8) * 0.7 * PI * 2.2 + cos(u * PI * 4.6 + 2.1) * 0.3 * PI * 4.6) / uShore.z;
+  return uShore.y * (-4.633 * sin(5.65 * u + 0.16) + 1.44 * cos(9.0 * u - 1.0)) / uShore.z;
 }
 
 // Slope of the glass surface, analytically: broad slow swells that act as
@@ -366,6 +366,8 @@ uniform float uOrigin;   // page y of the canvas's top row
 uniform vec3 uBand;      // page width, page y and height of the band buffers
 uniform vec4 uLight;     // caustic texel to light, ambient, sun, mean light
 uniform sampler2D uCaustics;
+uniform sampler2D uShallows; // aligned day, night and shadow tiles, 1440 × 256
+uniform float uDusk;
 uniform vec4 uPulse; // click in screen px, wave radius and remaining strength
 ${SURFACE}
 
@@ -395,8 +397,8 @@ void main() {
   vec2 grad = gSwell + gLip - wave / LENS;
   vec2 fw = w - gSwell * LENS - gLip * 260.0 + wave;
 
-  // Floor: weathered plaster with algae, lit by jade ambient light and
-  // the caustic filaments.
+  // Silt and algae in the shallows, with only a little focused sunlight
+  // reaching the floor of the deeper pool.
   // The noise is one 512 px tile. A second lookup, turned 37 degrees at a
   // scale that never lines up with the first, keeps the plaster from
   // repeating across the page (contrast restored after averaging).
@@ -408,27 +410,56 @@ void main() {
   vec3 albedo = mix(vec3(0.82, 0.88, 0.88), vec3(0.64, 0.72, 0.72), n1.r) * (0.9 + 0.14 * grain);
   float algae = smoothstep(0.5, 0.72, n2.b) * (0.65 + 0.35 * n1.g);
   albedo = mix(albedo, vec3(0.36, 0.5, 0.28), algae * 0.75);
-  vec3 water = mix(vec3(0.044, 0.15, 0.125), vec3(0.13, 0.32, 0.26), smoothstep(0.42, 0.72, n2.a));
+  float waterline = w.y - shoreY(w.x);
+  float depth = max(0.0, waterline);
+  float shallows = exp(-depth / (uShore.z * 0.034 + 11.0));
+  vec3 water = mix(vec3(0.055, 0.106, 0.095), vec3(0.135, 0.205, 0.175), smoothstep(0.26, 0.76, n2.a));
+  water = mix(water, vec3(0.255, 0.256, 0.163), shallows * (0.32 + grain * 0.58));
   float light = texture2D(uCaustics, band(fw)).r * uLight.x;
-  vec3 col = albedo * (water * uLight.y + vec3(0.69, 0.85, 0.7) * min(light, 2.4) * uLight.z);
+  vec3 col = albedo * (water * uLight.y + vec3(0.82, 0.82, 0.68) * min(light, 2.0) * uLight.z * (0.4 + shallows));
 
   // Filmic response: highlights roll off instead of clipping flat.
   col = vec3(1.0) - exp(-col * 1.3);
 
-  // The glass itself: glints, a fresnel sheen, and a bright rim at the shore.
-  vec3 n = normalize(vec3(-grad * 26.0, 1.0));
-  vec3 hlf = normalize(normalize(vec3(-0.45, 0.6, 0.66)) + vec3(0.0, 0.0, 1.0));
-  float spec = pow(max(dot(n, hlf), 0.0), 70.0);
-  float fresnel = pow(1.0 - n.z, 2.0);
-  col += vec3(1.0) * spec * 0.25 + vec3(0.85, 1.0, 0.98) * fresnel * 0.45;
-  float depth = w.y - shoreY(w.x);
-  col += vec3(1.0) * exp(-max(depth, 0.0) / 3.5) * 0.4;
+  // The emergent crowns stay in the page layer. Only the part below the
+  // surface sees refraction, increasing gently with distance from the lip.
+  float cm = waterline * 1440.0 / uShore.z;
+  if (uShore.y > 0.0 && cm >= 0.0 && cm < 100.0) {
+    vec2 shift = clamp((wave - gSwell * LENS) * 0.075, -3.4, 3.4) * smoothstep(0.0, 60.0, cm);
+    vec2 p = (w - vec2(0.0, uShore.x)) * (1440.0 / uShore.z) + shift;
+    vec2 uv = (p + vec2(0.0, 80.0)) / vec2(1440.0, 768.0);
+    vec4 day = texture2D(uShallows, uv);
+    vec4 night = texture2D(uShallows, uv + vec2(0.0, 1.0 / 3.0));
+    float contact = texture2D(uShallows, uv + vec2(0.0, 2.0 / 3.0)).a;
+    col *= 1.0 - contact * (1.0 - uDusk);
+    // The atlas is premultiplied on upload. The night canvas also has a
+    // global brightness filter, so compensate before that last step.
+    vec4 stone = mix(day, vec4(night.rgb / 0.67, night.a), uDusk);
+    vec3 tint = mix(vec3(0.92, 0.98, 0.96), vec3(0.57, 0.83, 0.78), smoothstep(0.0, 63.0, cm));
+    float sun = 1.0 + (clamp(light, 0.0, 2.0) - 1.0) * (1.0 - uDusk) * 0.12;
+    col = col * (1.0 - stone.a) + stone.rgb * tint * sun;
+  }
+
+  // Reflect broken patches of sky between leaves. Sample in the reflected
+  // direction so both a koi wake and a fingertip distort the same canopy.
+  vec2 ripple = texture2D(uNoise, w / vec2(355.0, 144.0) + vec2(0.017, -0.009) * t).rg - 0.5;
+  vec2 reflected = w + grad * 4300.0 + ripple * vec2(17.0, 28.0);
+  vec4 canopy = texture2D(uNoise, reflected / 810.0);
+  float leaves = texture2D(uNoise, reflected / 157.0).r;
+  float sky = smoothstep(0.38, 0.65, canopy.b * 0.68 + canopy.r * 0.17 + leaves * 0.15);
+  vec3 reflection = mix(vec3(0.079, 0.123, 0.085), vec3(0.57, 0.695, 0.76), sky);
+  col = mix(col, reflection, 0.29 - 0.13 * shallows);
+  vec3 n = normalize(vec3(-grad * 12.0, 1.0));
+  vec3 hlf = normalize(vec3(-0.288, -0.526, 1.8));
+  float spec = pow(max(dot(n, hlf), 0.0), 310.0);
+  col += vec3(0.39, 0.38, 0.34) * spec;
+  col *= 1.0 - 0.33 * exp(-depth / 12.0);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
 // Bloom, as the design's "Bloom" effect on the pond sets it: anything brighter
 // than luminance ~0.11 (nearly all of it) inside a spotlight round the pond's
-// middle is blurred at two widths and 30% of that is added back. The
+// middle is blurred at two widths and 8% of that is added back. The
 // composite renders into a scene texture covering the band's canvas rows; row
 // 0 of it is the band's bottom row.
 //
@@ -468,7 +499,7 @@ vec3 gauss(sampler2D src, vec2 uv, vec2 dir, float s) {
     float wa = exp(-a * a / d);
     float wb = exp(-(a + 1.0) * (a + 1.0) / d);
     float w = wa + wb;
-    vec2 o = dir * (a + wb / w);
+    vec2 o = dir * (a + wb / max(w, 1e-12));
     sum += (texture2D(src, uv + o).rgb + texture2D(src, uv - o).rgb) * w;
     n += 2.0 * w;
   }
@@ -502,7 +533,7 @@ void main() {
   vec2 uv = (gl_FragCoord.xy - vec2(0.0, uMap.z)) / uMap.xy;
   vec3 pond = gauss(uScene, uv, vec2(0.0, 1.0 / uMap.y), uSigma);
   vec3 glow = texture2D(uNear, uv).rgb * 0.6 + texture2D(uFar, uv).rgb * 0.4;
-  gl_FragColor = vec4(min(pond + glow * 0.3, 1.0), 1.0);
+  gl_FragColor = vec4(min(pond + glow * 0.08, 1.0), 1.0);
 }`;
 
 // The koi layer, over the finished pond as in the design: sharp, unbloomed.
@@ -536,9 +567,10 @@ void main() {
 
   vec2 gSwell = swellSlope(w, uTime) + simSlope(w);
   vec2 off = -gSwell * LENS - lipSlope(w) * 260.0 + waveOffset(w);
-  // Fish are near the surface, so the glass bends them much less than the
-  // floor beneath them.
-  vec2 fcss = w + off * 0.3;
+  // Keep even the steepest wake inside the clearance used by the rig.
+  vec2 bend = off * 0.3;
+  bend *= min(1.0, ${MAX_KOI_BEND.toFixed(1)} / max(length(bend), 0.001));
+  vec2 fcss = w + bend;
 
   // Shadow: the fish layer's alpha, offset towards the sun's fall and
   // blurred. Nothing blurs it afterwards any more, so it takes two rings of
@@ -552,7 +584,7 @@ void main() {
   }
   float shade = sh * 0.45;
 
-  vec2 ca = off * 0.012 + vec2(0.3, 0.0);
+  vec2 ca = bend * 0.04 + vec2(0.3, 0.0);
   vec4 fg = (fish(fcss) * 2.0 + fish(fcss + vec2(1.0, 0.0)) + fish(fcss - vec2(1.0, 0.0)) + fish(fcss + vec2(0.0, 1.0)) + fish(fcss - vec2(0.0, 1.0))) / 6.0;
   vec3 f = vec3(fish(fcss + ca).r, fg.g, fish(fcss - ca).b);
   float light = texture2D(uCaustics, band(w + off)).r * uLight.x;
@@ -587,10 +619,9 @@ const CAUSTIC_PAD = 140; // mesh overhang past the band: light can land from out
 // averages 1 and is only moved around by the ripples, never added or thrown
 // away. Keep the brightest reflections subdued beneath the lettering.
 const AMBIENT = 1.12;
-const SUN = 0.14;
-// The design's "Pond blur" over the pond, under the koi: a 3 px Gaussian
-// (CSS blur(3px)), in page px.
-const POND_BLUR = 3;
+const SUN = 0.052;
+// Preserve the fine ripples at the waterline.
+const POND_BLUR = 0.85;
 // Page px round the school the koi layer draws: shadows fall SUN (22, 32)
 // away and blur another 12, the early-out looks 14 further, and the water
 // shifts the fish by up to ~15.
@@ -649,8 +680,19 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   const field = mesh ? fieldProg : null;
   const caustics = gl && !mesh ? program(gl, CAUSTICS) : null;
   if (!gl || !bake || !composite || (!mesh && !caustics)) {
-    // Without WebGL the CSS gradient on the canvas element stands in for water.
-    return () => {};
+    // Keep the submerged part of the stones in the CSS pond as well.
+    // The same atlas is stationary here, with no simulation or ripples.
+    const floor = canvas.parentElement;
+    if (!edge || !floor) return () => {};
+    const place = () => floor.style.setProperty("--shallows-top", `${edge.base() - 80 * floor.clientWidth / 1440}px`);
+    floor.classList.add("still-shallows");
+    place();
+    addEventListener("resize", place);
+    return () => {
+      removeEventListener("resize", place);
+      floor.classList.remove("still-shallows");
+      floor.style.removeProperty("--shallows-top");
+    };
   }
   const simFormat = mesh && motion === "full" ? floatFormat(gl) : null;
   const simStep = simFormat && program(gl, SIM_STEP);
@@ -757,6 +799,8 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   let farH = 1;
   const fishTex = texture(gl.CLAMP_TO_EDGE);
   let fishFb: WebGLFramebuffer | null = null;
+  const shallowsTex = texture(gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   const atlasTex = texture(gl.CLAMP_TO_EDGE);
   const koiBuf = gl.createBuffer();
   let koiVerts = new Float32Array(0);
@@ -844,6 +888,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   const muTime = mu("uTime");
   const muPulse = mu("uPulse");
   const muShore = mu("uShore");
+  const muDusk = mu("uDusk");
   const muBand = mu("uBand");
   const muSimRect = mu("uSimRect");
   const muSimGain = mu("uSimGain");
@@ -908,6 +953,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   bindProgram(composite);
   gl.uniform1i(mu("uNoise"), 0);
   gl.uniform1i(mu("uCaustics"), 1);
+  gl.uniform1i(mu("uShallows"), 5);
   gl.uniform1i(mu("uSim"), 4);
   gl.uniform4fv(mu("uLight"), lightMap);
   gl.uniform1i(mu("uField"), 3);
@@ -924,10 +970,34 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   gl.uniform1i(ku("uAtlas"), 3);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 
+  const night = () => Number(document.documentElement.hasAttribute("data-night"));
+  let duskTo = night();
+  let dusk = duskTo;
+  let duskFrom = dusk;
+  let duskStart = -Infinity;
+  const lighting = new MutationObserver(() => {
+    duskFrom = dusk;
+    duskTo = night();
+    duskStart = performance.now();
+    wake();
+  });
+  const shallows = new Image();
+  if (edge) {
+    lighting.observe(document.documentElement, { attributeFilter: ["data-night"] });
+    shallows.onload = () => {
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, shallowsTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shallows);
+      wake();
+    };
+    shallows.src = "/garden/shallows.webp";
+  }
+
   let vw = 0;
   let vh = 0;
   let top0 = 0; // page y of the canvas's top edge
   let pondH = 1;
+  let swimTop = shore.at;
   let scale = 1;
   let quality = 1; // steps down if frames run long
   let bandH = 1; // band buffers' height, page px
@@ -935,9 +1005,10 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   let ch = 1;
 
   const layout = () => {
-    vw = innerWidth;
+    vw = edge ? canvas.clientWidth || innerWidth : innerWidth;
     vh = innerHeight;
     if (edge) {
+      swimTop = koiBank(bankProfile, vw, shore.base());
       top0 = Math.floor(shore.base() - shore.amp() * 1.3);
       // Measure the page without this canvas, which would otherwise hold the
       // document at its old height.
@@ -1071,7 +1142,9 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   let fishShown = true;
   const frame = (now: number) => {
     const live = looking();
-    raf = live ? requestAnimationFrame(frame) : 0;
+    const fade = motion === "still" ? 1 : Math.min(1, Math.max(0, (now - duskStart) / 900));
+    dusk = duskFrom + (duskTo - duskFrom) * fade * fade * (3 - 2 * fade);
+    raf = live || fade < 1 ? requestAnimationFrame(frame) : 0;
     const dt = live ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
     const top = edge ? scrollY : 0;
@@ -1113,22 +1186,23 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
       lastPointer = pointer.active ? { x: pointer.x, y: pointer.y } : null;
       const aim = pointer.active ? { x: pointer.x, y: pointer.y + top, speed: cursorSpeed } : null;
       const y0 = Math.max(top, shore.base() - shore.amp());
-      const water = { w: vw, top: shore.at, bottom: top0 + pondH, view: { y0, y1: Math.max(y0 + 1, top + vh) } };
+      const water = { w: vw, top: swimTop, bottom: top0 + pondH, view: { y0, y1: Math.max(y0 + 1, top + vh) } };
       updateSchool(school, aim, water, t, dt);
     }
 
     // Fish layer: the rigged koi meshes, re-rendered only while a fish is in
     // the band (and once more to clear it after the last one leaves).
     gl.disable(gl.SCISSOR_TEST);
+    const count = writeKoiMesh(school, kinds, koiVerts);
+    if (edge) keepKoiClear(school, koiVerts, swimTop, scale);
     const b = schoolBounds(school);
-    const visible = atlasReady && school.length > 0 && b.y1 > bandTop && b.y0 < bandTop + bandH;
+    const visible = atlasReady && count > 0 && b.y1 > bandTop && b.y0 < bandTop + bandH;
     if (visible || fishShown) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fishFb);
       gl.viewport(0, 0, vw, bandH);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       if (visible) {
-        const count = writeKoiMesh(school, kinds, koiVerts);
         gl.useProgram(koi);
         gl.bindBuffer(gl.ARRAY_BUFFER, koiBuf);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, koiVerts.subarray(0, count * 4));
@@ -1280,6 +1354,10 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     // The field shares unit 3 with the koi atlas, handed back after the koi.
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    // Unit 5 is reused by the ripple and bloom passes on either side.
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, shallowsTex);
+    gl.uniform1f(muDusk, dusk);
     const rowTop = Math.max(0, Math.floor((bandTop - top0) * scale));
     const rowBottom = Math.min(canvas.height, Math.ceil((bandTop + bandH - top0) * scale), rowTop + sceneH);
     const rows = rowBottom - rowTop;
@@ -1411,6 +1489,9 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   addEventListener(SCATTER_EVENT, scatterKoi);
 
   return () => {
+    lighting.disconnect();
+    shallows.onload = null;
+    gl.deleteTexture(shallowsTex);
     cancelAnimationFrame(raf);
     clearTimeout(relayout);
     ro.disconnect();

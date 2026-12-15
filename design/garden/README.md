@@ -1,0 +1,87 @@
+# Stephen Harcourt’s garden
+
+Open [Harcourt.blend](Harcourt.blend) in Blender 5.2. The ten texture files are packed. The timeline has two lighting states. Frame 1 is daylight and frame 2 is lantern light. Use rendered viewport shading or F12 to see the materials. Use the Outliner to select a stone, pebble, flower mesh, rib, chain link or light. The linked shoreline pebbles share 48 worn forms. Make a mesh single-user before sculpting an individual copy.
+
+The locked Hero camera looks along −Z, with +Y up, an orthographic width of 14.4 m and a 1440 × 900 frame. The Bank camera has the same orientation and scale. The quartz bed is the Z = 0 receiver. The waterline curve is a viewport guide. A still surface gives the Bank camera a depth reference and is disabled during layer export. Sand grooves, loose petals, water, fish, interface and sound remain live on the page.
+
+## Review
+
+### Denoised Cycles renders
+
+The locked cameras share the original framing at twice the reference resolution. Each 2880 × 1800 master is a 16-bit RGB PNG in the AgX display transform. The same-size WebPs are review copies. The Bank camera shows the still water reference. Loose petals, raked grooves, the koi and interface remain live in the website.
+
+| Camera | Daylight | Lantern light |
+| --- | --- | --- |
+| Hero | [PNG](cycles/hero-day.png) · [WebP](cycles/hero-day.webp) | [PNG](cycles/hero-night.png) · [WebP](cycles/hero-night.webp) |
+| Bank | [PNG](cycles/bank-day.png) · [WebP](cycles/bank-day.webp) | [PNG](cycles/bank-night.png) · [WebP](cycles/bank-night.webp) |
+
+Run `python scripts/blender/render.py --stills` for the four camera renders. Run `python scripts/blender/render.py --compare` for paired crops with the same seed and lighting. The Denoising tab in [the gallery](Proofs.html) switches between the original and filtered samples. The comparison WebPs are lossless at 8 bits per channel. The 16-bit comparison files stay in `build/cycles-check`.
+
+The render scripts apply OpenImageDenoise at high quality with accurate prefiltering and colour, albedo and normal passes. Adaptive sampling starts after 32 samples at a noise threshold of 0.0035. The full cameras allow up to 256 samples in daylight and 384 at night. Transparent colour layers use up to 192 daylight and 256 night samples. The scripts leave the saved artist file unchanged. Geometry, collision heights and mask data bypass colour denoising.
+
+### Website and modelling studies
+
+[Compare the page proofs](Proofs.html) at 1440 × 900 and 390 × 844. The grey study overrides the rendered models and keeps the live page elements. The [moss detail](proofs/moss-detail.png) shows a 4.8 m crop on quartz. [Construction](proofs/construction.png) and [wireframe](proofs/wireframe.png) use a temporary inspection angle to show the suspension and mesh topology. That angle is never used for site assets.
+
+The companion sits 6 cm farther left than the first study to reveal the sand between the outlines. The lantern hangs from a forged arm and four alternating links. Its lowest point is 38 cm above the receiver. The six shoreline collections hold 866 individually editable stones. The site draws one continuous crop per lighting state so a stack can cross an editing boundary. A shared waterline reference preserves registration when the viewport changes.
+
+## Suhama
+
+The [Kyoto Sento Imperial Palace pebble beach](https://kyoto-gosho.kunaicho.go.jp/en/garden-detail/4D47) informed the long bend and flattened stone shapes. The [Kyoto Imperial Palace garden](https://kyoto-gosho.kunaicho.go.jp/en/garden/2B2) informed the planting. The photographs serve as references only.
+
+The 462 stones in the original two courses have a median span of 22 cm, up from 9.7 cm in the earlier pond proof. This measures the longer side of each turned stone’s top-down bounding box. The two versions use the same camera and bank. The revised bed adds 126 stones in the shallows, 63 in moss, 64 on sand and 151 along the transitions. A separate mesh holds 18,800 gravel chips, each with a bevel and a buried foot.
+
+[Shore placement](../../scripts/blender/shore_stones.py) samples the gravel bed and both sides of each stone on a centimetre grid. The lower course sits partly buried. An upper course settles into hollows between stones. This approximates contact. The 48 worn forms sample twelve regions within the schist scan’s UV islands. Each stone has a dry or damp finish.
+
+Compare the [gravel lip](proofs/sand-before.png) with the [regraded junction](proofs/sand-detail.png) across the same 1.6 m of bank. The graded surface uses the vertex attribute `Gravel cover` to let quartz show through between stones. `Chip relief` keeps each small shadow attached to the local slope. The rake reads the combined silhouettes of the gravel, stones and moss, leaving gaps open.
+
+[Moss placement](../../scripts/blender/shore_moss.py) follows the rock footprints across all 14.4 m. The surface clings to opposing ledges in the narrow gaps. The moss itself has a median thickness of about 18 mm before the fine shoots. Its three editable meshes share the same 5 mm grid. Paint the `Shoot cover` attribute to thin or thicken the edge. The two high shoulders in the [earlier study](proofs/shore-before-moss.png) are no longer in the scene.
+
+The full-width render retains contact shading between groups. The export compares the first visible stone surface against the water level at Z = 0.023 m and the curved pond boundary. The exposed tops stay fixed. The submerged parts lose contrast with depth. The pond shader applies refraction, moving light and reflections over these fragments before drawing the koi. The [overview](proofs/shore-overview.png) uses the still review surface in Blender.
+
+## Export
+
+From the repository root use Node 24, Blender 5.2 and Python 3.13 with NumPy, Pillow and SciPy. Install the site's locked dependencies with `npm ci`. The default command reads the existing blend, renders the crops, packs the assets, runs the responsive shore builder and checks the output.
+
+```powershell
+python -m pip install numpy pillow scipy
+python scripts/blender/render.py
+```
+
+Pass `--blender "path/to/blender.exe"` to override discovery. The default export leaves the artist file unchanged. Only use `--rebuild` to replace the blend from the generator and CC0 downloads. Save any manual edits separately first. The rebuild reads the current TypeScript shore layout using Node. Temporary files stay in the ignored build directory. Use the packed file to reproduce the delivered placement. A source rebuild regenerates the surface noise and contact layout and can move the pebbles.
+
+- `python scripts/blender/render.py --pack-only --study` temporarily substitutes the grey renders for daylight using the existing render cache. Use `python scripts/blender/render.py --pack-only` to restore colour before building.
+- `blender -b design/garden/Harcourt.blend -P scripts/blender/inspect_scene.py` regenerates the close-up and geometry checks. The page proofs are browser captures.
+- `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/check_contacts.py` checks the camera locks, crop bounds and contacts against the bed and lower stones on a 1 cm grid. It reports gaps over 2 mm. Run it after moving stones.
+- `python scripts/blender/check.py` verifies day, night and grey coverage, WebP alpha, linear heights, the pebble archive, stone spacing, the submerged tiles, koi clearance and responsive image widths.
+- `node --test scripts/check-garden.mjs` exercises the moving koi against the bank on four viewport sizes. It also checks the rake at different speeds and pressures, closed loops, reversals, rock contacts and reset.
+
+## Live interactions
+
+Run `node scripts/build-shore-variants.cjs` after replacing the bank or shallows images. It regenerates the responsive crops and `src/lib/koi-bank.json`. The latter stores the outer edge of the exposed bank and submerged stones at 8 px intervals in the 1440 px layout, relative to the waterline datum. Keep the 1:2 maximum slope and the refraction allowance in sync with the collision checks in `src/lib/koi.ts`. Fish steer away from this edge. A final test covers each animated body, tail and fin before the pond draws the fish.
+
+The rake samples movement in page pixels. Slow passes dig deeper, fast passes skim the surface, and pen pressure adjusts the depth. The seven teeth leave displaced sand on either side of the groove. Each tooth lifts independently where it meets an opaque stone or moss patch. The rake uses the same spacing as the initial hero grooves on each layout. Reset restores the authored height field.
+
+At night, the loose blossoms use one shared light map in garden coordinates. The cool ellipse follows the full sand bed, and the warm gradient follows the lantern spill on desktop and phone. Two transparent layers preserve the position of the bough between settled and falling petals. The filter multiplies the petal colours after flutter and rake motion, so a petal changes colour as it moves. The browser rebuilds the map on resize and switches the filters off after the fade back to daylight. Edit the tints in `src/components/Blossoms.tsx` and the lamp position in `src/app/globals.css`.
+- `npm run build` creates the static site in the out directory.
+
+## Layer contract
+
+[manifest.json](manifest.json) records each centre in page pixels, physical height range in metres, source dimensions, filenames and anchors. PNG masters are under [masters](masters). WebP paths start at the website root. The [pebble archive](pebbles.zip) has a second manifest with pixel offsets within the six group images. An orthographic first-hit map assigns visible fragments to the actual mesh under each pixel. Completely buried stones remain in Blender. The cutouts reconstruct the visible parts of each group. The group shadows remain separate.
+
+The PNG and WebP colours are straight sRGB. Grey, daylight, night and the phone's cool sky pass share one alpha mask. Each shadow has its own enlarged crop and anchor. The lamp-only diffuse pass is exposed four stops down before conversion to a soft screen-blended spill. The collection `Quartz | raised stone edges` contains an editable sand mesh per hero stone. Each mesh meets the flat bed just below Z = 0. Sculpt these meshes directly to adjust how far the sand climbs each scan. A source rebuild regenerates them with `banks.py`.
+
+For each stone, `receivers.py` uses the bank as a Cycles holdout to measure the exposed silhouette. It also renders three aligned exposures of flat quartz, banked quartz, and banked quartz with the stone casting a shadow. `pack.py` isolates the slope lighting in `-relief.webp` and the contact and cast shadow in `-receiver.webp`. Both files contain daylight, lantern and cool-sky tiles stacked vertically. Each tile covers twice the width and height of the stone crop with the same centre. Phones use the cool sky at night. The page draws these layers over live grooves and lamp spill, then adds the stones. The bough, beam, lantern and shore keep their independent shadow layers.
+
+The height atlas is raw 8-bit data. Each vertical 256 × 256 tile represents the full rectangular crop. The order is main, companion and pebble. A downwards ray samples the highest surface above the sand. The encoded value is round(255 × height / crop width). Collision coverage comes from the full-size image alpha. If crop sizes change, update the corresponding aspect ratios in the garden layout. The packed scene stores the export bounds as the scene property `web_layers`. Keep edits inside these bounds or adjust the bounds and matching page placements.
+
+## Sources
+
+All four Poly Haven assets are CC0.
+
+- [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) by Kless Gyzen supplies the meshes, lichen distribution, roughness and normal maps.
+- [Sand 02](https://polyhaven.com/a/sand_02) by Charlotte Baglioni supplies the quartz grain, normals and ambient occlusion.
+- [Sakura Bark](https://polyhaven.com/a/sakura_bark) by Charlotte Baglioni supplies bark maps.
+- [Lacquered Cherry Wood](https://polyhaven.com/a/lacquered_cherry_wood) by Jenelle van Heerden and Rico Cilliers supplies the beam maps.
+
+The paper, ribs, brass fittings, carved support, bloom geometry, petal pigment, moss mats and fibres are procedural. The repository's earlier stone renderer records the original scan indices and angles. Running that legacy renderer will overwrite the new stone outputs.

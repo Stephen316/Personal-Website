@@ -20,7 +20,7 @@ export function GlassCard({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div ref={slot} className="relative">
+    <div ref={slot} className="glass-card relative">
       {size && size.width > 0 && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 leading-none">
           <LiquidGlass
@@ -30,10 +30,10 @@ export function GlassCard({ children }: { children: ReactNode }) {
             cornerRadius={20}
             padding="0"
             elasticity={0}
-            displacementScale={50}
-            blurAmount={0.45}
-            saturation={115}
-            aberrationIntensity={1.5}
+            displacementScale={64}
+            blurAmount={0.12}
+            saturation={135}
+            aberrationIntensity={1.2}
             mode="polar"
           >
             <div style={size} />

@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { projects, type Project } from "@/content/site";
 import { ProjectInfo } from "@/components/ProjectInfo";
+import { ProjectScreenshots } from "@/components/ProjectScreenshots";
 import { Arrow, Footer, Header } from "@/components/SiteFrame";
 import { AllProjects } from "@/components/PondBackdrop";
 
-// The same view is used on the route and during the flight. Its first panel
-// shares the card's text metrics, so no line breaks change while it moves.
+// The same view is used on the route and during the flight.
 export function ProjectView({ project }: { project: Project }) {
   const next = projects[(projects.findIndex((p) => p.slug === project.slug) + 1) % projects.length];
   return (
@@ -22,6 +22,7 @@ export function ProjectView({ project }: { project: Project }) {
             <ProjectInfo project={project} />
           </div>
         </section>
+        <ProjectScreenshots shots={project.screenshots} />
 
         {project.about && (
           <section className="project-about mt-7">
@@ -34,7 +35,7 @@ export function ProjectView({ project }: { project: Project }) {
             </div>
           </section>
         )}
-        <Link className="next-project nav-link" href={`/projects/${next.slug}`}>
+        <Link className="next-project nav-link" prefetch={false} href={`/projects/${next.slug}`}>
           Next project <span>{next.name}</span> <Arrow direction="right" />
         </Link>
       </main>

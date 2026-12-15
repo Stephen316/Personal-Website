@@ -1,7 +1,6 @@
 // Zen-garden sand as a height map. Raking writes a groove profile across the
 // rake's width; shading lights the slopes from the top-left and darkens groove
-// floors, so grooves read as relief at any angle. Stones cast shadows from
-// the same light.
+// floors, so grooves read as relief at any angle.
 
 // r is the half-width; aspect is height/width, so the stone is an r by r*aspect oval.
 export type Stone = { x: number; y: number; r: number; aspect: number };
@@ -38,36 +37,21 @@ export function grainTile(base: Rgb): SandTile {
 }
 
 const TAU = Math.PI * 2;
-// Samples spanned when reading a stroke end's direction (~12px at the garden's 3px step).
-const LOOK = 4;
-
 type Dir = { x: number; y: number };
+export type RakePoint = Dir & { load: number };
+type PathPoint = RakePoint & { s: number };
 
 // A single high, upper-left light for the grooves, moss and cast shadows.
 const AWAY: Dir = { x: 0.48, y: 0.877 };
-const SHADOW_PER_HEIGHT = 0.75; // horizontal / vertical light components, 0.6 / 0.8
-
-function unit(from: Dir, to: Dir): Dir | null {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const len = Math.hypot(dx, dy);
-  return len < 1e-3 ? null : { x: dx / len, y: dy / len };
+// Compact rounded cross section with zero slope at both edges.
+function mound(x: number) {
+  const b = Math.max(0, 1 - x * x);
+  return b * b;
 }
 
-// How much of the rake reaches offset (fx, fy) from its centre: 1 behind the
-// bar, 0 past it. The bar's edge is ragged, as sand breaks unevenly where
-// tines lift: noise along the bar pushes it forward and back by up to half a
-// groove, at two scales, and the edge blends over a pixel or so. Only the
-// rake-sized box around the bar is cut, so an older stretch of a looping
-// stroke that lies ahead is left alone.
-function behindBar(fx: number, fy: number, d: Dir, reach: number, spacing: number, seed: number) {
-  const ahead = fx * d.x + fy * d.y;
-  const along = fx * d.y - fy * d.x;
-  if (ahead >= reach || Math.abs(along) >= reach) return 1;
-  const jag =
-    (noise(along / (spacing * 0.8), seed) * 0.65 + noise(along / (spacing * 0.25), seed + 1) * 0.35) * spacing * 0.5;
-  const e = Math.min(1, Math.max(0, (jag - ahead) / 1.5 + 0.5));
-  return e * e * (3 - 2 * e);
+function ramp(t: number) {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
 }
 
 // Smooth 1D value noise in [-1, 1]; each seed gives a different line.
@@ -91,7 +75,7 @@ export class Sand {
   readonly h: number;
   private readonly height: Float32Array;
   private readonly mask: Uint8Array;
-  private readonly shadow: Float32Array; // 0 in full sun, 1 in full shadow
+  private readonly settled: Uint8Array;
   private readonly slope: number;
   private tile!: SandTile;
   private tileCol!: Int32Array; // each column's byte offset into a tile row
@@ -108,7 +92,7 @@ export class Sand {
     this.slope = (0.078 / AWAY.y) * scale;
     this.height = new Float32Array(w * h);
     this.mask = new Uint8Array(w * h);
-    this.shadow = new Float32Array(w * h);
+    this.settled = new Uint8Array(w * h);
     this.setTile(tile);
   }
 
@@ -169,20 +153,22 @@ export class Sand {
 
   // Raking is a swept profile, not a stamp. A stroke is the rake centre's
   // path; every cell takes the groove profile for its distance to the
-  // nearest point on the recent path. Tines are parallel offsets of that
+  // nearest point on the latest pass. Tines are parallel offsets of that
   // path, so fast moves can't leave gaps and tight circles close into clean
-  // rings instead of smearing. Heights blend against a snapshot taken when
-  // the stroke began, so recomputing a cell is idempotent.
+  // rings instead of smearing. Only the feathered edges and tips use the
+  // snapshot of the previous surface.
   //
   // The snapshot is lazy: a cell copies its height into `base` the first time
   // a stroke touches it (tracked by stroke id), so starting a stroke costs
   // nothing however big the garden is.
-  private stroke: { pts: { x: number; y: number }[]; capStart: boolean } | null = null;
+  private stroke: PathPoint[] | null = null;
+  private start: RakePoint[] = [];
   private strokeId = 0;
   private strokeSeed = 0; // fixed for a whole stroke, unlike the id
   private base = new Float32Array(0);
   private owner = new Uint32Array(0);
   private best = new Float32Array(0);
+  private nearest = new Float32Array(0);
 
   beginStroke(x: number, y: number) {
     if (this.base.length !== this.height.length) {
@@ -191,41 +177,67 @@ export class Sand {
     }
     this.strokeId++;
     this.strokeSeed = this.strokeId * 2;
-    this.stroke = { pts: [{ x, y }], capStart: true };
+    this.stroke = [{ x, y, load: 1, s: 0 }];
+    this.start = [];
   }
 
   endStroke() {
     this.stroke = null;
   }
 
-  extendStroke(next: { x: number; y: number }[], tines: number, spacing: number) {
-    const s = this.stroke;
-    if (!s || next.length === 0) return;
+  extendStroke(next: RakePoint[], tines: number, spacing: number) {
+    if (!this.stroke || !next.length) return;
+    // Keep the scratch buffers local on a fast diagonal. Every incoming
+    // segment gets a turn, even if a frame spans the whole viewport.
+    for (let i = 0; i < next.length; i += 48) {
+      this.sweep(this.stroke, next.slice(i, i + 48), tines, spacing);
+    }
+  }
+
+  // When the rake comes back to the start in the same direction, sweep
+  // across the join without lifting. Use a copy so a pause mid-loop doesn't
+  // insert a jump into the next real movement.
+  joinLoop(tines: number, spacing: number) {
+    const pts = this.stroke;
+    const start = this.start;
+    if (!pts || pts.length < 5 || start.length < 5) return;
+    const head = pts[pts.length - 1], prev = pts[pts.length - 5];
+    if (head.s < spacing * 5 || Math.hypot(head.x - start[0].x, head.y - start[0].y) > spacing * 0.65) return;
+    const dx = head.x - prev.x, dy = head.y - prev.y;
+    const sx = start[4].x - start[0].x, sy = start[4].y - start[0].y;
+    if (dx * sx + dy * sy < 0.7 * Math.hypot(dx, dy) * Math.hypot(sx, sy)) return;
+    this.sweep(pts.slice(-start.length), start, tines, spacing, true);
+  }
+
+  private sweep(pts: PathPoint[], next: RakePoint[], tines: number, spacing: number, joining = false) {
     const { w, h, height, mask } = this;
-    const half = (tines * spacing) / 2;
-    const reach = half + 1;
+    const outer = (tines - 1) / 2;
+    const reach = (outer + 0.65) * spacing + 1;
     // Long enough to wrap a full circle at the rake's own radius, so a tight
     // loop resolves against both sides of itself.
-    const window = Math.ceil((Math.PI * 2 * half) / 3) + 12;
-
-    // Drop history beyond the window. A new id makes cells re-snapshot, so
-    // their base already includes everything raked so far.
-    if (s.pts.length > window * 4) {
-      s.pts = s.pts.slice(-window - 1);
-      s.capStart = false;
-      this.strokeId++;
+    const window = Math.ceil(TAU * reach / 3) + 12;
+    if (pts.length > window) pts.splice(0, pts.length - window);
+    if (pts.length === 1) pts[0].load = next[0].load;
+    const firstNew = pts.length - 1;
+    for (const p of next) {
+      const prev = pts[pts.length - 1];
+      const length = Math.hypot(p.x - prev.x, p.y - prev.y);
+      if (length > 0.001) pts.push({ ...p, s: prev.s + length });
     }
-
-    const firstNew = s.pts.length - 1;
-    for (const p of next) s.pts.push(p);
-    const pts = s.pts;
     const n = pts.length;
+    if (n === firstNew + 1) return;
+    if (!joining && this.start.length < 16) this.start = pts.slice(0, 16);
 
     let rx0 = Infinity;
     let ry0 = Infinity;
     let rx1 = -Infinity;
     let ry1 = -Infinity;
-    for (let i = firstNew; i < n; i++) {
+    // Finish the previous tip's pressure fade even when a sharp turn takes
+    // the outside tines beyond the new segment's bounding box.
+    const revisit = pts[firstNew].s - spacing;
+    let firstDirty = firstNew;
+    while (firstDirty > 0 && pts[firstDirty].s > revisit) firstDirty--;
+    for (let i = firstDirty; i < n; i++) {
       rx0 = Math.min(rx0, pts[i].x);
       ry0 = Math.min(ry0, pts[i].y);
       rx1 = Math.max(rx1, pts[i].x);
@@ -238,71 +250,111 @@ export class Sand {
     if (rx1 < rx0 || ry1 < ry0) return;
     const rw = rx1 - rx0 + 1;
     const cells = rw * (ry1 - ry0 + 1);
-    if (this.best.length < cells) this.best = new Float32Array(cells * 2);
-    const best = this.best;
+    if (this.best.length < cells) {
+      this.best = new Float32Array(cells * 2);
+      this.nearest = new Float32Array(cells * 2);
+    }
+    const { best, nearest } = this;
     best.fill(Infinity, 0, cells);
     const reach2 = reach * reach;
 
-    // The rake is a straight bar across the path, so the stroke ends flat
-    // along it instead of rounding off. Each end's direction spans a few
-    // samples, so pointer jitter doesn't swing the bar.
-    const head = pts[n - 1];
-    const hd = unit(pts[Math.max(0, n - 1 - LOOK)], head);
-    const tail = pts[0];
-    const td = s.capStart ? unit(tail, pts[Math.min(n - 1, LOOK)]) : null;
-
-    for (let i = Math.max(0, n - 1 - window); i < n - 1; i++) {
+    for (let i = 0; i < n - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const len2 = dx * dx + dy * dy;
       if (len2 < 1e-6) continue;
+      const prev = pts[i - 1];
       const x0 = Math.max(rx0, Math.floor(Math.min(a.x, b.x) - reach));
       const x1 = Math.min(rx1, Math.ceil(Math.max(a.x, b.x) + reach));
       const y0 = Math.max(ry0, Math.floor(Math.min(a.y, b.y) - reach));
       const y1 = Math.min(ry1, Math.ceil(Math.max(a.y, b.y) + reach));
+      if (x1 < x0 || y1 < y0) continue;
       for (let y = y0; y <= y1; y++) {
         const py = y - a.y;
         for (let x = x0; x <= x1; x++) {
           const px = x - a.x;
-          const raw = (px * dx + py * dy) / len2;
-          const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
+          const along = px * dx + py * dy;
+          // Only count the bar once it sweeps across this cell. A corner's
+          // outside fan belongs to the vertex shared by the two segments.
+          if (along >= len2) continue;
+          if (along <= 0 && (!prev || px * (a.x - prev.x) + py * (a.y - prev.y) < 0)) continue;
+          const t = along <= 0 ? 0 : along / len2;
           const qx = px - t * dx;
           const qy = py - t * dy;
           const d2 = qx * qx + qy * qy;
           if (d2 > reach2) continue;
           const j = (y - ry0) * rw + (x - rx0);
-          if (d2 < best[j]) best[j] = d2;
+          // Keep the nearest offset within a bend. Once the rake has
+          // travelled a full width, a return sweep replaces the old path
+          // even when that path's centre was closer to this pixel.
+          if (d2 < best[j] || a.s - pts[Math.floor(nearest[j])].s > 2 * reach) {
+            best[j] = d2;
+            nearest[j] = i + t;
+          }
         }
       }
     }
 
-    const phase = Math.PI * (tines - 1);
-    const feather = spacing * 0.5;
+    const length = pts[n - 1].s;
     const { base, owner, strokeId, strokeSeed } = this;
     for (let y = ry0; y <= ry1; y++) {
       for (let x = rx0; x <= rx1; x++) {
-        const d2 = best[(y - ry0) * rw + (x - rx0)];
-        if (d2 === Infinity) continue;
+        const j = (y - ry0) * rw + x - rx0;
         const k = y * w + x;
-        if (mask[k]) continue;
-        const v = Math.sqrt(d2);
-        if (v > half) continue;
-        // Nothing ahead of the rake yet, and an edge where it started.
-        let cut = 1;
-        if (hd) cut = behindBar(x - head.x, y - head.y, hd, reach, spacing, strokeSeed);
-        if (td) cut = Math.min(cut, behindBar(tail.x - x, tail.y - y, td, reach, spacing, strokeSeed + 1));
-        if (cut <= 0) continue;
-        // The profile is even in v, so which side of the path doesn't matter.
-        const target = -AMP * Math.cos((TAU * v) / spacing + phase);
-        const e = Math.min(1, (half - v) / feather);
-        const wgt = e * e * (3 - 2 * e) * cut;
+        if (best[j] === Infinity || mask[k]) continue;
+        const at = nearest[j];
+        // A cell ahead of the live bar hasn't been touched yet. In a
+        // loop it may already hold a previous pass that must stay intact.
+        if (at === n - 1 || at === 0) continue;
+        const i = Math.min(n - 2, Math.floor(at));
+        const a = pts[i], b = pts[i + 1];
+        const ds = b.s - a.s;
+        const s = a.s + (at - i) * ds;
+        if (!joining && s < revisit) continue;
+        const load = a.load + (at - i) * (b.load - a.load);
+
+        // Each tooth moves a channel of quartz into two shoulders. The
+        // kernels have equal integrated area after scaling by their widths.
+        // On the outside of the comb the last shoulder rolls back to zero.
+        const u = Math.sqrt(best[j]) / spacing + outer;
+        const tooth = Math.min(tines - 1, Math.round(u));
+        const d = Math.abs(u - tooth);
+        if (d >= 0.65) continue;
+        const radius = 0.19 + 0.07 * load;
+        const groove = mound(d / radius);
+        const ridge = mound((d - 0.42) / 0.23);
+        const neighbour = u < tines - 1 ? mound((1 - d - 0.42) / 0.23) : 0;
+        const banks = (ridge + neighbour) * radius / (2 * 0.23);
+
+        // Ease the teeth in. As a tooth approaches a stone or lifts, leave
+        // a low curl of loose sand at its tip. Neighbouring teeth carry on
+        // through open gaps instead of lifting the entire bar together.
+        let entered = s;
+        let left = joining ? Infinity : length - s;
+        if (groove > 0) {
+          const tx = (b.x - a.x) / ds, ty = (b.y - a.y) / ds;
+          for (let step = 1; step <= spacing * 0.6; step++) {
+            const dx = Math.round(step * tx), dy = Math.round(step * ty);
+            if (step < left && x + dx >= 0 && x + dx < w && mask[k + dy * w + dx]) left = step;
+            if (step < entered && x - dx >= 0 && x - dx < w && mask[k - dy * w - dx]) entered = step;
+          }
+        }
+        const lift = left / spacing;
+        const edge = lift < 0.7 ? 0.49 + 0.11 * noise(u, strokeSeed) : 0.49;
+        const contact = ramp(entered / (0.55 * spacing)) * ramp(lift / edge);
+        const tip = 0.39 * groove * mound((lift - 0.17) / 0.17);
+        const fade = u > tines - 1 ? ramp((0.65 - d) / 0.23) : 1;
         if (owner[k] !== strokeId) {
           owner[k] = strokeId;
           base[k] = height[k];
         }
-        height[k] = base[k] + (target - base[k]) * wgt;
+        // Pressure sets the new groove depth, never how much old relief
+        // shows through the freshly levelled sand between the teeth.
+        const mix = contact * fade;
+        const moved = (banks - groove) * contact + tip * ramp(entered / spacing);
+        height[k] = base[k] * (1 - mix) + AMP * load * moved;
       }
     }
     this.mark(rx0, ry0, rx1, ry1);
@@ -312,7 +364,9 @@ export class Sand {
   // at each x) from there down to the waterline. Spacing is measured square
   // to the curve, so they keep their width where it slopes.
   rakeShore(top: (x: number) => number, shore: (x: number) => number, spacing: number) {
-    const { w, h, height, mask } = this;
+    // Reset the same heights under every outline, even if its image
+    // loaded after the first rake. Only user strokes consult the mask.
+    const { w, h, height } = this;
     let y0 = h;
     for (let x = 0; x < w; x++) {
       const t = top(x);
@@ -323,7 +377,6 @@ export class Sand {
       y0 = Math.min(y0, from);
       for (let y = from; y <= to; y++) {
         const k = y * w + x;
-        if (mask[k]) continue;
         const v = (y - t) * across;
         // Fades in over the first groove, into the straight lines above.
         const a = Math.max(0, Math.min(1, (v + spacing * 0.5) / (spacing * 0.75)));
@@ -333,68 +386,45 @@ export class Sand {
     if (y0 < h) this.mark(0, y0, w - 1, h - 1);
   }
 
-  // Project the visible surface onto the sand. The height atlas stores each
-  // scan's elevation in units of its own width, in the red channel.
-  placeStone(stone: Stone, alpha: Float32Array, relief: Uint8ClampedArray, aw: number, ah: number, ax: number, ay: number) {
+  // The bank is rasterized to full sand rows. Leave gaps between the stones
+  // open so a tine can still mark the quartz there.
+  maskBank(rows: ImageData, top: number) {
+    const start = top * this.w;
+    for (let i = 0; i < rows.data.length / 4; i++) {
+      this.mask[start + i] = rows.data[i * 4 + 3] > 229 ? 1 : 0;
+    }
+  }
+
+  maskStone(alpha: Uint8ClampedArray, aw: number, ah: number, ax: number, ay: number) {
+    const radius = Math.max(3, Math.min(9, Math.round(aw * .045)));
     // Follow the actual rock edge. An ellipse would leave unrakeable sand
     // around the slanted faces and corners of angular stones.
     for (let y = Math.max(0, -ay); y < Math.min(ah, this.h - ay); y++) {
       for (let x = Math.max(0, -ax); x < Math.min(aw, this.w - ax); x++) {
-        if (alpha[y * aw + x] > 0.9) this.mask[(y + ay) * this.w + x + ax] = 1;
-      }
-    }
-
-    const projection = aw * SHADOW_PER_HEIGHT / 255;
-    let peak = 0;
-    for (let i = 0; i < relief.length; i += 4) peak = Math.max(peak, relief[i]);
-    const reach = peak * projection;
-    const soft = Math.max(1, Math.round(stone.r * 0.075));
-    const tight = Math.max(1, Math.round(stone.r * 0.028));
-    const pad = Math.ceil(reach + 3 * soft);
-    const bw = aw + pad * 2;
-    const bh = ah + pad * 2;
-    const sil = new Float32Array(bw * bh);
-    for (let y = 0; y < ah; y++) sil.set(alpha.subarray(y * aw, (y + 1) * aw), (y + pad) * bw + pad);
-
-    const cast = new Float32Array(bw * bh);
-    // Trace parallel rays down the rows. Each ray carries the furthest
-    // shadow end it has seen, so tall scans still take one pass per pixel.
-    const ends = new Float32Array(aw + ah + pad).fill(-1);
-    for (let y = 0; y < ah + pad; y++) {
-      const shift = Math.round(y * AWAY.x / AWAY.y);
-      for (let x = 0; x < aw + pad; x++) {
-        const ray = x + ah + pad - shift;
-        if (ray >= ends.length) continue;
-        const j = (y + pad) * bw + x + pad;
-        if (y < ah && x < aw && sil[j] > 0.5) {
-          ends[ray] = Math.max(ends[ray], y + relief[4 * (y * aw + x)] * projection * AWAY.y);
+        const i = (y * aw + x) * 4 + 3;
+        if (alpha[i] <= 229) continue;
+        const cx = x + ax, cy = y + ay;
+        this.mask[cy * this.w + cx] = 1;
+        // Soften the grooves over the compacted edge. Cycles supplies
+        // the raised surface lighting separately from the live sand.
+        if (x && y && x + 1 < aw && y + 1 < ah && alpha[i-4] > 229 && alpha[i+4] > 229
+          && alpha[i-aw*4] > 229 && alpha[i+aw*4] > 229) continue;
+        const reach = radius * (.86 + .14 * noise((cx + cy * .67) / 17, 31));
+        for (let v = Math.max(0, cy-radius); v <= Math.min(this.h-1, cy+radius); v++) {
+          for (let u = Math.max(0, cx-radius); u <= Math.min(this.w-1, cx+radius); u++) {
+            const k = v * this.w + u;
+            const weight = ramp(1 - Math.hypot(u-cx, v-cy) / reach);
+            this.settled[k] = Math.max(this.settled[k], Math.round(210 * weight));
+          }
         }
-        cast[j] = ends[ray] >= y ? 1 : sil[j];
       }
     }
-    blur(cast, bw, bh, soft);
-    blur(sil, bw, bh, tight);
-
-    const { w, h, shadow } = this;
-    const x0 = ax - pad;
-    const y0 = ay - pad;
-    for (let y = Math.max(0, -y0); y < Math.min(bh, h - y0); y++) {
-      for (let x = Math.max(0, -x0); x < Math.min(bw, w - x0); x++) {
-        const j = y * bw + x;
-        const v = 1 - (1 - 0.85 * cast[j]) * (1 - 0.86 * sil[j]);
-        const k = (y0 + y) * w + x0 + x;
-        if (v > shadow[k]) shadow[k] = v;
-      }
-    }
-    this.mark(Math.max(0, x0), Math.max(0, y0), Math.min(w - 1, x0 + bw - 1), Math.min(h - 1, y0 + bh - 1));
+    this.mark(ax-radius, ay-radius, ax+aw+radius, ay+ah+radius);
   }
 
-  // Lights the dirty region (or everything) into img; returns the rectangle
-  // written. Shadow takes away the direct light, which is what shows the
-  // grooves' slopes, so they flatten but don't vanish; what's left is cooler
-  // skylight.
+  // Stone lighting is composited above the finished sand and lantern spill.
   shade(img: ImageData, full = false) {
-    const { w, h, height, tile, tileCol, slope, shadow } = this;
+    const { w, h, height, tile, tileCol, slope, settled } = this;
     const tex = tile.data;
     const d = full ? { x0: 0, y0: 0, x1: w - 1, y1: h - 1 } : this.dirty;
     const x0 = Math.max(0, d.x0 - 1);
@@ -408,17 +438,21 @@ export class Sand {
       const row = (y % tile.h) * tile.w * 4;
       for (let x = x0; x <= x1; x++) {
         const k = y * w + x;
-        const gx = height[k + (x < w - 1 ? 1 : 0)] - height[k - (x > 0 ? 1 : 0)];
+        const right = x < w - 1 ? k + 1 : k;
+        const left = x > 0 ? k - 1 : k;
+        const gx = height[right] - height[left];
         const gy = height[k + down] - height[k + up];
-        const a = shadow[k];
-        const lit = 1 + (gx * AWAY.x + gy * AWAY.y) * slope * (1 - 0.7 * a) + height[k] * 0.07;
-        const s = lit * (1 - 0.52 * a);
         const t = row + tileCol[x];
+        // The rough grain breaks up the crest and accumulates in troughs.
+        // Keep this deterministic so reset restores the exact surface.
+        const grit = (tex[t + 1] - 215) / 255;
+        const relief = (gx * AWAY.x + gy * AWAY.y) * slope;
+        const ridges = relief * (1 + grit * 2.5) + height[k] * (.066 - grit * .24);
+        const s = 1 + ridges * (1 - settled[k] / 255);
         const i = k * 4;
-        // Pale quartz with the variation of the original warm sand tile.
-        data[i] = (231 + (tex[t] - 211) * 0.72) * s * (1 - 0.05 * a);
-        data[i + 1] = (222 + (tex[t + 1] - 183) * 0.72) * s;
-        data[i + 2] = (202 + (tex[t + 2] - 144) * 0.72) * s * (1 + 0.1 * a);
+        data[i] = tex[t] * s;
+        data[i + 1] = tex[t + 1] * s;
+        data[i + 2] = tex[t + 2] * s;
         data[i + 3] = 255;
       }
     }
@@ -435,41 +469,40 @@ export function stoneBox({ x, y, r, aspect }: Stone) {
   return { x: x - w / 2, y: y - h / 2, w, h };
 }
 
-export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTMLImageElement) {
+export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTMLImageElement, night: HTMLImageElement, mix: number) {
   const b = stoneBox(stone);
-  const px = ctx.getTransform().a;
   ctx.save();
   ctx.imageSmoothingQuality = "high";
-  // A narrow seam where the stone meets the sand. The wider cast shadow
-  // is already shaded into the grooves by Sand.placeStone.
-  ctx.shadowColor = "rgba(36, 27, 11, 0.86)";
-  ctx.shadowBlur = Math.max(1, stone.r * 0.025) * px;
-  ctx.shadowOffsetX = stone.r * 0.014 * px;
-  ctx.shadowOffsetY = stone.r * 0.026 * px;
-  ctx.drawImage(img, b.x, b.y, b.w, b.h);
+  // Add premultiplied samples to hold silhouette coverage constant as light changes.
+  const amount = night.complete && night.naturalWidth ? mix : 0;
+  if (amount < 1) {
+    ctx.globalAlpha = 1 - amount;
+    ctx.drawImage(img, b.x, b.y, b.w, b.h);
+  }
+  if (amount) {
+    if (amount < 1) ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = amount;
+    ctx.drawImage(night, b.x, b.y, b.w, b.h);
+  }
   ctx.restore();
 }
 
-// Three box blurs in place, which together approximate a Gaussian of about
-// radius r; values beyond the edges count as zero.
-function blur(a: Float32Array, w: number, h: number, r: number) {
-  const line = new Float32Array(Math.max(w, h));
-  for (let pass = 0; pass < 3; pass++) {
-    for (let y = 0; y < h; y++) boxLine(a, y * w, 1, w, r, line);
-    for (let x = 0; x < w; x++) boxLine(a, x, w, h, r, line);
-  }
-}
-
-function boxLine(a: Float32Array, start: number, stride: number, n: number, r: number, line: Float32Array) {
-  for (let i = 0; i < n; i++) line[i] = a[start + i * stride];
-  let sum = 0;
-  for (let i = 0; i <= Math.min(r, n - 1); i++) sum += line[i];
-  const d = 2 * r + 1;
-  for (let i = 0; i < n; i++) {
-    a[start + i * stride] = sum / d;
-    if (i + r + 1 < n) sum += line[i + r + 1];
-    if (i - r >= 0) sum -= line[i - r];
-  }
+// Relief and shadow tiles span twice the stone box, centred on its anchor.
+// Each atlas holds day, lantern and cool-sky exposures in that order.
+export function drawReceiver(ctx: CanvasRenderingContext2D, stone: Stone, sheet: HTMLImageElement, mix: number, mobile: boolean) {
+  const b = stoneBox(stone);
+  const w = sheet.naturalWidth, h = sheet.naturalHeight / 3;
+  const tile = (row: number, weight: number) => {
+    if (!weight) return;
+    ctx.globalAlpha = weight;
+    ctx.drawImage(sheet, 0, row * h, w, h, stone.x - b.w, stone.y - b.h, 2 * b.w, 2 * b.h);
+  };
+  ctx.save();
+  ctx.imageSmoothingQuality = "high";
+  tile(0, 1 - mix);
+  if (mix < 1) ctx.globalCompositeOperation = "lighter";
+  tile(mobile ? 2 : 1, mix);
+  ctx.restore();
 }
 
 export function mulberry32(seed: number) {

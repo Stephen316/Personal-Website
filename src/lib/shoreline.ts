@@ -1,8 +1,8 @@
 // The shoreline: the curve where the sand meets the pond, and the moss and
-// boulders laid along it in the design (Figma, "Home — Desktop", 1440 x 900).
+// pebbles laid along it in the design (Figma, "Home — Desktop", 1440 x 900).
 
-// Reserve enough room for both stones on short screens and for the
-// width-scaled boulders on wide ones.
+// Reserve enough room for the stones on short screens and for the
+// width-scaled bank on wide ones.
 export function gardenHeight(w: number, vh: number) {
   return Math.max(vh, w < 760 ? 680 : 480);
 }
@@ -12,84 +12,65 @@ export function sandHeight(w: number, vh: number) {
   return Math.round(gardenHeight(w, vh) + Math.max(vh * 0.3, w * 0.24 + vh * 0.07));
 }
 
-// The moss scales with width. Limit the bend on tall screens so adjacent
-// patches still overlap, while keeping the waterline at the same height.
-export function shoreAmplitude(w: number, vh: number) {
-  return Math.min(w * 0.065, vh * 0.07, 70);
+// The rendered waterline bends by 63 px at 1440. Match that bend on
+// phones too, or the end clusters move independently of their moss.
+export function shoreAmplitude(w: number) {
+  return w * 63 / 1440;
 }
 
 export function shoreBase(w: number, vh: number) {
-  return sandHeight(w, vh) - Math.min(vh * 0.07, 70) * 1.15;
+  return sandHeight(w, vh) - Math.max(shoreAmplitude(w), Math.min(vh * 0.07, 70)) * 1.15;
 }
 
 export function shoreAt(x: number, w: number, vh: number) {
-  const amp = shoreAmplitude(w, vh);
+  const amp = shoreAmplitude(w);
   const u = x / w;
-  return shoreBase(w, vh) + amp * (Math.sin(u * Math.PI * 2.2 + 0.8) * 0.7 + Math.sin(u * Math.PI * 4.6 + 2.1) * 0.3);
+  // Keep the wave and its derivative in pond.ts in sync.
+  return shoreBase(w, vh) + amp * (0.82 * Math.cos(5.65 * u + 0.16) + 0.16 * Math.sin(9 * u - 1));
 }
 
 const DESIGN_W = 1440;
 const DESIGN_VH = 900;
 
 // Each tightly cropped image is positioned by its unrotated bounds in the
-// 1440 × 900 layout. Rotate around its centre, keeping the light above left.
+// 1440 × 900 layout. All rotations are baked in 3D before lighting.
 export type ShorePiece = {
   src: string;
   box: [number, number, number, number];
-  rotate?: number;
-  shadow: "rock" | "moss";
-  overContent?: boolean; // layered above the page's text, as in the design
 };
 
-// Where the grooves raked along the shore begin, in design px above the
-// waterline, every 30 px across the page. Measured from the top edge of the
-// design's shore-ripples layer, which traces the moss and boulders.
-const GROOVES_FROM = [
-  241, 250, 261, 263, 259, 245, 243, 245, 251, 260, 269, 272, 272, 267, 254, 238, 225, 213, 208, 208, 206, 206, 206, 213, 227,
-  245, 258, 251, 238, 218, 207, 200, 204, 231, 247, 258, 269, 284, 295, 298, 294, 284, 277, 270, 253, 240, 220, 205, 192,
-];
-
-// The top of the shore grooves at page x, on a page w x vh. A Catmull-Rom
-// curve through the samples: the grooves are spaced square to it, so a kink
-// in its slope would step every groove sideways.
+// Sweep the last rake strokes in a single arc around the inlet.
 export function groovesTop(x: number, w: number, vh: number) {
-  const s = w / DESIGN_W;
-  const n = GROOVES_FROM.length;
-  const i = Math.max(0, Math.min(n - 1.001, x / s / 30));
-  const k = Math.floor(i);
-  const t = i - k;
-  const at = (j: number) => GROOVES_FROM[Math.max(0, Math.min(n - 1, j))];
-  const p0 = at(k - 1);
-  const p1 = at(k);
-  const p2 = at(k + 1);
-  const p3 = at(k + 2);
-  const above = p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
-  return shoreAt(x, w, vh) - above * s;
+  const u = x / w;
+  const apron = 169 + 90 * Math.exp(-((u / 0.21) ** 2)) + 75 * Math.exp(-(((1 - u) / 0.24) ** 2));
+  return shoreAt(x, w, vh) - apron * w / DESIGN_W;
 }
 
-// Bottom to top, as layered in the design.
 export const SHORE_PIECES: ShorePiece[] = [
-  { src: "/shore/shoreline.webp", box: [-24, 1010, 1488, 268], shadow: "moss" },
-  { src: "/shore/moss-fringe.webp", box: [105, 947, 635, 184], rotate: -4, shadow: "moss" },
-  { src: "/shore/moss-fringe.webp", box: [935, 936, 614, 202], rotate: 14, shadow: "moss" },
-  { src: "/shore/moss-fringe.webp", box: [496, 947, 655, 175], rotate: -2, shadow: "moss" },
-  { src: "/shore/shore-boulder-a.webp", box: [-68, 974, 268, 264], shadow: "rock" },
-  { src: "/shore/shore-boulder-b.webp", box: [138, 938, 305, 281], shadow: "rock" },
-  { src: "/shore/shore-boulder-c.webp", box: [622, 894, 426, 250], shadow: "rock" },
-  { src: "/shore/shore-boulder-d.webp", box: [1004, 928, 266, 228], shadow: "rock" },
-  { src: "/shore/shore-boulder-e.webp", box: [1238, 973, 318, 280], shadow: "rock" },
-  { src: "/shore/shore-boulder-f.webp", box: [401, 995, 252, 148], shadow: "rock", overContent: true },
+  { src: "/shore/shoreline.webp", box: [-28, 922, 1496, 280] },
+  { src: "/shore/moss-west.webp", box: [-28, 904, 548, 258] },
+  { src: "/shore/moss-east.webp", box: [920, 904, 548, 258] },
+  { src: "/shore/moss-middle.webp", box: [444, 904, 552, 258] },
+  { src: "/shore/shore-pebbles-a.webp", box: [-36, 903, 292, 356] },
+  { src: "/shore/shore-pebbles-b.webp", box: [224, 882, 272, 362] },
+  { src: "/shore/shore-pebbles-c.webp", box: [464, 860, 272, 342] },
+  { src: "/shore/shore-pebbles-d.webp", box: [704, 860, 272, 308] },
+  { src: "/shore/shore-pebbles-e.webp", box: [944, 860, 272, 354] },
+  { src: "/shore/shore-pebbles-f.webp", box: [1184, 882, 292, 380] },
 ];
 
-// Where a piece goes on a page w x vh: scaled with the width, and pinned to
-// the waterline under its centre. The original drawing ended at y=1170.
+// The dry outliers and the stones below water need more room than the gravel.
+export const STONE_BANK: ShorePiece = { src: "/shore/suhama.webp", box: [-24, 855, 1488, 410] };
+export const WEB_SHORE: ShorePiece[] = [...SHORE_PIECES.slice(0, 4), STONE_BANK];
+
+// Pin the whole bank to a common datum.
 export function placePiece(p: ShorePiece, w: number, vh: number) {
   const s = w / DESIGN_W;
   const [left, top, bw, bh] = p.box;
   const cx = left + bw / 2;
   const cy = top + bh / 2;
   const x = cx * s;
-  const designWaterline = shoreAt(cx, DESIGN_W, DESIGN_VH) - sandHeight(DESIGN_W, DESIGN_VH) + 1170;
-  const y = shoreAt(x, w, vh) + (cy - designWaterline) * s;
+  const designWaterline = shoreBase(DESIGN_W, DESIGN_VH) - sandHeight(DESIGN_W, DESIGN_VH) + 1170;
+  const y = shoreBase(w, vh) + (cy - designWaterline) * s;
   return { left: x - (bw * s) / 2, top: y - (bh * s) / 2, width: bw * s, height: bh * s };
 }

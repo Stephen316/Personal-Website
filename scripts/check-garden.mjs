@@ -1,0 +1,214 @@
+// Run with Node 24 from the repository root.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, scatter, updateSchool, writeKoiMesh } from "../src/lib/koi.ts";
+import { drawReceiver, mulberry32, Sand, stoneBox } from "../src/lib/sand.ts";
+import { Rake } from "../src/lib/rake.ts";
+import { shoreAt, shoreBase } from "../src/lib/shoreline.ts";
+
+const json = path => JSON.parse(readFileSync(path, "utf8"));
+const bank = json("src/lib/koi-bank.json");
+const atlas = json("public/koi/atlas.json");
+const kinds = atlas.fish.map(fish => {
+  const part = ([x, y, w, h]) => ({
+    u0: x / atlas.width, v0: y / atlas.height, u1: (x + w) / atlas.width, v1: (y + h) / atlas.height,
+    aspect: h / w, rel: w / fish.body[2],
+  });
+  return { body: part(fish.body), tail: part(fish.tail), pec: part(fish.pec), pelvic: part(fish.pelvic) };
+});
+
+const flat = () => new Sand(720, 340, { w: 1, h: 1, data: new Uint8ClampedArray([224, 215, 196, 255]) });
+const at = (bed, x, y = 160) => bed.height[y * bed.w + x];
+function rake(points, bed = flat(), batch = 1, spacing = 14.04) {
+  const tool = new Rake(bed, 7, spacing);
+  points.forEach((p, i) => {
+    tool.move(...p);
+    if ((i + 1) % batch === 0) tool.flush();
+  });
+  tool.end();
+  return bed;
+}
+
+test("speed and pen pressure change the cut, displaced sand forms balanced ridges", () => {
+  for (const pitch of [10, 14.04]) {
+    const pass = (ms, pressure) => rake([[20, 160, 0], [350, 160, ms, pressure]], flat(), 8, pitch);
+    const slow = pass(1200);
+    const fast = pass(100);
+    assert.ok(at(slow, 105) < at(fast, 105) - 0.2);
+    assert.ok(at(pass(600, 0.9), 105) < at(pass(600, 0.1), 105) - 0.3);
+    for (const bed of [slow, fast]) {
+      let dug = 0, piled = 0, teeth = 0;
+      for (let y = 0; y < bed.h; y++) {
+        const v = at(bed, 105, y);
+        if (v < 0) dug -= v;
+        if (v > 0) piled += v;
+        if (v < -0.5 && at(bed, 105, y - 1) >= -0.5) teeth++;
+      }
+      assert.equal(teeth, 7);
+      assert.ok(Math.abs(dug - piled) < dug * 0.02);
+    }
+  }
+});
+
+test("a long flick reaches the release point without gaps or repeated stamps", () => {
+  const sparse = rake([[10, 160, 0], [350, 160, 170], [690, 160, 340]]);
+  const dense = rake(Array.from({ length: 171 }, (_, i) => [10 + 4*i, 160, 2*i]), flat(), 171);
+  for (let x = 20; x < 682; x++) {
+    assert.ok(at(sparse, x) < -0.6);
+    assert.ok(Math.abs(at(sparse, x) - at(dense, x)) < 1e-5);
+  }
+  assert.ok(at(sparse, 689) > 0);
+  assert.equal(at(sparse, 691), 0);
+  const tool = new Rake(sparse, 7, 14.04);
+  tool.move(200, 30, 0);
+  tool.move(200, 310, 260);
+  tool.settle();
+  const resting = sparse.height.slice();
+  tool.settle();
+  tool.end();
+  assert.deepEqual(sparse.height, resting);
+  assert.ok(at(sparse, 200) < at(sparse, 200, 110));
+  assert.ok(at(sparse, 200, 167) > at(sparse, 200, 110));
+});
+
+test("sharp bends keep all seven channels connected at both pointer densities", () => {
+  for (const pitch of [10, 14.04]) {
+    for (const steps of [1, 40]) {
+      const points = [[40, 100, 0]];
+      for (let i = 1; i <= steps; i++) points.push([40 + 160*i/steps, 100, 320*i/steps]);
+      for (let i = 1; i <= steps; i++) points.push([200 - 120*i/steps, 100 + 100*i/steps, 320 + 320*i/steps]);
+      const bed = rake(points, flat(), 1, pitch);
+      const batched = rake(points, flat(), points.length, pitch);
+      // Across the outer fan, one centre channel and three offset teeth
+      // must survive the turn. The old split left a blank wedge here.
+      for (let tooth = 0; tooth <= 3; tooth++) {
+        const x = 200 + tooth * pitch;
+        const samples = [];
+        for (let dx = -5; dx <= 1; dx++) samples.push(at(bed, Math.round(x) + dx, 100));
+        assert.ok(Math.min(...samples) < -.55);
+      }
+      for (let i = 0; i < bed.height.length; i++) {
+        assert.ok(Math.abs(bed.height[i] - batched.height[i]) < .001);
+      }
+    }
+  }
+});
+
+test("a short backtrack at release does not swing the rake past the endpoint", () => {
+  const points = Array.from({ length: 46 }, (_, i) => [40 + i*4, 160, i*8]);
+  const bed = rake([...points, [217,160,368], [214,160,376]]);
+  for (let x = 221; x <= 270; x++) assert.equal(at(bed, x), 0);
+  assert.ok(at(bed, 208) < -.7);
+});
+
+test("loops close at any frame rate and a reversal leaves no semicircle", () => {
+  const ring = Array.from({ length: 161 }, (_, i) => {
+    const a = i * Math.PI / 80;
+    return [260 + 100*Math.cos(a), 160 + 100*Math.sin(a), i*8];
+  });
+  const curve = rake(ring, flat(), 4);
+  const batched = rake(ring, flat(), 200);
+  for (let i = 0; i < curve.height.length; i++) {
+    assert.ok(Math.abs(curve.height[i] - batched.height[i]) < 0.001);
+  }
+  for (const [x, y] of ring) assert.ok(at(curve, Math.round(x), Math.round(y)) < -0.7);
+  const turn = rake([[36, 160, 0], [187, 160, 300], [365, 160, 600], [330, 160, 740], [50, 160, 1200]]);
+  assert.ok(at(turn, 355) < -0.7);
+  for (let y = 100; y < 220; y++) assert.equal(at(turn, 375, y), 0);
+});
+
+test("stone receivers track the crop and crossfade to the correct night exposure", () => {
+  const sheet = { naturalWidth: 1084, naturalHeight: 3468 };
+  for (const mobile of [false, true]) {
+    const stone = { x: 208, y: 190, r: mobile ? 54.6 : 130.5, aspect: 853 / 800 };
+    const box = stoneBox(stone);
+    const calls = [];
+    const ctx = {
+      save() {}, restore() {},
+      drawImage(image, x, y, w, h, left, top, width, height) {
+        assert.equal(image, sheet);
+        assert.equal(width, 2 * box.w);
+        assert.equal(height, 2 * box.h);
+        assert.equal(left + width / 2, stone.x);
+        assert.equal(top + height / 2, stone.y);
+        calls.push([y / h, this.globalAlpha]);
+      },
+    };
+    drawReceiver(ctx, stone, sheet, 0.75, mobile);
+    assert.deepEqual(calls, [[0, 0.25], [mobile ? 2 : 1, 0.75]]);
+  }
+});
+
+test("rake contacts the stone alpha and passes through its cast shadow", () => {
+  const bed = flat();
+  const data = new Uint8ClampedArray(90 * 50 * 4);
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  bed.maskStone(data, 90, 50, 130, 135);
+  rake([[45, 160, 0], [341, 160, 900]], bed);
+  assert.equal(at(bed, 175), 0);
+  assert.ok(at(bed, 250) < -0.8);
+});
+
+test("tines pile up at a rock, pass through gaps and leave the mask and reset intact", () => {
+  const bed = flat();
+  const data = new Uint8ClampedArray(32 * bed.w * 4);
+  for (let y = 0; y < 32; y++) {
+    if (y >= 19 && y < 25) continue;
+    for (let x = 150; x < 225; x++) data[(y * bed.w + x) * 4 + 3] = 255;
+  }
+  bed.maskBank({ data }, 152);
+  rake([[45, 160, 0], [341, 160, 900]], bed);
+  assert.equal(at(bed, 182), 0);
+  assert.ok(at(bed, 149) > 0);
+  assert.ok(at(bed, 182, 174) < -0.8);
+  assert.ok(at(bed, 225) > at(bed, 229) && at(bed, 229) > at(bed, 234));
+  assert.ok(at(bed, 256) < -0.8);
+  const reset = () => {
+    bed.rakeGarden([{ x: 470, y: 145, r: 65, aspect: 1.1 }], 14.04, 280);
+    bed.rakeShore(() => 275, () => 340, 14.04);
+  };
+  reset();
+  const before = bed.height.slice();
+  rake([[60, 160, 0], [410, 260, 100]], bed);
+  reset();
+  assert.deepEqual(bed.height, before);
+});
+
+for (const [w, h] of [[1440, 900], [390, 844], [2560, 900], [844, 390]]) {
+  test(`animated koi stay clear of the bank at ${w} x ${h}`, t => {
+    t.mock.method(Math, "random", mulberry32(73));
+    const base = shoreBase(w, h);
+    const top = koiBank(bank, w, base);
+    for (let x = 0; x <= w; x++) assert.ok(top(x) > shoreAt(x, w, h));
+    const water = { w, top, bottom: base + 1800, view: { y0: base - 20, y1: base + h } };
+    const size = Math.min(1.3, Math.max(0.65, Math.min(w, h) / 850));
+    // Force bad starting positions and every orientation, even on a paused frame.
+    const school = makeSchool(kinds.length, w, base - 20, base + 20, size, mulberry32(42));
+    const mesh = new Float32Array(KOI_FLOATS_PER_FISH * school.length);
+    let time = 0;
+    let minGap = Infinity;
+    for (let step = 0; step < 1000; step++) {
+      const dt = step % 83 === 0 ? 0 : step % 3 === 0 ? 0.05 : 1 / 60;
+      time += dt;
+      const head = school[step % school.length].pts[0];
+      const cursor = step % 130 === 19 ? { x: head.x, y: head.y + 8, speed: 5000 }
+        : { x: w * (0.5 + 0.55 * Math.cos(time)), y: base - 120, speed: 100 };
+      if (step === 880) scatter(school, w);
+      updateSchool(school, cursor, water, time, dt);
+      assert.equal(writeKoiMesh(school, kinds, mesh), mesh.length / 4);
+      keepKoiClear(school, mesh, top, 0.45);
+      for (let i = 0; i < mesh.length; i += 4) {
+        minGap = Math.min(minGap, mesh[i + 1] - top(mesh[i]));
+      }
+      for (const f of school) {
+        for (let j = 1; j < f.pts.length; j++) {
+          const a = f.pts[j - 1], b = f.pts[j];
+          assert.ok(Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - f.seg) < 1e-6);
+        }
+      }
+    }
+    assert.ok(minGap > MAX_KOI_BEND * Math.hypot(1, 0.5) + 6, `only ${minGap}px left`);
+    assert.ok(school.every(f => f.pts.every(p => p.x < 0 || p.x > w)));
+  });
+}

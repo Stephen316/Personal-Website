@@ -1,87 +1,366 @@
 {
- "/shore/moss-fringe.webp": {
-  "width": 2090,
-  "height": 352,
+ "/shore/moss-east-night.webp": {
+  "width": 1096,
+  "height": 516,
   "widths": [
-   1672,
-   1338,
-   1070,
-   856,
-   685,
-   548,
-   438,
-   350,
-   280
+   877,
+   702,
+   562,
+   450,
+   360,
+   288
   ]
  },
- "/shore/shore-boulder-a.webp": {
-  "width": 600,
-  "height": 592,
+ "/shore/moss-east-shadow.webp": {
+  "width": 758,
+  "height": 389,
   "widths": [
-   480,
-   384,
-   307
+   606,
+   485,
+   388,
+   310
   ]
  },
- "/shore/shore-boulder-b.webp": {
-  "width": 600,
-  "height": 552,
+ "/shore/moss-east.webp": {
+  "width": 1096,
+  "height": 516,
   "widths": [
-   480,
-   384,
-   307
+   877,
+   702,
+   562,
+   450,
+   360,
+   288
   ]
  },
- "/shore/shore-boulder-c.webp": {
-  "width": 850,
-  "height": 499,
+ "/shore/moss-middle-night.webp": {
+  "width": 1104,
+  "height": 516,
   "widths": [
-   680,
-   544,
-   435,
-   348
+   883,
+   706,
+   565,
+   452,
+   362,
+   290
   ]
  },
- "/shore/shore-boulder-d.webp": {
-  "width": 600,
-  "height": 515,
+ "/shore/moss-middle-shadow.webp": {
+  "width": 762,
+  "height": 386,
   "widths": [
-   480,
-   384,
-   307
+   610,
+   488,
+   390,
+   312
   ]
  },
- "/shore/shore-boulder-e.webp": {
-  "width": 600,
-  "height": 529,
+ "/shore/moss-middle.webp": {
+  "width": 1104,
+  "height": 516,
   "widths": [
-   480,
-   384,
-   307
+   883,
+   706,
+   565,
+   452,
+   362,
+   290
   ]
  },
- "/shore/shore-boulder-f.webp": {
-  "width": 600,
-  "height": 353,
+ "/shore/moss-west-night.webp": {
+  "width": 1096,
+  "height": 516,
   "widths": [
-   480,
-   384,
-   307
+   877,
+   702,
+   562,
+   450,
+   360,
+   288
+  ]
+ },
+ "/shore/moss-west-shadow.webp": {
+  "width": 759,
+  "height": 389,
+  "widths": [
+   607,
+   486,
+   389,
+   311
+  ]
+ },
+ "/shore/moss-west.webp": {
+  "width": 1096,
+  "height": 516,
+  "widths": [
+   877,
+   702,
+   562,
+   450,
+   360,
+   288
+  ]
+ },
+ "/shore/shore-pebbles-a-night.webp": {
+  "width": 876,
+  "height": 1068,
+  "widths": [
+   701,
+   561,
+   449,
+   359,
+   287
+  ]
+ },
+ "/shore/shore-pebbles-a-shadow.webp": {
+  "width": 458,
+  "height": 561,
+  "widths": [
+   366,
+   293
+  ]
+ },
+ "/shore/shore-pebbles-a.webp": {
+  "width": 876,
+  "height": 1068,
+  "widths": [
+   701,
+   561,
+   449,
+   359,
+   287
+  ]
+ },
+ "/shore/shore-pebbles-b-night.webp": {
+  "width": 816,
+  "height": 1086,
+  "widths": [
+   653,
+   522,
+   418,
+   334
+  ]
+ },
+ "/shore/shore-pebbles-b-shadow.webp": {
+  "width": 421,
+  "height": 554,
+  "widths": [
+   337
+  ]
+ },
+ "/shore/shore-pebbles-b.webp": {
+  "width": 816,
+  "height": 1086,
+  "widths": [
+   653,
+   522,
+   418,
+   334
+  ]
+ },
+ "/shore/shore-pebbles-c-night.webp": {
+  "width": 816,
+  "height": 1026,
+  "widths": [
+   653,
+   522,
+   418,
+   334
+  ]
+ },
+ "/shore/shore-pebbles-c-shadow.webp": {
+  "width": 425,
+  "height": 534,
+  "widths": [
+   340
+  ]
+ },
+ "/shore/shore-pebbles-c.webp": {
+  "width": 816,
+  "height": 1026,
+  "widths": [
+   653,
+   522,
+   418,
+   334
+  ]
+ },
+ "/shore/shore-pebbles-d-night.webp": {
+  "width": 816,
+  "height": 924,
+  "widths": [
+   653,
+   522,
+   418,
+   334
+  ]
+ },
+ "/shore/shore-pebbles-d-shadow.webp": {
+  "width": 417,
+  "height": 478,
+  "widths": [
+   334
+  ]
+ },
+ "/shore/shore-pebbles-d.webp": {
+  "width": 816,
+  "height": 924,
+  "widths": [
+   653,
+   522,
+   418,
+   334
+  ]
+ },
+ "/shore/shore-pebbles-e-night.webp": {
+  "width": 816,
+  "height": 1062,
+  "widths": [
+   653,
+   522,
+   418,
+   334
+  ]
+ },
+ "/shore/shore-pebbles-e-shadow.webp": {
+  "width": 421,
+  "height": 543,
+  "widths": [
+   337
+  ]
+ },
+ "/shore/shore-pebbles-e.webp": {
+  "width": 816,
+  "height": 1062,
+  "widths": [
+   653,
+   522,
+   418,
+   334
+  ]
+ },
+ "/shore/shore-pebbles-f-night.webp": {
+  "width": 876,
+  "height": 1140,
+  "widths": [
+   701,
+   561,
+   449,
+   359,
+   287
+  ]
+ },
+ "/shore/shore-pebbles-f-shadow.webp": {
+  "width": 451,
+  "height": 584,
+  "widths": [
+   361,
+   289
+  ]
+ },
+ "/shore/shore-pebbles-f.webp": {
+  "width": 876,
+  "height": 1140,
+  "widths": [
+   701,
+   561,
+   449,
+   359,
+   287
+  ]
+ },
+ "/shore/shoreline-night.webp": {
+  "width": 2992,
+  "height": 560,
+  "widths": [
+   2394,
+   1915,
+   1532,
+   1226,
+   981,
+   785,
+   628,
+   502,
+   402,
+   322
+  ]
+ },
+ "/shore/shoreline-shadow.webp": {
+  "width": 1982,
+  "height": 405,
+  "widths": [
+   1586,
+   1269,
+   1015,
+   812,
+   650,
+   520,
+   416,
+   333
   ]
  },
  "/shore/shoreline.webp": {
-  "width": 2084,
-  "height": 369,
+  "width": 2992,
+  "height": 560,
   "widths": [
-   1667,
-   1334,
-   1067,
-   854,
-   683,
-   546,
-   437,
-   350,
-   280
+   2394,
+   1915,
+   1532,
+   1226,
+   981,
+   785,
+   628,
+   502,
+   402,
+   322
+  ]
+ },
+ "/shore/suhama-night.webp": {
+  "width": 2976,
+  "height": 820,
+  "widths": [
+   2381,
+   1905,
+   1524,
+   1219,
+   975,
+   780,
+   624,
+   499,
+   399,
+   319
+  ]
+ },
+ "/shore/suhama-shadow.webp": {
+  "width": 2976,
+  "height": 820,
+  "widths": [
+   2381,
+   1905,
+   1524,
+   1219,
+   975,
+   780,
+   624,
+   499,
+   399,
+   319
+  ]
+ },
+ "/shore/suhama.webp": {
+  "width": 2976,
+  "height": 820,
+  "widths": [
+   2381,
+   1905,
+   1524,
+   1219,
+   975,
+   780,
+   624,
+   499,
+   399,
+   319
   ]
  }
 }

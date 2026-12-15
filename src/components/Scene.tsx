@@ -4,13 +4,14 @@ import { useEffect, useRef } from "react";
 import { Blossoms } from "./Blossoms";
 import { startGarden } from "@/lib/garden";
 import { startPond } from "@/lib/pond";
+import SHADOWS from "@/lib/garden-shadows.json";
 import SHORE_IMAGES from "@/lib/shore-images.json";
-import { gardenHeight, sandHeight, groovesTop, placePiece, SHORE_PIECES, shoreAmplitude, shoreAt, shoreBase, type ShorePiece } from "@/lib/shoreline";
+import { gardenHeight, sandHeight, groovesTop, placePiece, WEB_SHORE, shoreAmplitude, shoreAt, shoreBase, type ShorePiece } from "@/lib/shoreline";
 
 // The page background: the zen garden's sand on top of a koi pond. Both are
 // ordinary absolutely positioned layers in the page, so the browser scrolls
 // them with the content: the sand ends in a hard, curved shoreline, edged
-// with moss and boulders, and the pond canvas runs from just above it to the
+// with moss and pebbles, and the pond canvas runs from just above it to the
 // bottom of the page.
 export function Scene() {
   const sandLayer = useRef<HTMLDivElement>(null);
@@ -18,18 +19,14 @@ export function Scene() {
   const stones = useRef<HTMLCanvasElement>(null);
   const floor = useRef<HTMLCanvasElement>(null);
   const shoreLayer = useRef<HTMLDivElement>(null);
-  const overLayer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!sandLayer.current || !sand.current || !stones.current || !floor.current || !shoreLayer.current || !overLayer.current) return;
+    if (!sandLayer.current || !sand.current || !stones.current || !floor.current || !shoreLayer.current) return;
     const layer = sandLayer.current;
     const sandCanvas = sand.current;
     const stoneCanvas = stones.current;
     const pondCanvas = floor.current;
-    const edges: [HTMLElement, ShorePiece[]][] = [
-      [shoreLayer.current, UNDER],
-      [overLayer.current, OVER],
-    ];
+    const edge = shoreLayer.current;
 
     let w = 0;
     let h = 0;
@@ -43,7 +40,7 @@ export function Scene() {
       return r.top + r.height;
     };
     const layout = () => {
-      w = innerWidth;
+      w = layer.clientWidth;
       h = sandHeight(w, innerHeight);
       const garden = layer.parentElement!;
       garden.style.setProperty("--garden-height", `${gardenHeight(w, innerHeight)}px`);
@@ -56,13 +53,9 @@ export function Scene() {
       layer.style.clipPath = `polygon(${pts.join(",")})`;
       // The edge layers clip the pieces hanging off the sides, and their
       // shadows scale with them.
-      for (const [edge, pieces] of edges) {
-        let bottom = 0;
-        pieces.forEach((p, i) => (bottom = Math.max(bottom, place(edge.children[i] as HTMLElement, p))));
-        // Leave room for the rotated corners and their shadows.
-        edge.style.height = `${Math.ceil(bottom + 80 * w / 1440)}px`;
-        edge.style.setProperty("--s", String(w / 1440));
-      }
+      let bottom = 0;
+      WEB_SHORE.forEach((p, i) => (bottom = Math.max(bottom, place(edge.children[i] as HTMLElement, p))));
+      edge.style.height = `${Math.ceil(bottom + 80 * w / 1440)}px`;
     };
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let stopGarden = () => {};
@@ -78,10 +71,11 @@ export function Scene() {
       stopGarden = startGarden(sandCanvas, stoneCanvas, () => ({ w, h }), (x, y) => y < shore(x) - 4, {
         at: shore,
         grooves: (x) => groovesTop(x, w, innerHeight),
+        images: Array.from(edge.querySelectorAll<HTMLImageElement>("img.sunlit")),
       });
       stopPond = startPond(pondCanvas, {
         base: () => shoreBase(w, innerHeight),
-        amp: () => shoreAmplitude(w, innerHeight),
+        amp: () => shoreAmplitude(w),
         at: shore,
       }, reduced ? "still" : "full");
     };
@@ -103,20 +97,14 @@ export function Scene() {
       </div>
       <div ref={sandLayer} aria-hidden="true" className="garden-sand pointer-events-none absolute inset-x-0 top-0 -z-10">
         <canvas ref={sand} className="sand-grain absolute inset-0 h-full w-full" />
+        <div className="blue-hour" />
+        <div className="light-pool" />
         <canvas ref={stones} className="garden-stones absolute inset-0 h-full w-full" />
         <Blossoms />
       </div>
       <div ref={shoreLayer} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-[5] overflow-hidden">
-        {UNDER.map((p, i) => (
-          <div key={i} className="absolute" style={{ filter: SHADOWS[p.shadow] }}>
-            <ShoreImage piece={p} />
-          </div>
-        ))}
-      </div>
-      {/* In the design one boulder is the topmost layer, over the text. */}
-      <div ref={overLayer} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-10 overflow-hidden">
-        {OVER.map((p, i) => (
-          <div key={i} className="absolute" style={{ filter: SHADOWS[p.shadow] }}>
+        {WEB_SHORE.map((p, i) => (
+          <div key={i} className="absolute">
             <ShoreImage piece={p} />
           </div>
         ))}
@@ -125,41 +113,37 @@ export function Scene() {
   );
 }
 
-const UNDER = SHORE_PIECES.filter((p) => !p.overContent);
-const OVER = SHORE_PIECES.filter((p) => p.overContent);
-
-// Cast onto the next layer in page coordinates, after the individual
-// cut-outs have rotated. Both shadows fall along the garden sun direction.
-const SHADOWS = {
-  rock: "drop-shadow(calc(2px * var(--s)) calc(3.6px * var(--s)) calc(4px * var(--s)) rgb(36 27 11 / 0.84)) drop-shadow(calc(10px * var(--s)) calc(18px * var(--s)) calc(12px * var(--s)) rgb(29 24 11 / 0.54))",
-  moss: "drop-shadow(calc(2px * var(--s)) calc(4px * var(--s)) calc(4px * var(--s)) rgb(48 43 20 / 0.38))",
-};
-
-// The image's srcset (its smaller copies from scripts/build-shore-variants.cjs
-// and the original) and its drawn width as a share of the viewport, since the
-// shore scales with the page width. The width is padded by 1.12x, just over
-// the root of the 1.25x step between copies: on high-DPI screens Chrome may
-// pick the copy below the one that covers the padded width, and the padding
-// keeps that copy at least as wide as the image is drawn.
+// Each bed has its own projected shadow. Its crop is wider than the artwork.
 function ShoreImage({ piece }: { piece: ShorePiece }) {
-  const { width, widths } = SHORE_IMAGES[piece.src as keyof typeof SHORE_IMAGES];
-  const base = piece.src.replace(/\.webp$/, "");
-  const srcSet = [...widths.map((w) => `${base}-${w}.webp ${w}w`), `${piece.src} ${width}w`].join(", ");
-  const sizes = `${((piece.box[2] * 1.12 * 100) / 1440).toFixed(2)}vw`;
-
-  // Keep the shadows on the parent so only the artwork rotates.
-  return (
-    <picture>
+  const name = piece.src.slice(7, -5) as keyof typeof SHADOWS;
+  const layer = (suffix: string, className: string) => {
+    const base = `/shore/${name}${suffix}`;
+    const src = `${base}.webp`;
+    const image = SHORE_IMAGES[src as keyof typeof SHORE_IMAGES];
+    const srcSet = image && [...image.widths.map((w) => `${base}-${w}.webp ${w}w`), `${src} ${image.width}w`].join(", ");
+    const shadow = suffix === "-shadow" ? SHADOWS[name] : undefined;
+    const width = piece.box[2] * (shadow ? parseFloat(shadow.width) / 100 : 1);
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- pre-rendered srcset for the static export
       <img
-        src={piece.src}
+        src={src}
         srcSet={srcSet}
-        sizes={sizes}
+        sizes={`${((width * 1.12 * 100) / 1440).toFixed(2)}vw`}
         alt=""
         draggable={false}
         decoding="async"
-        className="shore-piece absolute h-full w-full max-w-none"
-        style={{ transform: piece.rotate ? `rotate(${piece.rotate}deg)` : undefined }}
+        className={`absolute max-w-none ${className}`}
+        style={shadow}
       />
-    </picture>
+    );
+  };
+  return (
+    <>
+      {layer("-shadow", "sun-shadow")}
+      <div className="exposures">
+        {layer("", "sunlit")}
+        {layer("-night", "moonlit")}
+      </div>
+    </>
   );
 }

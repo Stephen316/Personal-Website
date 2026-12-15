@@ -1,0 +1,155 @@
+"""Validate alignment, straight-alpha delivery and the untagged height atlas."""
+import io
+import json
+from pathlib import Path
+import zipfile
+
+import numpy as np
+from PIL import Image
+from scipy.ndimage import distance_transform_edt
+
+root=Path('design/garden')
+manifest=json.loads((root/'manifest.json').read_text())
+layers=manifest['layers']
+for name,layer in {**layers,'suhama':manifest['shoreStrip'],'shallows':manifest['shallows']}.items():
+    ref=None
+    for mode in ('day','night','moon','grey','shadow'):
+        if mode not in layer:
+            continue
+        entry=layer[mode]
+        master=Image.open(root/entry['png'])
+        assert list(master.size)==entry['dimensions']
+        alpha=np.asarray(master.getchannel('A'))
+        if 'webp' in entry:
+            web=Image.open('public'+entry['webp'])
+            assert np.array_equal(alpha,web.getchannel('A')), (name,mode)
+        if mode!='shadow':
+            if ref is None: ref=alpha
+            assert np.array_equal(alpha,ref), (name,mode)
+
+# The pond shader samples three vertically stacked tiles, sharing the
+# full-width bank's datum at every viewport size.
+wet=manifest['shallows']
+dry=manifest['shoreStrip']
+for key in ('center','size','anchor'):
+    assert wet[key]==dry[key], key
+# Measure visible growth after the exposed stone layer is composited.
+# Ignore the horizontal bleed at each edge of the design frame.
+crowns=Image.open(root/dry['day']['png']).getchannel('A')
+plants=Image.new('L',crowns.size)
+for name in ('moss-west','moss-middle','moss-east'):
+    part=layers[name]
+    alpha=Image.open(root/part['day']['png']).getchannel('A')
+    offset=tuple(round(2*(c-b)+d-s) for c,b,d,s in
+                 zip(part['center'],dry['center'],dry['size'],part['size']))
+    plants.paste(255,(*offset,offset[0]+alpha.width,offset[1]+alpha.height),alpha)
+visible=(np.asarray(plants)>127)&(np.asarray(crowns)<128)
+left=round(dry['size'][0]-2*dry['center'][0])
+areas=[int(a.sum()/4) for a in np.split(visible[:,left:left+2880],12,axis=1)]
+print('Exposed moss across twelve 1.2 m sections (cm2)',areas)
+assert min(areas)>0, 'Gap in moss coverage'
+sheet=wet['atlas']
+assert sheet['tiles']==['day','night','shadow'] and sheet['tileSize']==[1440,256]
+shallow=Image.open('public'+sheet['webp'])
+assert list(shallow.size)==sheet['dimensions']==[1440,768]
+profile=np.array(json.loads(Path('build/garden/water.json').read_text()))[120:1560]
+distance=sheet['topLeft'][1]+np.arange(256)[:,None]-profile
+left=round(2*(sheet['topLeft'][0]-wet['center'][0]+wet['size'][0]/2))
+top=round(2*(sheet['topLeft'][1]-wet['center'][1]+wet['size'][1]/2))
+# Check every covered column independently of the web asset builder.
+# The animated rig uses the slope bound even between mesh vertices.
+bank=np.array(json.loads(Path('src/lib/koi-bank.json').read_text()))
+assert bank.shape==(181,) and np.abs(np.diff(bank)).max()<=4
+def bank_at(x):
+    return sheet['topLeft'][1]+80+np.interp(x,np.arange(181)*8,bank)
+y,x=np.nonzero(np.asarray(crowns)[:,left:left+2880])
+assert (bank_at(x/2)>=dry['center'][1]-dry['size'][1]/2+(y+1)/2).all()
+assert (bank_at(np.arange(1440))>=profile).all()
+for mode,alpha in zip(sheet['tiles'],np.split(np.asarray(shallow.getchannel('A')),3)):
+    tile=Image.open(root/wet[mode]['png']).crop((left,top,left+2880,top+512))
+    expected=tile.resize((1440,256),Image.Resampling.LANCZOS).getchannel('A')
+    assert np.array_equal(alpha,expected), mode
+    coverage=distance[alpha>2]
+    assert -3 < coverage.min() and 40 < coverage.max() < 100, mode
+    assert not alpha[[0,-1]].any(), mode
+    if mode!='shadow':
+        y,x=np.nonzero(alpha)
+        # Refraction shifts the wet layer by up to 3.4 design px per axis.
+        for dx in (-3.4,0,3.4):
+            assert (bank_at(x+.5+dx)>=sheet['topLeft'][1]+y+1+3.4).all(), mode
+    print(mode,'pond coverage (cm from waterline)',round(coverage.min(),1),round(coverage.max(),1))
+
+atlas=np.asarray(Image.open('public/stones/heights.webp'))
+assert atlas.shape==(768,256,3) and np.all(atlas==atlas[:,:,:1])
+assert np.array_equal(atlas[:,:,0],Image.open(root/'masters/heights.png'))
+for i,name in enumerate(manifest['heights']['tiles']):
+    raw = np.asarray(Image.open('build/garden/'+name+'-day.png').getchannel('A'))
+    exposed = np.asarray(Image.open(root/layers[name]['day']['png']).getchannel('A'))
+    assert np.all(exposed <= raw), (name,'sand expanded the stone')
+    seated = np.asarray(Image.open('build/garden/'+name+'-seated.png').getchannel('A'))
+    assert np.array_equal(exposed,np.minimum(raw,seated)), (name,'incorrect holdout')
+    assert 0 < 1-exposed.sum()/raw.sum() < .10, (name,'unexpected burial')
+    print(name, 'sand overlap (%)', round(100*(1-exposed.sum()/raw.sum()),2))
+    receiver = layers[name]['receiver']
+    assert receiver['tiles'] == ['day', 'night', 'moon']
+    rw, rh = receiver['tileSize']
+    assert receiver['anchor'] == [rw/2, rh/2]
+    assert receiver['size'] == [2*d for d in layers[name]['size']]
+    sheet = np.asarray(Image.open('public'+receiver['webp']).getchannel('A'))
+    assert sheet.shape == (3*rh, rw)
+    assert np.array_equal(sheet, Image.open(root/receiver['png']).getchannel('A'))
+    relief = layers[name]['relief']
+    for key in ('tiles','tileSize','size','anchor','dimensions'):
+        assert relief[key] == receiver[key]
+    slopes = np.asarray(Image.open('public'+relief['webp']).getchannel('A'))
+    assert np.array_equal(slopes, Image.open(root/relief['png']).getchannel('A'))
+    assert slopes[:rh].max() > 5, (name,'missing daylight relief')
+    # Adjacent tiles must never bleed through the resampling filter.
+    for tile in np.split(sheet, 3):
+        assert not tile[[0,-1]].any() and not tile[:,[0,-1]].any()
+    h=np.load('build/garden/'+name+'.npy')
+    assert np.array_equal(atlas[i*256:(i+1)*256,:,0],np.rint(h*255).astype('uint8'))
+    print(name,'peak (m)',round(float(h.max())*layers[name]['size'][0]/100,3))
+for width,height in [(1440,900),(390,844)]:
+    scale=min(width*.14,height*.082) if width<760 else min(width*.092,height*.145)
+    masks=[]
+    for name,dx,dy,size in [('stone-1',0,0,1),('stone-2',-1.72,.42,.61),('pebble',-.99,1.31,.26)]:
+        a=Image.open(root/layers[name]['day']['png']).getchannel('A')
+        # Four samples per page pixel for subpixel gap measurements.
+        w=round(4*scale*size*2.08)
+        h=round(w*a.height/a.width)
+        region=Image.new('L',(round(22*scale),round(17*scale)))
+        region.paste(a.resize((w,h)),(round((dx+3)*4*scale-w/2),round((dy+1.5)*4*scale-h/2)))
+        receiver = layers[name]['receiver']
+        sheet = Image.open('public'+receiver['webp']).getchannel('A')
+        rw, rh = receiver['tileSize']
+        silhouette = np.asarray(a.resize((w,h))) > 127
+        distance = distance_transform_edt(~silhouette)
+        for row in (0, 2 if width < 760 else 1):
+            tile = sheet.crop((0,row*rh,rw,(row+1)*rh)).resize((2*w,2*h))
+            alpha = np.asarray(tile)[h//2:h//2+h,w//2:w//2+w]
+            rim = alpha[(distance>0) & (distance<=4)]
+            assert rim.mean() > 5 and rim.max() > 25, (width,name,row,'no contact')
+            assert rim.mean() > alpha[distance>min(w,h)*.15].mean(), (width,name,row,'detached')
+        masks.append(np.asarray(region)>127)
+    distances=distance_transform_edt(~masks[0])
+    gaps=[round(float(distances[mask].min()/4),2) for mask in masks[1:]]
+    print(width,'centre-to-centre distance of nearest opaque samples (px)',gaps)
+    assert min(gaps)>1
+with zipfile.ZipFile(root/'pebbles.zip') as archive:
+    count=0
+    for name,parts in json.loads(archive.read('manifest.json')).items():
+        count+=len(parts)
+        for mode in ('day','night'):
+            source=Image.open(root/layers[name][mode]['png'])
+            recovered=Image.new('RGBA',source.size)
+            for part in parts:
+                im=Image.open(io.BytesIO(archive.read(part[mode+'_png'])))
+                recovered.alpha_composite(im,tuple(part['topLeftInGroup']))
+            assert np.array_equal(source.getchannel('A'),recovered.getchannel('A')), name
+    total=sum(len(layer.get('pebblesXYDiameter',[])) for layer in layers.values())
+    print(count,'visible pebble cutouts reconstruct the six groups,',total,'meshes in Blender')
+for src,info in json.loads(Path('src/lib/shore-images.json').read_text()).items():
+    for w in info['widths']:
+        assert Image.open('public'+src.replace('.webp',f'-{w}.webp')).width==w
+print(len(layers),'layers verified')

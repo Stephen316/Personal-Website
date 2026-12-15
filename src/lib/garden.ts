@@ -1,16 +1,17 @@
-import { gardenHeight } from "./shoreline";
-import { drawStone, grainTile, Sand, stoneBox, type SandTile, type Stone } from "./sand";
+import { gardenHeight, placePiece, WEB_SHORE } from "./shoreline";
+import { Rake } from "./rake";
+import { drawReceiver, drawStone, grainTile, Sand, stoneBox, type SandTile, type Stone } from "./sand";
 
-export const SAND = { r: 211, g: 183, b: 144 }; // the sand photo's mean colour
+export const SAND = { r: 224, g: 215, b: 196 }; // mean of the scanned quartz tile
 export const RESET_SAND = "garden:reset";
 const SAND_SCALE = 1.08;
 const SPACING = 13 * SAND_SCALE;
 const TINES = 7;
 
 const STONE_IMAGES = [
-  { src: "/stones/stone-1.webp", aspect: 837 / 800 },
-  { src: "/stones/stone-2.webp", aspect: 302 / 520 },
-  { src: "/garden/pebble.webp", aspect: 278 / 280 },
+  { src: "/stones/stone-1.webp", aspect: 853 / 800 },
+  { src: "/stones/stone-2.webp", aspect: 303 / 520 },
+  { src: "/garden/pebble.webp", aspect: 291 / 280 },
 ];
 
 // Place the whole group as a single composition, with the smaller stones
@@ -23,17 +24,14 @@ function layoutStones(w: number, vh: number): (Stone & { img: number })[] {
   const at = (dx: number, dy: number, radius: number, img: number) => ({
     x: x + dx * r, y: y + dy * r, r: radius * r, img, aspect: STONE_IMAGES[img].aspect,
   });
-  return [at(0, 0, 1, 0), at(-1.67, 0.42, 0.61, 1), at(-0.99, 1.31, 0.26, 2)];
+  return [at(0, 0, 1, 0), at(-1.72, 0.42, 0.61, 1), at(-0.99, 1.31, 0.26, 2)];
 }
 
-// The grain tile drawn SAND_SCALE times larger. Each side is rounded to whole
-// pixels, so the tile still repeats without a seam.
-function scaleTile(src: HTMLImageElement | HTMLCanvasElement): SandTile | null {
-  const sw = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
-  const sh = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+// Keep fine grain at native resolution. Resampling it softens individual grains.
+function readTile(src: HTMLImageElement): SandTile | null {
   const c = document.createElement("canvas");
-  c.width = Math.round(sw * SAND_SCALE);
-  c.height = Math.round(sh * SAND_SCALE);
+  c.width = src.naturalWidth;
+  c.height = src.naturalHeight;
   const ctx = c.getContext("2d", { willReadFrequently: true });
   if (!ctx) return null;
   ctx.imageSmoothingQuality = "high";
@@ -43,7 +41,7 @@ function scaleTile(src: HTMLImageElement | HTMLCanvasElement): SandTile | null {
 
 // The stone's silhouette at sand resolution: its photo's alpha, drawn where
 // drawStone puts it and snapped to whole sand cells.
-function footprint(s: Stone & { img: number }, photo: HTMLImageElement, heights: HTMLImageElement) {
+function maskStone(sand: Sand, s: Stone, photo: HTMLImageElement) {
   const b = stoneBox(s);
   const x = Math.floor(b.x);
   const y = Math.floor(b.y);
@@ -55,23 +53,7 @@ function footprint(s: Stone & { img: number }, photo: HTMLImageElement, heights:
   const ctx = c.getContext("2d", { willReadFrequently: true });
   if (!ctx) return null;
   ctx.drawImage(photo, b.x - x, b.y - y, b.w, b.h);
-  const px = ctx.getImageData(0, 0, w, h).data;
-  const alpha = new Float32Array(w * h);
-  for (let i = 0; i < alpha.length; i++) alpha[i] = px[i * 4 + 3] / 255;
-  // Each square in the atlas spans one whole image, including transparent edges.
-  const tile = heights.naturalWidth;
-  ctx.clearRect(0, 0, w, h);
-  if (tile) ctx.drawImage(heights, 0, tile * s.img, tile, tile, b.x - x, b.y - y, b.w, b.h);
-  const relief = ctx.getImageData(0, 0, w, h).data;
-  return { alpha, relief, w, h, x, y };
-}
-
-function grainCanvas(tile: SandTile) {
-  const c = document.createElement("canvas");
-  c.width = tile.w;
-  c.height = tile.h;
-  c.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(tile.data), tile.w, tile.h), 0, 0);
-  return c;
+  sand.maskStone(ctx.getImageData(0, 0, w, h).data, w, h, x, y);
 }
 
 // Hovering rakes the sand. The sand scrolls with the page, so everything
@@ -83,25 +65,24 @@ export function startGarden(
   stoneCanvas: HTMLCanvasElement,
   size: () => { w: number; h: number },
   canRake: (x: number, y: number) => boolean,
-  shore: { at: (x: number) => number; grooves: (x: number) => number },
+  shore: { at: (x: number) => number; grooves: (x: number) => number; images: HTMLImageElement[] },
 ) {
   const sandCtx = sandCanvas.getContext("2d");
   const stoneCtx = stoneCanvas.getContext("2d");
   if (!sandCtx || !stoneCtx) return () => {};
 
   let sand: Sand;
+  let rake: Rake;
   let img: ImageData;
   let stones: ReturnType<typeof layoutStones> = [];
-  const grain = grainTile(SAND);
-  let tile: SandTile = scaleTile(grainCanvas(grain)) ?? grain;
+  let tile = grainTile(SAND);
 
-  // The sand photo is a seamless tile, scaled so its grains sit at a true
-  // size beside the stones. It replaces the stand-in grain once decoded.
+  // The seamless quartz scan replaces the stand-in grain once decoded.
   const sandPhoto = new Image();
   sandPhoto.decoding = "async";
   sandPhoto.src = "/sand.webp";
   const onSandPhoto = () => {
-    const scaled = scaleTile(sandPhoto);
+    const scaled = readTile(sandPhoto);
     if (!scaled) return;
     tile = scaled;
     sand.setTile(tile);
@@ -110,49 +91,85 @@ export function startGarden(
   sandPhoto.addEventListener("load", onSandPhoto);
 
   // The photos load after the first build, so stones are redrawn as each arrives.
-  const photos = STONE_IMAGES.map(({ src }) => {
+  const loadPhotos = (suffix: string) => STONE_IMAGES.map(({ src }) => {
     const photo = new Image();
     photo.decoding = "async";
-    photo.src = src;
+    photo.src = src.replace(".webp", suffix + ".webp");
     return photo;
   });
-  const heights = new Image();
-  heights.src = "/stones/heights.webp";
+  const photos = loadPhotos("");
+  // On phones the group is well outside the lantern's pool of light.
+  const narrow = matchMedia("(width < 760px)");
+  let nightPhotos = loadPhotos(narrow.matches ? "-moon" : "-night");
+  const darkness = () => Number(document.documentElement.hasAttribute("data-night"));
+  let mix = darkness();
+  const relief = loadPhotos("-relief");
+  const receivers = loadPhotos("-receiver");
+  const masked = new Set<number>();
   const drawStones = () => {
     stoneCtx.clearRect(0, 0, stoneCanvas.width, stoneCanvas.height);
+    // Finish every receiver before drawing any rock over its neighbours.
     for (const s of stones) {
       const photo = photos[s.img];
       if (!photo.complete || !photo.naturalWidth) continue;
-      drawStone(stoneCtx, s, photo);
+      if (!masked.has(s.img)) {
+        maskStone(sand, s, photo);
+        masked.add(s.img);
+        if (!raf) raf = requestAnimationFrame(paint);
+      }
+      // Each tile shares the stone anchor. Shade the raised sand first,
+      // then attenuate that result with the shadow on the same surface.
+      const rise = relief[s.img];
+      if (rise.complete && rise.naturalWidth) drawReceiver(stoneCtx, s, rise, mix, narrow.matches);
+      const shadow = receivers[s.img];
+      if (shadow.complete && shadow.naturalWidth) drawReceiver(stoneCtx, s, shadow, mix, narrow.matches);
+    }
+    for (const s of stones) {
+      const photo = photos[s.img];
+      if (!photo.complete || !photo.naturalWidth) continue;
+      const night = nightPhotos[s.img];
+      drawStone(stoneCtx, s, photo, night, mix);
     }
   };
-  // A shadow needs its stone's silhouette, so each stone casts once its photo
-  // is in, and again whenever a rebuild makes fresh sand.
-  let shadowed = new Set<number>();
-  const castShadows = () => {
-    if (!heights.complete) return;
-    stones.forEach((s, i) => {
-      const photo = photos[s.img];
-      if (shadowed.has(i) || !photo.complete || !photo.naturalWidth) return;
-      const f = footprint(s, photo, heights);
-      if (!f) return;
-      sand.placeStone(s, f.alpha, f.relief, f.w, f.h, f.x, f.y);
-      shadowed.add(i);
-    });
-  };
-  const onStonePhoto = () => {
+  const changeLightingRegion = () => {
+    for (const photo of nightPhotos) photo.removeEventListener("load", drawStones);
+    nightPhotos = loadPhotos(narrow.matches ? "-moon" : "-night");
+    for (const photo of nightPhotos) photo.addEventListener("load", drawStones);
     drawStones();
-    castShadows();
-    if (!raf) raf = requestAnimationFrame(paint);
   };
-  for (const photo of [...photos, heights]) photo.addEventListener("load", onStonePhoto);
-  heights.addEventListener("error", onStonePhoto);
+  narrow.addEventListener("change", changeLightingRegion);
+  for (const photo of [...photos, ...nightPhotos, ...relief, ...receivers]) photo.addEventListener("load", drawStones);
 
   const arrange = () => {
     const vh = gardenHeight(sand.w, innerHeight);
     sand.rakeGarden(stones, sand.w < 760 ? 10 : SPACING, vh);
     sand.rakeShore(shore.grooves, shore.at, SPACING);
   };
+  // Combine the actual exposed stones, moss and gravel from the decoded
+  // responsive images. Their separate Cycles shadows never block the rake.
+  let maskFrame = 0;
+  const maskBank = () => {
+    maskFrame = 0;
+    const pieces = WEB_SHORE.map(p => placePiece(p, sand.w, innerHeight));
+    const top = Math.max(0, Math.floor(Math.min(...pieces.map(r => r.top))));
+    const bottom = Math.min(sand.h, Math.ceil(Math.max(...pieces.map(r => r.top + r.height))));
+    if (bottom <= top) return;
+    const c = document.createElement("canvas");
+    c.width = sand.w;
+    c.height = bottom - top;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    shore.images.forEach((image, i) => {
+      if (!image.complete || !image.naturalWidth) return;
+      const r = pieces[i];
+      ctx.drawImage(image, r.left, r.top - top, r.width, r.height);
+    });
+    sand.maskBank(ctx.getImageData(0, 0, c.width, c.height), top);
+  };
+  const queueMask = () => {
+    if (!maskFrame) maskFrame = requestAnimationFrame(maskBank);
+  };
+  for (const image of shore.images) image.addEventListener("load", queueMask);
   const build = () => {
     const { w, h } = size();
     const dpr = Math.min(devicePixelRatio, 2);
@@ -161,212 +178,50 @@ export function startGarden(
     stoneCanvas.width = w * dpr;
     stoneCanvas.height = h * dpr;
     sand = new Sand(w, h, tile, SAND_SCALE);
+    rake = new Rake(sand, TINES, w < 760 ? 10 : SPACING);
     img = sandCtx.createImageData(w, h);
     stones = layoutStones(w, gardenHeight(w, innerHeight));
     arrange();
-    shadowed = new Set();
-    castShadows();
+    cancelAnimationFrame(maskFrame);
+    maskBank();
+    masked.clear();
     const r = sand.shade(img, true);
     sandCtx.putImageData(img, 0, 0, r.x, r.y, r.w, r.h);
     stoneCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawStones();
   };
-  build();
-
-  // Samples queue up and are raked once per frame: a fast mouse can deliver
-  // several coalesced samples per frame, and each rake pass is a full sweep.
-  let pending: { x: number; y: number }[] = [];
+  let idle = 0;
   let raf = 0;
   const paint = () => {
     raf = 0;
-    if (pending.length) {
-      sand.extendStroke(pending, TINES, SPACING);
-      pending = [];
-    }
+    rake.flush();
     if (!sand.isDirty) return;
     const r = sand.shade(img);
     sandCtx.putImageData(img, 0, 0, r.x, r.y, r.w, r.h);
   };
-
-  // The stroke path is smoothed through the pointer samples (quadratic
-  // curves between midpoints, with each sample as the control point) and
-  // resampled every STEP px, so sparse samples from a fast flick still give
-  // a smooth curve rather than a polyline.
-  //
-  // A sharp change of direction is the exception: smoothed, a reversal
-  // becomes a hairpin, and a rake this wide sweeps a hairpin as a big half
-  // circle. A turn can only be recognised once the pointer has moved a little
-  // the new way, so the newest HOLD px of path are held back from the sand.
-  // When the newest TURN_NEW px point more than 115 degrees away from the
-  // TURN_OLD px before them, the stroke ends exactly at the apex of the turn
-  // (the furthest point along the old heading), the held hairpin is dropped,
-  // and a new stroke starts from the apex in the new direction. Comparing
-  // stretches rather than single steps catches a hand that slows and curves
-  // through a reversal; if the pointer stops, what's held is raked at once.
-  type Pt = { x: number; y: number };
-  const STEP = 3;
-  const MIN_MOVE = 2; // smaller moves are resting-hand jitter
-  const CORNER = Math.cos((115 * Math.PI) / 180);
-  const TURN_NEW = 12;
-  const TURN_OLD = 35;
-  const HOLD = 26;
-
-  let raw: Pt | null = null; // latest sample: the next curve's control point
-  let mid: Pt | null = null; // where the smoothed path currently ends
-  let carry = 0; // arc length since the last emitted point
-  let hist: { p: Pt; s: number }[] = []; // recent samples with arc length
-  let held: { p: Pt; s: number }[] = []; // smoothed points not yet raked
-  let pathS = 0; // arc length of the smoothed path
-  let lastOut: Pt | null = null; // last smoothed point produced
-  let lastRaked: Pt | null = null; // last point sent to the sand
-  let idle = 0;
-
-  const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
-
-  const rake = (q: Pt) => {
-    pending.push(q);
-    lastRaked = q;
-  };
-
-  // Rake held points up to arc length upTo.
-  const commit = (upTo: number) => {
-    while (held.length && held[0].s <= upTo) rake(held.shift()!.p);
-  };
-
-  const begin = (p: Pt) => {
-    raw = p;
-    mid = p;
-    carry = 0;
-    hist = [{ p, s: 0 }];
-    held = [];
-    pathS = 0;
-    lastOut = p;
-    lastRaked = p;
-    sand.beginStroke(p.x, p.y);
-  };
-
+  build();
   const end = () => {
     clearTimeout(idle);
-    commit(Infinity);
-    if (pending.length) sand.extendStroke(pending, TINES, SPACING);
-    pending = [];
-    raw = null;
-    mid = null;
-    hist = [];
-    held = [];
-    sand.endStroke();
-  };
-
-  const smoothTo = (p: Pt) => {
-    if (!raw || !mid) return;
-    const next = { x: (raw.x + p.x) / 2, y: (raw.y + p.y) / 2 };
-    const n = Math.max(2, Math.ceil(dist(raw, mid) + dist(next, raw)));
-    let prev = mid;
-    for (let i = 1; i <= n; i++) {
-      const t = i / n;
-      const u = 1 - t;
-      const q = {
-        x: u * u * mid.x + 2 * u * t * raw.x + t * t * next.x,
-        y: u * u * mid.y + 2 * u * t * raw.y + t * t * next.y,
-      };
-      carry += dist(q, prev);
-      if (carry >= STEP) {
-        pathS += lastOut ? dist(q, lastOut) : 0;
-        lastOut = q;
-        held.push({ p: q, s: pathS });
-        carry = 0;
-      }
-      prev = q;
-    }
-    mid = next;
-    raw = p;
-  };
-
-  // The latest sample at or before arc length s.
-  const sampleAt = (s: number) => {
-    let found: { p: Pt; s: number } | null = null;
-    for (const h of hist) {
-      if (h.s > s) break;
-      found = h;
-    }
-    return found;
-  };
-
-  // End the stroke at the apex of a sharp turn and start a new one from it.
-  const turn = (apex: Pt, from: Pt, dir: Pt, p: Pt) => {
-    const along = (q: Pt) => (q.x - from.x) * dir.x + (q.y - from.y) * dir.y;
-    const limit = along(apex);
-    // Held points up to the apex finish the stroke; the rest are the hairpin.
-    while (held.length && along(held[0].p) <= limit) rake(held.shift()!.p);
-    held = [];
-    if (lastRaked && dist(apex, lastRaked) > 0.5) {
-      const a = lastRaked;
-      const n = Math.ceil(dist(apex, a) / STEP);
-      for (let i = 1; i <= n; i++) rake({ x: a.x + ((apex.x - a.x) * i) / n, y: a.y + ((apex.y - a.y) * i) / n });
-    }
-    if (pending.length) sand.extendStroke(pending, TINES, SPACING);
-    pending = [];
-    sand.endStroke();
-    begin(apex);
-    hist.push({ p, s: dist(p, apex) });
-    smoothTo(p);
-  };
-
-  const add = (p: Pt) => {
-    if (!raw || !mid) {
-      begin(p);
-      return;
-    }
-    if (dist(p, raw) < MIN_MOVE) return;
-    const last = hist[hist.length - 1];
-    const s = last.s + dist(p, last.p);
-    hist.push({ p, s });
-    while (hist.length > 2 && s - hist[1].s > TURN_NEW + TURN_OLD + 20) hist.shift();
-
-    let turned = false;
-    // The older stretch is measured back from where the newer one starts, so
-    // one long jump between samples can't make both land on the same point.
-    const ha = sampleAt(s - TURN_NEW);
-    const hb = ha && sampleAt(ha.s - TURN_OLD);
-    if (ha && hb) {
-      const a = ha.p;
-      const b = hb.p;
-      const oldLen = dist(a, b);
-      const newLen = dist(p, a);
-      if (oldLen > TURN_OLD * 0.6 && newLen > TURN_NEW * 0.6) {
-        const od = { x: (a.x - b.x) / oldLen, y: (a.y - b.y) / oldLen };
-        const nd = { x: (p.x - a.x) / newLen, y: (p.y - a.y) / newLen };
-        if (od.x * nd.x + od.y * nd.y < CORNER) {
-          let apex = a;
-          let best = -Infinity;
-          for (const h of hist) {
-            const r = (h.p.x - b.x) * od.x + (h.p.y - b.y) * od.y;
-            if (r > best) {
-              best = r;
-              apex = h.p;
-            }
-          }
-          turn(apex, b, od, p);
-          turned = true;
-        }
-      }
-    }
-    if (!turned) {
-      smoothTo(p);
-      commit(pathS - HOLD);
-    }
-
-    // If the pointer stops, rake what's held rather than leave a gap.
-    clearTimeout(idle);
-    idle = window.setTimeout(() => {
-      commit(Infinity);
-      if (!raf) raf = requestAnimationFrame(paint);
-    }, 120);
+    rake.end();
+    if (sand.isDirty && !raf) raf = requestAnimationFrame(paint);
   };
 
   const rakeButton = sandCanvas.closest(".garden")?.querySelector(".rake");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const petals = Array.from(sandCanvas.parentElement!.querySelectorAll<HTMLElement>(".blossoms > .petal"),
+  let lightingFrame = 0;
+  const lighting = new MutationObserver(() => {
+    cancelAnimationFrame(lightingFrame);
+    const start = performance.now(), from = mix, to = darkness();
+    const fade = (now: number) => {
+      const t = reduced.matches ? 1 : Math.min(1, Math.max(0, (now - start) / 900));
+      mix = from + (to - from) * t * t * (3 - 2 * t);
+      drawStones();
+      if (t < 1) lightingFrame = requestAnimationFrame(fade);
+    };
+    lightingFrame = requestAnimationFrame(fade);
+  });
+  lighting.observe(document.documentElement, { attributeFilter: ["data-night"] });
+  const petals = Array.from(sandCanvas.parentElement!.querySelectorAll<HTMLElement>(".settled-petals > .petal"),
     (el) => ({ el, x: 0, y: 0, left: 0, top: 0 }));
   const restorePetals = () => {
     for (const p of petals) {
@@ -381,6 +236,7 @@ export function startGarden(
 
   // Push a nearby petal along the stroke and let it coast to a stop.
   const scatter = (x: number, y: number) => {
+    const raw = rake.position;
     if (reduced.matches || !raw || y > innerHeight) return;
     const dx = x - raw.x;
     const dy = y - raw.y;
@@ -402,23 +258,44 @@ export function startGarden(
     }
   };
   const onMove = (e: PointerEvent) => {
+    if (!e.isPrimary) return;
     const enabled = rakeButton?.getAttribute("aria-pressed") === "true";
-    if (!enabled || !e.isPrimary || (e.target instanceof Element && e.target.closest("a, button"))) {
-      if (raw) end();
+    if (!enabled || (e.target instanceof Element && e.target.closest("a, button"))) {
+      if (rake.position) end();
       return;
     }
+    // Touch and pen drags can have just a down and an up. Record both
+    // contact points and don't let a second finger end the first stroke.
+    if (e.type === "pointerdown" && e.pointerType !== "mouse" && rake.position) end();
+    if (e.type === "pointerup" && !rake.position) return;
     const top = scrollY;
-    if (!canRake(e.clientX, e.clientY + top)) {
-      if (raw) end();
+    if (canRake(e.clientX, e.clientY + top)) scatter(e.clientX, e.clientY + top);
+    // Test the whole pointer path, including any visits to the water that
+    // started and finished between two animation frames.
+    const samples = e.getCoalescedEvents?.() ?? [];
+    for (const c of samples.length ? samples : [e]) {
+      const x = c.clientX, y = c.clientY + top;
+      const raw = rake.position;
+      if (!canRake(x, y)) {
+        if (raw) end();
+        continue;
+      }
+      // Only a hovering mouse can disappear and reappear elsewhere. An
+      // active drag may legitimately cross the whole garden in one frame.
+      if (raw && e.pointerType === "mouse" && !e.buttons && e.type === "pointermove" &&
+          Math.hypot(x - raw.x, y - raw.y) > 450) end();
+      rake.move(x, y, c.timeStamp, c.pointerType === "pen" && c.pressure > 0 ? c.pressure : 0.5);
+    }
+    if (!rake.position) return;
+    if (e.type === "pointerup") {
+      end();
       return;
     }
-    scatter(e.clientX, e.clientY + top);
-    // Teleports (pointer left and came back elsewhere) start a fresh stroke.
-    if (raw && Math.hypot(e.clientX - raw.x, e.clientY + top - raw.y) > 450) end();
-    // Coalesced events carry the samples the browser merged between frames.
-    const samples = e.getCoalescedEvents?.() ?? [];
-    if (samples.length) for (const c of samples) add({ x: c.clientX, y: c.clientY + top });
-    else add({ x: e.clientX, y: e.clientY + top });
+    clearTimeout(idle);
+    idle = window.setTimeout(() => {
+      rake.settle();
+      if (!raf) raf = requestAnimationFrame(paint);
+    }, 75);
     if (!raf) raf = requestAnimationFrame(paint);
   };
   const reset = () => {
@@ -427,11 +304,18 @@ export function startGarden(
     arrange();
     if (!raf) raf = requestAnimationFrame(paint);
   };
-  const onLeave = () => end();
+  const onLeave = () => {
+    if (rake.position) end();
+  };
+  const onCancel = (e: PointerEvent) => {
+    if (e.isPrimary) onLeave();
+  };
   addEventListener(RESET_SAND, reset);
-  addEventListener("pointerup", onLeave);
-  addEventListener("pointercancel", onLeave);
+  addEventListener("pointerdown", onMove, { passive: true });
+  addEventListener("pointerup", onMove, { passive: true });
+  addEventListener("pointercancel", onCancel);
   addEventListener("pointermove", onMove, { passive: true });
+  addEventListener("blur", onLeave);
   document.documentElement.addEventListener("mouseleave", onLeave);
   // Scrolling moves content, not the pointer, so the next move must not draw a jump.
   addEventListener("scroll", onLeave, { passive: true });
@@ -448,18 +332,24 @@ export function startGarden(
   addEventListener("resize", onResize);
 
   return () => {
+    lighting.disconnect();
+    cancelAnimationFrame(lightingFrame);
     cancelAnimationFrame(raf);
     clearTimeout(resizeTimer);
     clearTimeout(idle);
     removeEventListener(RESET_SAND, reset);
-    removeEventListener("pointerup", onLeave);
-    removeEventListener("pointercancel", onLeave);
+    removeEventListener("pointerdown", onMove);
+    removeEventListener("pointerup", onMove);
+    removeEventListener("pointercancel", onCancel);
     removeEventListener("pointermove", onMove);
+    removeEventListener("blur", onLeave);
     removeEventListener("scroll", onLeave);
     removeEventListener("resize", onResize);
     document.documentElement.removeEventListener("mouseleave", onLeave);
-    for (const photo of [...photos, heights]) photo.removeEventListener("load", onStonePhoto);
-    heights.removeEventListener("error", onStonePhoto);
+    narrow.removeEventListener("change", changeLightingRegion);
+    for (const photo of [...photos, ...nightPhotos, ...relief, ...receivers]) photo.removeEventListener("load", drawStones);
+    cancelAnimationFrame(maskFrame);
+    for (const image of shore.images) image.removeEventListener("load", queueMask);
     sandPhoto.removeEventListener("load", onSandPhoto);
   };
 }

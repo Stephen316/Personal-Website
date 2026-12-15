@@ -8,6 +8,7 @@ import { Arrow } from "./SiteFrame";
 import { GlassCard } from "@/components/GlassCard";
 import { handOff, takeReturn, takeWater } from "@/components/PondBackdrop";
 import { ProjectInfo } from "@/components/ProjectInfo";
+import { ProjectScreenshots } from "@/components/ProjectScreenshots";
 import { ProjectView } from "@/components/ProjectView";
 import { projects, type Project } from "@/content/site";
 import { SCATTER_EVENT } from "@/lib/koi";
@@ -61,13 +62,17 @@ export function ProjectCards() {
         {projects.map((p) => (
           <li key={p.slug} data-project={p.slug} className={`project-card ${flight?.project === p ? "opacity-0" : ""}`}>
             <GlassCard>
-              <h3 className="project-heading">
-                <Link href={href(p)} onClick={(e) => open(e, p)} className="project-name inline-block">
-                  {p.name}
-                </Link>
-                <span className="open-project"><Arrow direction="right" /></span>
-              </h3>
-              <ProjectInfo project={p} />
+              <div>
+                <h3 className="project-heading">
+                  {/* Windows static exports only serve the full route at the URL Next expects. */}
+                  <Link href={href(p)} prefetch={false} onClick={(e) => open(e, p)} className="project-name inline-block">
+                    {p.name}
+                  </Link>
+                  <span className="open-project"><Arrow direction="right" /></span>
+                </h3>
+                <ProjectInfo project={p} />
+              </div>
+              <ProjectScreenshots shots={p.screenshots} preview />
             </GlassCard>
           </li>
         ))}
@@ -108,8 +113,10 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
       const start = card.getBoundingClientRect();
       const info = root.querySelector<HTMLElement>(".project-info")!;
       const end = info.getBoundingClientRect();
-      const textTop = (panel: HTMLElement) => panel.querySelector(".project-summary")!.getBoundingClientRect().top;
-      const inset = (textTop(card) - start.top) - (textTop(info) - end.top);
+      const summary = (panel: HTMLElement) => panel.querySelector(".project-summary")!.getBoundingClientRect();
+      const before = summary(card);
+      const after = summary(info);
+      const inset = (before.top - start.top) - (after.top - end.top);
       const move = (x: number, y: number) => `translate3d(${x}px, ${y}px, 0)`;
       // Use one timeline for both directions, including each stagger's delay.
       const run = (el: Element, frames: Keyframe[], delay = 0, duration = DURATION, easing = EASE) => {
@@ -134,10 +141,36 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
         ], 0, 210, "ease-out");
       }
 
-      // Keep the text at its natural size. Only the top edge of the glass
-      // contracts as the title detaches from the rest of the card.
+      // Move the thumbnail out of the card as the title detaches.
+      const previews = card.querySelectorAll(".project-shot");
+      root.querySelectorAll(".expand-shot").forEach((shot, i) => {
+        const small = previews[i].getBoundingClientRect();
+        const large = shot.getBoundingClientRect();
+        run(shot, [
+          { transform: `${move(small.left - large.left, small.top - large.top)} scale(${small.width / large.width})` },
+          { transform: "none" },
+        ]);
+      });
+      // On wide cards the thumbnail occupies part of the text column. Let
+      // it clear the copy before fading in the full-width paragraph.
+      if (before.width < after.width - 1) {
+        const copy = root.querySelector<HTMLElement>(".flight-copy")!;
+        Object.assign(copy.style, {
+          left: `${before.left}px`, top: `${before.top}px`, width: `${before.width}px`,
+        });
+        run(copy, [{ transform: "none" }, { transform: move(after.left - before.left, after.top - before.top) }]);
+        run(copy, [{ opacity: 1 }, { opacity: 0 }], 0, 130, "ease-out");
+        run(info.querySelector(".panel-copy")!, [{ opacity: 0 }, { opacity: 1 }], 245, 220, "ease-out");
+      }
+      const nextCover = root.querySelector(".expand-shot .next-cover");
+      if (nextCover && card.querySelector("[data-second]")) {
+        run(nextCover, [{ opacity: 1 }, { opacity: 0 }]);
+      }
       run(info, [{ transform: move(start.left - end.left, start.top + inset - end.top) }, { transform: "none" }]);
-      run(info.querySelector(".glass-panel")!, [{ top: `-${inset}px` }, { top: "0px" }]);
+      run(info.querySelector(".glass-panel")!, [
+        { top: `-${inset}px`, height: `${start.height}px` },
+        { top: "0px", height: `${end.height}px` },
+      ]);
       const oldName = root.querySelector<HTMLElement>(".flight-name")!;
       oldName.style.left = `${from.left}px`;
       oldName.style.top = `${from.top}px`;
@@ -166,8 +199,8 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
         { opacity: 1, offset: 0.25 },
         { maskSize: `${radius * 3}px ${radius * 3}px`, opacity: 1 },
       ], 0, 610, "cubic-bezier(0.34,0.12,0.22,1)");
-      root.querySelectorAll("header, main > a, .project-about, footer, .next-project").forEach((el, i) => {
-        run(el, [{ opacity: 0, transform: move(0, i < 2 ? -10 : 24) }, { opacity: 1, transform: "none" }], 290 + i * 40, 350, "ease-out");
+      root.querySelectorAll("header, main > a, .album-caption, .project-about, footer").forEach((el, i) => {
+        run(el, [{ opacity: 0, transform: move(0, i < 2 ? -10 : 24) }, { opacity: 1, transform: "none" }], 290 + i * 30, 320, "ease-out");
       });
 
       Promise.all(animations.map((animation) => animation.finished)).then(() => {
@@ -209,6 +242,9 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
         <ProjectView project={flight.project} />
       </div>
       <span className="flight-name project-heading absolute text-ink">{flight.project.name}</span>
+      <div inert className="flight-copy absolute">
+        <ProjectInfo project={flight.project} />
+      </div>
     </div>
   );
 }
