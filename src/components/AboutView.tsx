@@ -4,6 +4,7 @@ import { Arrow } from "./SiteFrame";
 import { Signature } from "./Signature";
 import { BackToGarden } from "./BackToGarden";
 import { AboutStone } from "./AboutStone";
+import { PhotosLink } from "./PhotosNavigation";
 import "./AboutView.css";
 
 // The same composition fills the camera at the end of the pan and on /about.
@@ -16,9 +17,9 @@ export function AboutView() {
         <h1 className="about-name"><Signature /></h1>
         <div className="about-bio">
           {site.about.map((paragraph, index) => (
-            <p key={paragraph}>
-              {paragraph}
-              {index === 1 && <> <Link href="/about/photos" className="about-photos-link" aria-label="See photos from BT Young Scientist and the NMCI design competition">&gt;</Link></>}
+            <p key={paragraph} className={index === 1 ? "about-events" : undefined}>
+              <span>{paragraph}</span>
+              {index === 1 && <PhotosLink className="about-photos-link" label="See photos from BT Young Scientist and the NMCI design competition"><Arrow direction="right" /></PhotosLink>}
             </p>
           ))}
           <nav aria-label="Projects and links">

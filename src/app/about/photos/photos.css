@@ -1,0 +1,26 @@
+.event-photos {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 100dvh;
+  padding: clamp(32px, 7vh, 80px) var(--gutter);
+  background: #e0d7c4;
+}
+.event-photos::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url(/sand.webp) repeat;
+  opacity: .64;
+  filter: contrast(.69) brightness(1.195) sepia(.06);
+}
+.event-photos-content { max-width: 1100px; margin-inline: auto; }
+.event-photos h1 {
+  margin-block: clamp(40px, 8vh, 90px);
+  font: normal 400 clamp(48px, 7vw, 108px)/1 var(--font-instrument-serif), Georgia, serif;
+  letter-spacing: -.028em;
+}
+.event-photos p { opacity: .7; }
+[data-night] .event-photos { background: #435367; color: #f0eee3; }
+[data-night] .event-photos::before { opacity: .22; filter: none; mix-blend-mode: soft-light; }

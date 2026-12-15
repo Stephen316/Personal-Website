@@ -53,13 +53,17 @@
   gap: 6px;
 }
 .about-bio a:hover, .back-to-garden:hover { color: var(--accent); }
+.about-events { position: relative; }
 .about-bio .about-photos-link {
-  display: inline-flex;
+  position: absolute;
+  left: calc(100% + clamp(14px, 2.5vw, 40px));
+  top: 50%;
+  translate: 0 -50%;
   justify-content: center;
-  min-width: 44px;
+  width: 44px;
+  height: 44px;
   border: 1px solid currentColor;
   border-radius: 50%;
-  vertical-align: middle;
 }
 .about-photos-link:focus-visible {
   outline: 2px solid var(--accent);
@@ -223,6 +227,8 @@
   .about-name { font-size: min(19vw, 92px); line-height: .91; }
   .about-name em { display: block; width: fit-content; }
   .about-bio { max-width: none; font-size: 16px; }
+  .about-events { padding-right: 56px; }
+  .about-bio .about-photos-link { left: auto; right: 0; }
   .about-bio nav { font-size: 14px; }
   .about-label { margin-bottom: 18px; }
   .back-to-garden { margin-top: 28px; font-size: 13px; }

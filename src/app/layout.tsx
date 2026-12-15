@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { site } from "@/content/site";
 import { GardenLighting } from "@/components/GardenLighting";
+import { PhotosNavigation } from "@/components/PhotosNavigation";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -45,7 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <GardenLighting />
-        {children}
+        <PhotosNavigation>{children}</PhotosNavigation>
       </body>
     </html>
   );

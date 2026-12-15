@@ -1,0 +1,26 @@
+html[data-photos-slide] { --photos-direction: 1; }
+html[data-photos-slide="back"] { --photos-direction: -1; }
+html[data-photos-slide]::view-transition-group(root) {
+  animation-duration: 850ms;
+  overflow: clip;
+}
+html[data-photos-slide]::view-transition-old(root),
+html[data-photos-slide]::view-transition-new(root) {
+  animation-duration: 850ms;
+  animation-timing-function: cubic-bezier(.65, 0, .25, 1);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+html[data-photos-slide]::view-transition-old(root) { animation-name: photos-slide-out; }
+html[data-photos-slide]::view-transition-new(root) { animation-name: photos-slide-in; }
+@keyframes photos-slide-out {
+  to { transform: translateX(calc(-100% * var(--photos-direction))); }
+}
+@keyframes photos-slide-in {
+  from { transform: translateX(calc(100% * var(--photos-direction))); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-photos-slide]::view-transition-group(root),
+  html[data-photos-slide]::view-transition-old(root),
+  html[data-photos-slide]::view-transition-new(root) { animation-duration: 1ms; }
+}
