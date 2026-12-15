@@ -11,6 +11,7 @@ type Layout = "portrait" | "wide";
 export function EquilibriumStory({ shot, preview, enlarged }: Props) {
   const screen = useRef<HTMLSpanElement>(null);
   const savedPosition = useRef<number | null>(null);
+  const loopStep = useRef(0);
   const [layout, setLayout] = useState<Layout>();
   const [active, setActive] = useState(0);
 
@@ -62,21 +63,18 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
     const parts = el.querySelectorAll<SVGGElement>("[data-floor-index]");
     if (preview) {
       // Reverse at each end so the tower never snaps back to the roof.
-      let floor = savedPosition.current ?? 0;
-      let direction = 1;
-      const renderFloor = () => updateBuildingFloors(parts, floor, innerWidth, innerHeight);
+      const last = centres.length - 1;
+      const renderFloor = () => {
+        const floor = last - Math.abs(last - loopStep.current);
+        updateBuildingFloors(parts, floor, innerWidth, innerHeight);
+        return floor;
+      };
       renderFloor();
       const timer = window.setInterval(() => {
-        if (floor === centres.length - 1) direction = -1;
-        if (floor === 0) direction = 1;
-        floor += direction;
-        renderFloor();
-        setActive(floor);
+        loopStep.current = (loopStep.current + 1) % (2 * last);
+        setActive(renderFloor());
       }, 4000);
-      return () => {
-        savedPosition.current = floor;
-        window.clearInterval(timer);
-      };
+      return () => window.clearInterval(timer);
     }
 
     const scroller = dialog ?? window;

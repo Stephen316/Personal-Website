@@ -275,6 +275,18 @@ dialog:has(> .equilibrium-zoom[data-playing]) {
   }
 }
 
+/* On the card, keep the building in view and fade between centred captions. */
+.equilibrium-screen[data-loop] {
+  --position: 1;
+  .equilibrium-intro { display: none; }
+  .equilibrium-copy {
+    transform: translateY(-50%);
+    transition: opacity 450ms ease;
+  }
+  .equilibrium-copy[data-active] { transition-delay: 400ms; }
+  [data-floor-index] { transition: transform 1.6s ease-in-out, opacity 800ms ease; }
+}
+
 /* The floor shells and overlays share their scroll transforms. Only colour
    and opacity ease between states, so changing direction never lags. */
 .equilibrium-building {
