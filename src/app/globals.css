@@ -491,7 +491,7 @@ footer.site-frame {
 .bough .sunlit { background-image: url(/garden/cherry.webp); }
 .bough .moonlit { background-image: url(/garden/cherry-night.webp); }
 .bough .sun-shadow { opacity: .73; }
-.moonlit, .blue-hour, .light-pool { opacity: 0; }
+.moonlit, .blue-hour { opacity: 0; }
 .lantern-hint {
   position: absolute;
   top: 50%;
@@ -511,13 +511,22 @@ footer.site-frame {
   .lantern:hover .lantern-paper { scale: 1.045; }
 }
 
-/* Keep grain, rake relief and moving petals live beneath the light. */
+/* The night canvas includes skylight and the angled lantern. Keep the
+   garden's cool vignette separate so it doesn't flatten the lit walls. */
 .blue-hour {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 68% 28%, #687fa2, #354564 47%, #18263c 90%);
+  background: #516474;
+  isolation: isolate;
+}
+.blue-hour::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 68% 28%, white 12%, #9495ab 47%, #43516a 90%);
   mix-blend-mode: multiply;
 }
+/* Shared layout reference for the sand light and the moving petals. */
 .light-pool {
   position: absolute;
   width: var(--glow);
@@ -525,8 +534,6 @@ footer.site-frame {
   left: var(--lamp-x);
   top: var(--light-y);
   translate: -50% -50%;
-  background: url(/garden/spill.webp) center / contain no-repeat;
-  mix-blend-mode: screen;
 }
 :root[data-night] {
   --ink: #fff5df;
@@ -537,9 +544,8 @@ footer.site-frame {
   color-scheme: dark;
 }
 [data-night] body { background: var(--water); }
-[data-night] :is(.blue-hour, .light-pool, .moonlit) { opacity: 1; }
+[data-night] :is(.moonlit, .blue-hour) { opacity: 1; }
 [data-night] .sunlit, [data-night] .sun-shadow, [data-night] .garden::before { opacity: 0; }
-[data-night] .sand-grain { filter: none; }
 [data-night] .petal-field { filter: var(--petal-filter); }
 [data-night] .petal-daylight { flood-opacity: 0; }
 [data-night] .shade { opacity: .055; }
@@ -564,10 +570,9 @@ footer.site-frame {
   .lantern:active .lantern-paper { scale: .96; transition-duration: .15s; }
   .lantern-hint { transition: opacity .25s; }
   .glass-panel { transition: background-color .9s, box-shadow .9s; }
-  .garden::before, .shade, .sunlit, .moonlit, .light-pool, .sun-shadow, .blue-hour,
+  .garden::before, .shade, .sunlit, .moonlit, .sun-shadow,
   .still-shallows::before, .still-shallows::after { transition: opacity .9s ease-in-out; }
   body, .introduction p, .seal { transition: color .85s; }
-  .sand-grain { transition: filter .9s ease-in-out; }
   :is(.pond-floor, .pond-page) canvas { transition: filter .9s; }
   .petal-daylight { transition: flood-opacity .9s ease-in-out; }
   /* Keep the light map for the return fade, then release both filters. */

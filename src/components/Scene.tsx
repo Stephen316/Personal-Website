@@ -16,13 +16,15 @@ import { bankOutline, gardenHeight, sandHeight, groovesTop, placePiece, WEB_SHOR
 export function Scene() {
   const sandLayer = useRef<HTMLDivElement>(null);
   const sand = useRef<HTMLCanvasElement>(null);
+  const night = useRef<HTMLCanvasElement>(null);
   const stones = useRef<HTMLCanvasElement>(null);
   const shoreLayer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!sandLayer.current || !sand.current || !stones.current || !shoreLayer.current) return;
+    if (!sandLayer.current || !sand.current || !night.current || !stones.current || !shoreLayer.current) return;
     const layer = sandLayer.current;
     const sandCanvas = sand.current;
+    const nightCanvas = night.current;
     const stoneCanvas = stones.current;
     const edge = shoreLayer.current;
 
@@ -66,7 +68,7 @@ export function Scene() {
       started = true;
       layout();
       addEventListener("resize", layout);
-      stopGarden = startGarden(sandCanvas, stoneCanvas, () => ({ w, h }), (x, y) => y < shore(x) - 4, {
+      stopGarden = startGarden(sandCanvas, nightCanvas, stoneCanvas, () => ({ w, h }), (x, y) => y < shore(x) - 4, {
         at: shore,
         grooves: (x) => groovesTop(x, w, innerHeight),
         images: Array.from(edge.querySelectorAll<HTMLImageElement>("img.sunlit")),
@@ -87,7 +89,9 @@ export function Scene() {
       <PondBackdrop garden />
       <div ref={sandLayer} aria-hidden="true" className="garden-sand pointer-events-none absolute inset-x-0 top-0 -z-10">
         <canvas ref={sand} className="sand-grain absolute inset-0 h-full w-full" />
-        <div className="blue-hour" />
+        <div className="blue-hour">
+          <canvas ref={night} className="absolute inset-0 h-full w-full" />
+        </div>
         <div className="light-pool" />
         <canvas ref={stones} className="garden-stones absolute inset-0 h-full w-full" />
         <Blossoms />

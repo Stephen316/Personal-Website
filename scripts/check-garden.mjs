@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, scatter, updateSchool, writeKoiMesh } from "../src/lib/koi.ts";
-import { drawReceiver, mulberry32, Sand, stoneBox } from "../src/lib/sand.ts";
+import { createSandLamp, drawReceiver, mulberry32, Sand, stoneBox } from "../src/lib/sand.ts";
 import { Rake } from "../src/lib/rake.ts";
 import { shoreAt, shoreBase } from "../src/lib/shoreline.ts";
 
@@ -18,8 +18,10 @@ const kinds = atlas.fish.map(fish => {
   return { body: part(fish.body), tail: part(fish.tail), pec: part(fish.pec), pelvic: part(fish.pelvic) };
 });
 
-const flat = () => new Sand(720, 340, { w: 1, h: 1, data: new Uint8ClampedArray([224, 215, 196, 255]) });
+const flat = pitch => new Sand(720, 340, { w: 1, h: 1, data: new Uint8ClampedArray([224, 215, 196, 255]) }, pitch);
 const at = (bed, x, y = 160) => bed.height[y * bed.w + x];
+const pixels = bed => ({ data: new Uint8ClampedArray(bed.w * bed.h * 4) });
+const full = bed => ({ x: 0, y: 0, w: bed.w, h: bed.h });
 function rake(points, bed = flat(), batch = 1, spacing = 14.04) {
   const tool = new Rake(bed, 7, spacing);
   points.forEach((p, i) => {
@@ -29,6 +31,83 @@ function rake(points, bed = flat(), batch = 1, spacing = 14.04) {
   tool.end();
   return bed;
 }
+
+test("the sun favours the same wall across the bed, the lantern reverses it", () => {
+  const bed = flat();
+  const img = pixels(bed);
+  const light = createSandLamp({ x: 360, y: 170, height: 85 }, [], null);
+  const samples = [60, 170, 280];
+  const slope = sign => {
+    for (const y of samples) {
+      bed.height[(y + 1) * bed.w + 360] = .4 * sign;
+      bed.height[(y - 1) * bed.w + 360] = -.4 * sign;
+    }
+    return [undefined, light].map(lamp => {
+      bed.shade(img, full(bed), lamp);
+      return samples.map(y => img.data[4 * (y * bed.w + 360)]);
+    });
+  };
+  const [day, night] = slope(1);
+  const [otherDay, otherNight] = slope(-1);
+  assert.ok(day.every((r, i) => r - otherDay[i] >= 18));
+  assert.ok(night[0] < otherNight[0] - 25);
+  assert.equal(night[1], otherNight[1]);
+  assert.ok(night[2] > otherNight[2] + 25);
+});
+
+test("a tall stone blocks the amber spill without blocking the sky or the rake", () => {
+  const bed = flat();
+  const img = pixels(bed);
+  const source = { x: 500, y: 160, height: 100 };
+  const stone = { x: 370, y: 160, r: 45, aspect: 1 };
+  const atlas = { w: 1, h: 1, data: [255, 255, 255, 255] };
+  const red = light => {
+    bed.shade(img, full(bed), light);
+    return [260, 465].map(x => img.data[(160 * bed.w + x) * 4]);
+  };
+  const clear = red(createSandLamp(source, [], null));
+  const cast = red(createSandLamp(source, [stone], atlas));
+  assert.ok(cast[0] > 70 && cast[0] < clear[0] - 40);
+  assert.equal(cast[1], clear[1]);
+  rake([[80, 160, 0], [300, 160, 500]], bed);
+  assert.ok(at(bed, 260) < -.5);
+});
+
+test("outside the lantern pool, opposite sides of a stone face different open sky", () => {
+  const bed = flat(10);
+  const light = createSandLamp({ x: 650, y: 30, height: 45 }, [
+    { x: 210, y: 200, r: 50, aspect: 1.06 },
+  ], null);
+  const img = pixels(bed);
+  for (const x of [150, 270]) {
+    bed.height[200 * bed.w + x - 1] = -.55;
+    bed.height[200 * bed.w + x + 1] = .55;
+  }
+  bed.shade(img, full(bed), light);
+  const blue = x => img.data[4 * (200 * bed.w + x) + 2];
+  assert.ok(blue(150) > blue(270) + 7);
+});
+
+test("a night patch includes cast shadows and relighting preserves the whole stroke", () => {
+  for (const pitch of [10, 14.04]) {
+    const bed = flat(pitch);
+    const light = createSandLamp({ x: 640, y: 88, height: 95 }, [], null);
+    const day = pixels(bed), night = pixels(bed);
+    bed.rakeGarden([{ x: 380, y: 150, r: 54, aspect: 1 }], pitch, 310);
+    bed.shade(night, bed.takeDirty(true), light);
+    rake([[220, 100, 0], [290, 170, 200], [380, 125, 400]], bed, 2, pitch);
+    const before = bed.height.slice();
+    const patch = bed.takeDirty(true);
+    assert.ok(patch.w < bed.w && patch.h < bed.h);
+    bed.shade(night, patch, light);
+    bed.shade(day, full(bed));
+    const again = pixels(bed);
+    bed.shade(again, full(bed), light);
+    assert.deepEqual(night.data, again.data);
+    assert.deepEqual(bed.height, before);
+    assert.equal(bed.isDirty, false);
+  }
+});
 
 test("speed and pen pressure change the cut, displaced sand forms balanced ridges", () => {
   for (const pitch of [10, 14.04]) {

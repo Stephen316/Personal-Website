@@ -1,6 +1,5 @@
-// Zen-garden sand as a height map. Raking writes a groove profile across the
-// rake's width; shading lights the slopes from the top-left and darkens groove
-// floors, so grooves read as relief at any angle.
+// The rake and both lighting states share one height field. Relighting never
+// touches the rake's history or the surface around the stones.
 
 // r is the half-width; aspect is height/width, so the stone is an r by r*aspect oval.
 export type Stone = { x: number; y: number; r: number; aspect: number };
@@ -41,8 +40,108 @@ type Dir = { x: number; y: number };
 export type RakePoint = Dir & { load: number };
 type PathPoint = RakePoint & { s: number };
 
-// A single high, upper-left light for the grooves, moss and cast shadows.
-const AWAY: Dir = { x: 0.48, y: 0.877 };
+export type SandLamp = { x: number; y: number; height: number; light: Float32Array; stones: Stone[] };
+type Region = { x: number; y: number; w: number; h: number };
+
+// The Cycles study in scripts/blender/raked_sand.py uses a 14.04 cm pitch,
+// 1.2 cm amplitude and 1 cm pixels. The two-pixel slope is therefore 0.6g.
+export const PITCH = 14.04;
+const LAMP_REACH = 6; // in lamp heights
+const SHADOW_STEP = 1.8; // longest step towards the lamp, in study pixels
+const CELLS = 12; // per lamp height, for the much softer shadows of the stones
+const CENTER = LAMP_REACH * CELLS;
+const SIDE = 2 * CENTER + 1;
+
+// Fit of the three AgX channels on the flat night receiver. Tabulate once
+// with more precision near black, where a little amber changes red quickly.
+const exposure = new Float32Array(512 * 3);
+for (let i = 0; i < 512; i++) {
+  const e = Math.min(1.35, .08 * i / (512 - i));
+  exposure[3 * i] = 80.8 + e * (2494 + 538 * e) / (1 + e * (14.34 + 2.43 * e));
+  exposure[3 * i + 1] = 100 + e * (756 - 374 * e) / (1 + e * (5.05 - 2.87 * e));
+  exposure[3 * i + 2] = 116 + e * (129 + 1289 * e) / (1 + e * (4.97 + 11.07 * e));
+}
+
+// Fractional samples keep the shadow edge continuous as a furrow turns.
+function bilinear(z: Float32Array, w: number, x: number, y: number) {
+  const col = Math.floor(x), row = Math.floor(y);
+  const k = row * w + col;
+  const u = x - col, v = y - row;
+  return (z[k] * (1 - u) + z[k + 1] * u) * (1 - v) + (z[k + w] * (1 - u) + z[k + w + 1] * u) * v;
+}
+
+// Project the three Blender height scans once per layout. Only the amber
+// source is blocked. The separate contact sheets still shade the skylight.
+export function createSandLamp(lamp: Dir & { height: number }, stones: Stone[], atlas: SandTile | null): SandLamp {
+  const top = new Float32Array(SIDE * SIDE);
+  const scale = CELLS / lamp.height;
+  let first = SIDE;
+  for (let i = 0; atlas && i < stones.length; i++) {
+    const stone = stones[i];
+    const box = stoneBox(stone);
+    const left = CENTER + (box.x - lamp.x) * scale;
+    const start = CENTER + (box.y - lamp.y) * scale;
+    const w = box.w * scale, h = box.h * scale;
+    for (let y = Math.max(0, Math.ceil(start)); y < Math.min(SIDE, start + h); y++) {
+      const row = Math.floor((i + (y - start) / h) * atlas.w);
+      for (let x = Math.max(0, Math.ceil(left)); x < Math.min(SIDE, left + w); x++) {
+        const col = Math.floor((x - left) * atlas.w / w);
+        // The atlas encodes elevation as a fraction of the crop width.
+        const z = atlas.data[4 * (row * atlas.w + col)] * w / 255;
+        top[y * SIDE + x] = z;
+        if (z > 0) first = Math.min(first, y);
+      }
+    }
+  }
+  // The emitter is tilted towards the upper left. Bake its cosine and
+  // falloff into this small grid, leaving only the changing slopes live.
+  const light = new Float32Array(top.length);
+  for (let y = 0; y < SIDE; y++) {
+    const dy = (y - CENTER) / CELLS;
+    for (let x = 0; x < SIDE; x++) {
+      const dx = (x - CENTER) / CELLS;
+      const radius2 = dx * dx + dy * dy;
+      const beam = 1 - .682 * dx - .094 * dy;
+      if (radius2 >= LAMP_REACH ** 2 || beam <= 0) continue;
+      // Sample the 76 cm disk. Each step towards it climbs one grid cell.
+      // Skip rays that never reach the first row of the stone scans.
+      let blocked = 0;
+      if (Math.max(y, CENTER + 3) >= first) {
+        for (let v = -1; v <= 1; v++) {
+          for (let u = -1; u <= 1; u++) {
+            for (let j = 1; j < CELLS; j++) {
+              const row = (y + (.2 * v - dy) * j + .5) | 0;
+              const col = (x + (.2 * u - dx) * j + .5) | 0;
+              if (top[row * SIDE + col] > j) {
+                blocked++;
+                break;
+              }
+            }
+          }
+        }
+      }
+      const edge = ramp((LAMP_REACH ** 2 - radius2) / (2 * LAMP_REACH - 1));
+      light[y * SIDE + x] = (1 - blocked / 9) * beam * edge / (1 + radius2) ** 2;
+    }
+  }
+  return { ...lamp, light, stones };
+}
+
+// The open sky lights the wall facing away from a nearby stone. Fit to a
+// sky-only pass of the three scans, in descending order of footprint.
+function skyRelief(stones: Stone[], x: number, y: number, gx: number, gy: number) {
+  let light = 0;
+  for (let i = 0; i < stones.length; i++) {
+    const stone = stones[i];
+    const dx = (stone.x - x) / stone.r, dy = (stone.y - y) / stone.r;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= 9) continue;
+    const strength = i === 1 ? 9 : 19;
+    light += strength * (gx * dx + gy * dy) * (1 / ((.35 + d2) ** 2) - 1 / (9.35 ** 2));
+  }
+  return light;
+}
+
 // Compact rounded cross section with zero slope at both edges.
 function mound(x: number) {
   const b = Math.max(0, 1 - x * x);
@@ -76,20 +175,15 @@ export class Sand {
   private readonly height: Float32Array;
   private readonly mask: Uint8Array;
   private readonly settled: Uint8Array;
-  private readonly slope: number;
+  private readonly pitchScale: number;
   private tile!: SandTile;
   private tileCol!: Int32Array; // each column's byte offset into a tile row
   private dirty = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
 
-  // `scale` is how much larger the grooves are drawn. Stretching a groove
-  // flattens its slopes by the same factor, so shading boosts them back and
-  // the relief reads as deep as at life size. Horizontal grooves, the raked
-  // starting state, catch the light through AWAY.y alone, so dividing by it
-  // keeps their relief the same whichever way the light comes from.
-  constructor(w: number, h: number, tile: SandTile, scale = 1) {
+  constructor(w: number, h: number, tile: SandTile, pitch = PITCH) {
     this.w = w;
     this.h = h;
-    this.slope = (0.078 / AWAY.y) * scale;
+    this.pitchScale = pitch / PITCH;
     this.height = new Float32Array(w * h);
     this.mask = new Uint8Array(w * h);
     this.settled = new Uint8Array(w * h);
@@ -422,42 +516,87 @@ export class Sand {
     this.mark(ax-radius, ay-radius, ax+aw+radius, ay+ah+radius);
   }
 
-  // Stone lighting is composited above the finished sand and lantern spill.
-  shade(img: ImageData, full = false) {
-    const { w, h, height, tile, tileCol, slope, settled } = this;
+  // Both exposures can consume the same patch during a crossfade. Include
+  // the shadow of a changed crest even if its neighbour was untouched.
+  takeDirty(night: boolean): Region | null {
+    if (!this.isDirty) return null;
+    const pad = night ? Math.ceil(LAMP_REACH * SHADOW_STEP * this.pitchScale) : 1;
+    const d = this.dirty;
+    const x = Math.max(0, d.x0 - pad);
+    const y = Math.max(0, d.y0 - pad);
+    this.dirty = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    return { x, y, w: Math.min(this.w, d.x1 + pad + 1) - x, h: Math.min(this.h, d.y1 + pad + 1) - y };
+  }
+
+  shade(img: ImageData, region: Region, lamp?: SandLamp) {
+    const { w, h, height, tile, tileCol, pitchScale, settled } = this;
     const tex = tile.data;
-    const d = full ? { x0: 0, y0: 0, x1: w - 1, y1: h - 1 } : this.dirty;
-    const x0 = Math.max(0, d.x0 - 1);
-    const y0 = Math.max(0, d.y0 - 1);
-    const x1 = Math.min(w - 1, d.x1 + 1);
-    const y1 = Math.min(h - 1, d.y1 + 1);
+    const x1 = region.x + region.w, y1 = region.y + region.h;
     const data = img.data;
-    for (let y = y0; y <= y1; y++) {
+    const invHeight = lamp ? 1 / lamp.height : 0;
+    const cx = lamp?.x ?? 0;
+    for (let y = region.y; y < y1; y++) {
       const up = y > 0 ? -w : 0;
       const down = y < h - 1 ? w : 0;
       const row = (y % tile.h) * tile.w * 4;
-      for (let x = x0; x <= x1; x++) {
+      const dy = lamp ? (y - lamp.y) * invHeight : 0;
+      const lightRow = CENTER + dy * CELLS;
+      const rock = lamp?.stones[0];
+      const nearRocks = rock && Math.abs(y - rock.y) < 3 * rock.r;
+      for (let x = region.x; x < x1; x++) {
         const k = y * w + x;
         const right = x < w - 1 ? k + 1 : k;
         const left = x > 0 ? k - 1 : k;
-        const gx = height[right] - height[left];
-        const gy = height[k + down] - height[k + up];
+        const loose = 1 - settled[k] / 255;
+        const z = height[k] * loose;
+        const gx = (height[right] - height[left]) * pitchScale * loose;
+        const gy = (height[k + down] - height[k + up]) * pitchScale * loose;
+        const slope2 = gx * gx + gy * gy;
         const t = row + tileCol[x];
-        // The rough grain breaks up the crest and accumulates in troughs.
-        // Keep this deterministic so reset restores the exact surface.
-        const grit = (tex[t + 1] - 215) / 255;
-        const relief = (gx * AWAY.x + gy * AWAY.y) * slope;
-        const ridges = relief * (1 + grit * 2.5) + height[k] * (.066 - grit * .24);
-        const s = 1 + ridges * (1 - settled[k] / 255);
         const i = k * 4;
-        data[i] = tex[t] * s;
-        data[i + 1] = tex[t + 1] * s;
-        data[i + 2] = tex[t + 2] * s;
         data[i + 3] = 255;
+        if (!lamp) {
+          // Project across the broad sun's rays. The quadratic terms capture
+          // the roll-off on steep walls and the sky filling the trough.
+          const sun = .48 * gx + .877 * gy;
+          const light = 11.9 * sun - 2.5 * (slope2 + sun * sun) + z * (.4 * z - .6);
+          const delta = light / .825; // daylight contrast × brightness in CSS
+          data[i] = 224 + (tex[t] - 224) * .64 + delta;
+          data[i + 1] = 215 + (tex[t + 1] - 215) * .64 + delta;
+          data[i + 2] = 196 + (tex[t + 2] - 196) * .64 + delta;
+          continue;
+        }
+
+        const dx = (x - cx) * invHeight;
+        const radius2 = dx * dx + dy * dy;
+        const beam = radius2 < LAMP_REACH ** 2 ? bilinear(lamp.light, SIDE, CENTER + dx * CELLS, lightRow) : 0;
+        let index = 0;
+        if (beam > 0) {
+          // Project the local normal towards the disk. At grazing angles a
+          // neighbouring crest can eclipse it even on a front-facing slope.
+          let direct = Math.max(0, 1 + .59 * (gx * dx + gy * dy)) * (1 - .16 * slope2);
+          if (radius2 > 1 && z < .85 && direct > 0) {
+            const sx = dx * pitchScale, sy = dy * pitchScale;
+            const near = bilinear(height, w, x - sx, y - sy) - height[k];
+            const far = bilinear(height, w, x - SHADOW_STEP * sx, y - SHADOW_STEP * sy) - height[k];
+            const horizon = 1.2 * loose * Math.max(near, far / SHADOW_STEP);
+            if (horizon > .61) direct *= ramp(.5 + 1.3 * (1 - horizon));
+          }
+          const bounce = .16 * slope2 + .05 * z * (z - 1);
+          const power = beam * Math.max(0, direct + bounce);
+          index = 3 * ((512 * power / (power + .08) + .5) | 0);
+        }
+        // Keep the high-frequency grain near its measured contrast. Scaling
+        // it by the lamp brightness would clip the quartz to white.
+        let sky = z * (1 - z) - 2.6 * slope2;
+        if (nearRocks && Math.abs(x - rock.x) < 3.6 * rock.r) {
+          sky += skyRelief(lamp.stones, x, y, gx, gy);
+        }
+        data[i] = exposure[index] + sky + (tex[t] - 224) * .36;
+        data[i + 1] = exposure[index + 1] + sky + (tex[t + 1] - 215) * .36;
+        data[i + 2] = exposure[index + 2] + sky + (tex[t + 2] - 196) * .36;
       }
     }
-    this.dirty = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-    return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
 }
 
@@ -489,7 +628,7 @@ export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTML
 
 // Relief and shadow tiles span twice the stone box, centred on its anchor.
 // Each atlas holds day, lantern and cool-sky exposures in that order.
-export function drawReceiver(ctx: CanvasRenderingContext2D, stone: Stone, sheet: HTMLImageElement, mix: number, mobile: boolean) {
+export function drawReceiver(ctx: CanvasRenderingContext2D, stone: Stone, sheet: HTMLImageElement, mix: number, skyOnly: boolean) {
   const b = stoneBox(stone);
   const w = sheet.naturalWidth, h = sheet.naturalHeight / 3;
   const tile = (row: number, weight: number) => {
@@ -501,7 +640,7 @@ export function drawReceiver(ctx: CanvasRenderingContext2D, stone: Stone, sheet:
   ctx.imageSmoothingQuality = "high";
   tile(0, 1 - mix);
   if (mix < 1) ctx.globalCompositeOperation = "lighter";
-  tile(mobile ? 2 : 1, mix);
+  tile(skyOnly ? 2 : 1, mix);
   ctx.restore();
 }
 

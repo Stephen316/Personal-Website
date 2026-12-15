@@ -2,7 +2,7 @@
   {
     "slug": "unicad",
     "name": "UniCAD Kit",
-    "summary": "A Python toolkit for reading and converting CAD files. The goal is to keep features editable when a design moves between CAD systems.",
+    "summary": "A Python conversion programme, focused on making all CAD filetypes convertable. SOLIDWORKS and Fusion are our highest priority.",
     "stack": [
       "Python 3",
       "FreeCAD",
@@ -23,14 +23,14 @@
       }
     ],
     "about": {
-      "what": "Kit lets you inspect a native CAD file or convert a supported model without installing the original CAD software. Which features carry across depends on the source and destination formats.",
-      "built": "Each reader translates a file into a shared Python document. A writer builds the output file and reports how it handled each feature, including anything it had to leave out."
+      "what": "Kit allows anyone to inspect a native CAD file or convert a supported model without installing the original CAD software, while keeping the entire feature tree and history. Which features carry across depends on the source and destination formats.",
+      "built": "Each reader translates a file into a shared readable .json document. A writer builds the output file based on the readable document and reports how it handled each feature, including anything it had to leave out. Later support may also include a per-programme native feature translation if any features cannot be constructed."
     }
   },
   {
     "slug": "dcu-timetables",
     "name": "DCU Live",
-    "summary": "Your DCU timetable, lab rotations and deadlines in one place. Classmates can share assignments and flag moved or cancelled classes.",
+    "summary": "A custom DCU timetable, lab rotations and deadlines in one place. Classmates can share assignments and flag moved or cancelled classes as a community. Only feature complete for 1st Year Engineering Students at DCU.",
     "stack": [
       "TypeScript",
       "React Native",
@@ -62,14 +62,14 @@
       }
     ],
     "about": {
-      "what": "Shows your DCU timetable, groups, labs and deadlines on your phone and your Mac, straight from DCU's live public timetable API. Free for anyone with a DCU email.",
+      "what": "Shows your DCU timetable, groups, labs and deadlines on your phone and your desktop, straight from DCU's live public timetable API and specific module splits given by professors or lecturers. Free for anyone with a DCU email.",
       "built": "A React Native app in TypeScript with Expo, plus SwiftUI widgets for the home screen."
     }
   },
   {
     "slug": "t3-code",
     "name": "T3 Code",
-    "summary": "My unofficial fork of T3 Code. I added a way to wake a sleeping PC from the chat and a Spotify background that fades between album covers.",
+    "summary": "My unofficial fork of T3 Code. I added a way to wake a sleeping PC from the chat and a Spotify background that fades between album covers, and more!",
     "stack": [
       "TypeScript",
       "React",
@@ -101,14 +101,14 @@
       }
     ],
     "about": {
-      "what": "I can pick a saved PC while it’s offline and queue a message for when it wakes up. On my Mac, the cover of the song playing in Spotify becomes the backdrop to the conversation.",
-      "built": "The desktop app reads the artwork locally. It loads the next cover before fading out the previous one over 800 milliseconds. Pausing Spotify brings back the usual chat theme."
+      "what": "- I can wake my home PC while it’s offline and queue a message for when it wakes up.\n- The cover of the song playing in Spotify becomes the backdrop to the conversation only because it looks cool.\n- The chat menu contains chats grouped by projects, and sub-projects too.\n- Can view 4 chats simultaneously for peak vibe-coded slop making.",
+      "built": "The desktop app reads the artwork locally. It loads the next cover before fading out the previous one over 800 milliseconds. Pausing Spotify brings back the usual chat theme. The app uses React bundled inside Electron's Chromium browser for self-hosting."
     }
   },
   {
     "slug": "equilibrium",
     "name": "Equilibrium",
-    "summary": "Wireless room sensors and a local controller that help commercial buildings plan heating and cooling around the people using each space.",
+    "summary": "Wireless room sensors and a local controller that help commercial buildings plan heating and cooling around the people using each space. Beta tested in Dogpatch Labs.",
     "stack": [
       "Django",
       "TypeScript",
@@ -128,14 +128,14 @@
       }
     ],
     "about": {
-      "what": "Wireless sensors track temperature, humidity and CO₂ in every room, and a local optimiser plans heating and cooling ahead of demand, working alongside the controls a building already has.",
-      "built": "A Django-backed dashboard with web and native mobile apps, battery sensors on a Thread wireless network, and integrations with existing HVAC equipment."
+      "what": "Wireless sensors track temperature, humidity and CO₂ in every room, and a local optimiser plans heating and cooling ahead of demand. It can be retro-fitted into an existing HVAC control system to save money, energy and improve user comfort.",
+      "built": "A Django-backed dashboard with web and native mobile apps, battery sensors on a Thread wireless network, and unique integrations with existing HVAC equipment."
     }
   },
   {
     "slug": "repoworld",
     "name": "RepoWorld",
-    "summary": "A feed for discovering GitHub projects. Browse trending repositories, filter by language or licence, and save interesting finds for later.",
+    "summary": "This was a project created as part of DCU and Whop's \"Whopathon\", which was so much fun to build! It's a feed for discovering GitHub projects. You can browse trending repositories, filter by language or licence, and save interesting finds for later. We got an unofficial second place from the judges - and only lost because of our awful presenting skills (we were told).",
     "stack": [
       "TypeScript",
       "React",
@@ -159,14 +159,14 @@
       }
     ],
     "about": {
-      "what": "Each post shows what a project does, the language it uses and when someone last pushed code. The For You feed picks up on topics and languages you explore during a visit.",
-      "built": "A Node.js API fetches ten repositories at a time from GitHub. The browser keeps up to forty posts on the page and stores the current filters in the URL so you can share a search."
+      "what": "Each post shows what a project does, the language it uses and when someone last pushed code. The For You feed picks up on topics and languages you explore during a visit. It uses Whop's hosting and product purchase tools. ",
+      "built": "A Node.js API fetches ten repositories at a time from GitHub. The browser keeps up to forty posts on the page and stores the current filters in the URL so you can share a search. Currently it hits API limits a lot, especially with lots of searches."
     }
   },
   {
     "slug": "superfit",
     "name": "SuperFit",
-    "summary": "An iOS fitness, macro and health tracker for body recomposition. It learns your real energy expenditure from what you eat against your bodyweight trend, instead of adding exercise calories back.",
+    "summary": "An iOS fitness, macro and health tracker for body recomposition. It can calculate your real energy expenditure from what you eat against your bodyweight trend, instead of adding exercise calories back.",
     "stack": [
       "Swift",
       "SwiftUI",
@@ -180,7 +180,7 @@
       }
     ],
     "about": {
-      "what": "Learns your real energy expenditure by comparing what you eat with your bodyweight trend, and sets targets from that instead of adding exercise calories back.",
+      "what": "Learns your real energy expenditure by comparing what you eat with your bodyweight trend, and sets targets from that instead of adding exercise calories back. Also has many other health related features such as nutritional scores, exercise tutorials and tracking, and sleep scores.",
       "built": "A native iOS app in Swift and SwiftUI, storing data with SwiftData and reading health data through HealthKit."
     }
   }

@@ -1,11 +1,9 @@
 import { bankOutline, gardenHeight, placePiece, WEB_SHORE } from "./shoreline";
 import { Rake } from "./rake";
-import { drawReceiver, drawStone, grainTile, Sand, stoneBox, type SandTile, type Stone } from "./sand";
+import { createSandLamp, drawReceiver, drawStone, grainTile, PITCH, Sand, stoneBox, type SandLamp, type SandTile, type Stone } from "./sand";
 
 export const SAND = { r: 224, g: 215, b: 196 }; // mean of the scanned quartz tile
 export const RESET_SAND = "garden:reset";
-const SAND_SCALE = 1.08;
-const SPACING = 13 * SAND_SCALE;
 const TINES = 7;
 
 const STONE_IMAGES = [
@@ -62,18 +60,23 @@ function maskStone(sand: Sand, s: Stone, photo: HTMLImageElement) {
 // and `shore` gives the waterline and start of the shore grooves at x.
 export function startGarden(
   sandCanvas: HTMLCanvasElement,
+  nightCanvas: HTMLCanvasElement,
   stoneCanvas: HTMLCanvasElement,
   size: () => { w: number; h: number },
   canRake: (x: number, y: number) => boolean,
   shore: { at: (x: number) => number; grooves: (x: number) => number; images: HTMLImageElement[] },
 ) {
   const sandCtx = sandCanvas.getContext("2d");
+  const nightCtx = nightCanvas.getContext("2d");
+  const nightLayer = nightCanvas.parentElement!;
+  const pool = sandCanvas.parentElement!.querySelector<HTMLElement>(".light-pool");
   const stoneCtx = stoneCanvas.getContext("2d");
-  if (!sandCtx || !stoneCtx) return () => {};
+  if (!sandCtx || !nightCtx || !stoneCtx || !pool) return () => {};
 
   let sand: Sand;
   let rake: Rake;
   let img: ImageData;
+  let lamp: SandLamp | undefined;
   let stones: ReturnType<typeof layoutStones> = [];
   let tile = grainTile(SAND);
 
@@ -103,9 +106,18 @@ export function startGarden(
   let nightPhotos = loadPhotos(narrow.matches ? "-moon" : "-night");
   const darkness = () => Number(document.documentElement.hasAttribute("data-night"));
   let mix = darkness();
+  let target = mix;
   const relief = loadPhotos("-relief");
   const receivers = loadPhotos("-receiver");
   const masked = new Set<number>();
+  const elevations = new Image();
+  elevations.decoding = "async";
+  elevations.src = "/stones/heights.webp";
+  const onElevations = () => {
+    lamp = undefined;
+    if ((mix || target) && !raf) raf = requestAnimationFrame(paint);
+  };
+  elevations.addEventListener("load", onElevations);
   const drawStones = () => {
     stoneCtx.clearRect(0, 0, stoneCanvas.width, stoneCanvas.height);
     // Finish every receiver before drawing any rock over its neighbours.
@@ -122,7 +134,9 @@ export function startGarden(
       const rise = relief[s.img];
       if (rise.complete && rise.naturalWidth) drawReceiver(stoneCtx, s, rise, mix, narrow.matches);
       const shadow = receivers[s.img];
-      if (shadow.complete && shadow.naturalWidth) drawReceiver(stoneCtx, s, shadow, mix, narrow.matches);
+      // The amber shadow follows the actual lamp and stones on the sand.
+      // Keep just the cool-sky contact shadow from the night receiver.
+      if (shadow.complete && shadow.naturalWidth) drawReceiver(stoneCtx, s, shadow, mix, true);
     }
     for (const s of stones) {
       const photo = photos[s.img];
@@ -142,8 +156,9 @@ export function startGarden(
 
   const arrange = () => {
     const vh = gardenHeight(sand.w, innerHeight);
-    sand.rakeGarden(stones, sand.w < 760 ? 10 : SPACING, vh);
-    sand.rakeShore(shore.grooves, shore.at, SPACING);
+    const pitch = sand.w < 760 ? 10 : PITCH;
+    sand.rakeGarden(stones, pitch, vh);
+    sand.rakeShore(shore.grooves, shore.at, pitch);
   };
   // Combine the actual exposed stones, moss and gravel from the decoded
   // responsive images. Their separate Cycles shadows never block the rake.
@@ -175,23 +190,64 @@ export function startGarden(
     if (!maskFrame) maskFrame = requestAnimationFrame(maskBank);
   };
   for (const image of shore.images) image.addEventListener("load", queueMask);
+
+  // The petals and the lamp use the same CSS box. In Blender the disk is
+  // 124 cm above a receiver 940 cm wide. Read layout only when it changes.
+  const measureLamp = () => {
+    const bed = sandCanvas.parentElement!.getBoundingClientRect();
+    const glow = pool.getBoundingClientRect();
+    const atlas = elevations.complete && elevations.naturalWidth ? readTile(elevations) : null;
+    return createSandLamp({
+      x: (glow.left + glow.width / 2 - bed.left) * sand.w / bed.width,
+      y: (glow.top + glow.height / 2 - bed.top) * sand.h / bed.height,
+      height: (124 / 940) * glow.width * sand.w / bed.width,
+    }, stones, atlas);
+  };
+
+  // Keep the second bitmap only during a fade. Reuse the same ImageData
+  // for both exposures and only repaint edited sand while the opacity moves.
+  const paintSand = () => {
+    const day = mix < 1 || target === 0;
+    const night = mix > 0 || target === 1;
+    const relight = night && !lamp;
+    if (relight) lamp = measureLamp();
+    const dirty = sand.takeDirty(night);
+    const paintLayer = (ctx: CanvasRenderingContext2D, active: boolean, light?: SandLamp) => {
+      const canvas = ctx.canvas;
+      if (!active) {
+        if (canvas.width) canvas.width = canvas.height = 0;
+        return;
+      }
+      const resize = canvas.width !== sand.w || canvas.height !== sand.h;
+      if (resize) {
+        canvas.width = sand.w;
+        canvas.height = sand.h;
+      }
+      const region = resize || (light && relight) ? { x: 0, y: 0, w: sand.w, h: sand.h } : dirty;
+      if (!region) return;
+      sand.shade(img, region, light);
+      ctx.putImageData(img, 0, 0, region.x, region.y, region.w, region.h);
+    };
+    paintLayer(sandCtx, day);
+    paintLayer(nightCtx, night, lamp);
+  };
   const build = () => {
     const { w, h } = size();
     const dpr = Math.min(devicePixelRatio, 2);
-    sandCanvas.width = w;
-    sandCanvas.height = h;
+    lamp = undefined;
     stoneCanvas.width = w * dpr;
     stoneCanvas.height = h * dpr;
-    sand = new Sand(w, h, tile, SAND_SCALE);
-    rake = new Rake(sand, TINES, w < 760 ? 10 : SPACING);
+    const pitch = w < 760 ? 10 : PITCH;
+    sand = new Sand(w, h, tile, pitch);
+    rake = new Rake(sand, TINES, pitch);
     img = sandCtx.createImageData(w, h);
     stones = layoutStones(w, gardenHeight(w, innerHeight));
     arrange();
     cancelAnimationFrame(maskFrame);
     maskBank();
     masked.clear();
-    const r = sand.shade(img, true);
-    sandCtx.putImageData(img, 0, 0, r.x, r.y, r.w, r.h);
+    paintSand();
+    nightLayer.style.opacity = String(mix);
     stoneCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawStones();
   };
@@ -200,9 +256,7 @@ export function startGarden(
   const paint = () => {
     raf = 0;
     rake.flush();
-    if (!sand.isDirty) return;
-    const r = sand.shade(img);
-    sandCtx.putImageData(img, 0, 0, r.x, r.y, r.w, r.h);
+    if (sand.isDirty || (!lamp && (mix || target))) paintSand();
   };
   build();
   const end = () => {
@@ -215,13 +269,27 @@ export function startGarden(
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let lightingFrame = 0;
   const lighting = new MutationObserver(() => {
+    const to = darkness();
+    if (target === to) return;
     cancelAnimationFrame(lightingFrame);
-    const start = performance.now(), from = mix, to = darkness();
+    target = to;
+    const from = mix;
+    if (reduced.matches) {
+      mix = target;
+      paintSand();
+      nightLayer.style.opacity = String(mix);
+      drawStones();
+      return;
+    }
+    paintSand();
+    const start = performance.now();
     const fade = (now: number) => {
       const t = reduced.matches ? 1 : Math.min(1, Math.max(0, (now - start) / 900));
-      mix = from + (to - from) * t * t * (3 - 2 * t);
+      mix = from + (target - from) * t * t * (3 - 2 * t);
+      nightLayer.style.opacity = String(mix);
       drawStones();
       if (t < 1) lightingFrame = requestAnimationFrame(fade);
+      else paintSand();
     };
     lightingFrame = requestAnimationFrame(fade);
   });
@@ -356,5 +424,6 @@ export function startGarden(
     cancelAnimationFrame(maskFrame);
     for (const image of shore.images) image.removeEventListener("load", queueMask);
     sandPhoto.removeEventListener("load", onSandPhoto);
+    elevations.removeEventListener("load", onElevations);
   };
 }

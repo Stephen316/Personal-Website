@@ -29,6 +29,14 @@ The companion sits 6 cm farther left than the first study to reveal the sand bet
 
 The [folded washi](../../scripts/blender/lantern.py) follows a single bamboo spiral. The mesh attribute `Paper backing` marks the strip and overlapping paper seams so they filter the warm light. Two keyed meshes switch the cap inlay between a disc with eight triangular rays and a crescent. The website fades between the rendered images. During colour export the arm casts a shadow on the paper and catches its glow. Each remains a separate transparent layer so the shade can move on hover.
 
+### Raked quartz
+
+Run `python scripts/blender/render.py --sand` to compare the live shading with Cycles. The [study](../../scripts/blender/raked_sand.py) temporarily replaces the flat receiver with ridges spaced 14.04 cm apart. The full cut has 1.2 cm amplitude, or 2.4 cm from trough to crest. Frames 1 and 2 use the packed sun, sky and tilted lantern. Uniform quartz isolates the change in light from the grain.
+
+The [comparison](../../scripts/check-sand-light.mjs) measures the RGB change from flat sand at each pixel before the canopy and night vignette. Six directions at 30° intervals supplied the lighting fit. A half-depth cut at 75° and fresh tine profiles at 15° and 105° check it on other shapes and angles. To repeat just the comparison, run `node scripts/check-sand-light.mjs` with the renders in `build/raked-sand`.
+
+The site measures the lamp position on each layout and uses the stone heights to estimate how much of the amber disk reaches the bed. The rake updates slopes and short shadows only around the edited patch. The two lighting states share one height field, so switching the lantern preserves every stroke.
+
 ### Daylight
 
 The sun shines from the upper left with a 6.4° spread. Cooler skylight fills the shadows. The page uses the same direction for the rake grooves, with separate shadow passes for the suspended lantern, cherry bough, rocks and bank. The paper transmits more light than the solid arm.
@@ -81,7 +89,7 @@ At night, the loose blossoms use one shared light map in garden coordinates. The
 
 The PNG and WebP colours are straight sRGB. Grey, daylight, night and the phone's cool sky pass share one alpha mask. Each shadow has its own enlarged crop and anchor. The lamp-only diffuse pass is exposed four stops down before conversion to a soft screen-blended spill. The collection `Quartz | raised stone edges` contains an editable sand mesh per hero stone. Each mesh meets the flat bed just below Z = 0. Sculpt these meshes directly to adjust how far the sand climbs each scan. A source rebuild regenerates them with `banks.py`.
 
-For each stone, `receivers.py` uses the bank as a Cycles holdout to measure the exposed silhouette. It also renders three aligned exposures of flat quartz, banked quartz, and banked quartz with the stone casting a shadow. `pack.py` isolates the slope lighting in `-relief.webp` and the contact and cast shadow in `-receiver.webp`. Both files contain daylight, lantern and cool-sky tiles stacked vertically. Each tile covers twice the width and height of the stone crop with the same centre. Phones use the cool sky at night. The page draws these layers over live grooves and lamp spill, then adds the stones. The bough, beam, lantern and shore keep their independent shadow layers.
+For each stone, `receivers.py` uses the bank as a Cycles holdout to measure the exposed silhouette. It also renders three aligned exposures of flat quartz, banked quartz, and banked quartz with the stone casting a shadow. `pack.py` isolates the slope lighting in `-relief.webp` and the contact and cast shadow in `-receiver.webp`. Both files contain daylight, lantern and cool-sky tiles stacked vertically. Each tile covers twice the width and height of the stone crop with the same centre. At night the site uses the cool-sky contact tile on every screen because the sand already accounts for the amber shadow. The raised edge uses the lantern tile on desktop and the cool-sky tile on phones. The bough, beam, lantern and shore keep their independent shadow layers.
 
 The height atlas is raw 8-bit data. Each vertical 256 × 256 tile represents the full rectangular crop. The order is main, companion and pebble. A downwards ray samples the highest surface above the sand. The encoded value is round(255 × height / crop width). Collision coverage comes from the full-size image alpha. If crop sizes change, update the corresponding aspect ratios in the garden layout. The packed scene stores the export bounds as the scene property `web_layers`. Keep edits inside these bounds or adjust the bounds and matching page placements.
 

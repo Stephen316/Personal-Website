@@ -10,14 +10,20 @@ cli.add_argument('--blender',default=which('blender') or 'C:/Program Files/Blend
 cli.add_argument('--rebuild',action='store_true',help='Replace the blend from source, including manual edits')
 cli.add_argument('--study',action='store_true',help='Temporarily use the grey layers as the website daylight assets')
 cli.add_argument('--pack-only',action='store_true',help='Reuse existing render output in build/garden')
-cli.add_argument('--stills',action='store_true',help='Only render the locked hero and bank cameras, day and night')
-cli.add_argument('--compare',action='store_true',help='Only render paired raw and denoised test crops')
+review=cli.add_mutually_exclusive_group()
+review.add_argument('--stills',action='store_true',help='Only render the locked hero and bank cameras, day and night')
+review.add_argument('--compare',action='store_true',help='Only render paired raw and denoised test crops')
+review.add_argument('--sand',action='store_true',help='Compare displaced quartz with the live sand lighting')
 args=cli.parse_args()
-if (args.stills or args.compare) and (args.rebuild or args.study or args.pack_only or (args.stills and args.compare)):
-    cli.error('Use --stills or --compare independently of web export options')
+if (args.stills or args.compare or args.sand) and (args.rebuild or args.study or args.pack_only):
+    cli.error('Use review renders independently of web export options')
 scripts=Path('scripts/blender')
 model=Path('design/garden/Harcourt.blend')
 blender=[args.blender,'-b','--factory-startup','--python-exit-code','1']
+if args.sand:
+    run([*blender,model,'-P',scripts/'raked_sand.py'],check=True)
+    run(['node','scripts/check-sand-light.mjs'],check=True)
+    raise SystemExit
 if args.stills or args.compare:
     flags=['--compare'] if args.compare else []
     run([*blender,model,'-P',scripts/'stills.py','--',*flags],check=True)
