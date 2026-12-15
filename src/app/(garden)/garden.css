@@ -1,7 +1,5 @@
-/* Keep the same width on both sides of the pan. Give the browser's
-   overscroll surface the sand colour instead of the pond below it. */
+/* Give the browser's overscroll surface the sand colour. */
 html:has(.garden-viewport, .about-page) {
-  scrollbar-gutter: stable;
   overscroll-behavior-y: none;
   background-color: var(--sand);
 }

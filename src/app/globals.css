@@ -13,7 +13,10 @@
   --masthead-padding: clamp(22px, 4vh, 60px);
   --ease: cubic-bezier(.22, 1, .36, 1);
   color-scheme: light;
+  scrollbar-width: none;
 }
+
+html::-webkit-scrollbar { display: none; }
 
 @theme inline {
   --color-sand: var(--sand);
@@ -31,8 +34,6 @@ body {
   font-family: var(--font-geist-sans), sans-serif;
 }
 
-/* Keep the pinned pond the same width as the garden during navigation. */
-html:has(.pond-page) { scrollbar-gutter: stable; }
 body:has(.pond-page) { background: var(--water); }
 /* A small still from the open-water shader covers a cold scroll while WebGL
    starts up. Keep it as the background if the renderer is unavailable. */
