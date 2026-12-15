@@ -32,7 +32,7 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
     let past = false;
     const update = () => {
       const { top, height } = el.getBoundingClientRect();
-      const threshold = preview ? Math.min(285, innerHeight * 0.41) : innerHeight * 0.58;
+      const threshold = innerHeight * (preview ? 0.5 : 0.58);
       const next = scrollY > 0 && top + height / 2 < threshold;
       if (next !== past) {
         past = next;

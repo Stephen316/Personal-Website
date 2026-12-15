@@ -75,9 +75,15 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
         progress = (innerHeight * 0.94 - top - height / 2) / (innerHeight * 0.72);
       } else {
         const bounds = track.getBoundingClientRect();
-        progress = (top - bounds.top) / Math.max(1, bounds.height - height);
+        // Measure from the sticky anchor, not the drifting preview, so its
+        // movement cannot feed back into the animation's scroll progress.
+        const pin = parseFloat(getComputedStyle(el.parentElement!).top);
+        progress = (pin - bounds.top) / Math.max(1, bounds.height - height);
       }
       const scroll = Math.min(1, Math.max(0, progress)) * end;
+      if (!preview && !dialog) {
+        el.parentElement!.style.setProperty("--eq-progress", String(scroll / end));
+      }
       if (!el.hasAttribute("data-entered") && scroll < 0.45 && top + height * 0.55 <= innerHeight) {
         el.dataset.entered = "";
       }
@@ -119,6 +125,7 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
       cancelAnimationFrame(frame);
       scroller.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", resize);
+      if (!preview && !dialog) el.parentElement!.style.removeProperty("--eq-progress");
     };
   }, [layout, preview]);
 

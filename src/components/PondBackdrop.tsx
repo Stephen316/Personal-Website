@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
 import type { PondView } from "@/lib/pond";
-import { shoreAmplitude, shoreAt, shoreBase } from "@/lib/shoreline";
+import { shoreFrame } from "@/lib/shoreline";
 
 // React swaps the host on navigation. Move the same canvas and WebGL
 // simulation into the new host before the browser paints the next route.
@@ -14,12 +14,6 @@ function createWater(host: HTMLElement, garden: boolean) {
   canvas.className = garden ? "absolute inset-x-0 top-0 w-full" : "block size-full";
   layer.append(canvas);
   host.append(layer);
-  const width = () => layer.clientWidth || innerWidth;
-  const shore = garden ? {
-    base: () => shoreBase(width(), innerHeight),
-    amp: () => shoreAmplitude(width()),
-    at: (x: number) => shoreAt(x, width(), innerHeight),
-  } : null;
   const view: PondView = { fixed: !garden, top: 0 };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let stopped = false;
@@ -29,11 +23,14 @@ function createWater(host: HTMLElement, garden: boolean) {
   const start = async () => {
     const renderer = await import("@/lib/pond").catch(() => null);
     if (stopped) return;
-    dispose = renderer?.startPond(canvas, shore, reduced ? "still" : garden ? "full" : "calm", view);
-    if (dispose || !shore) return;
+    dispose = renderer?.startPond(canvas, garden, reduced ? "still" : garden ? "full" : "calm", view);
+    if (dispose || !garden) return;
 
     // Keep the submerged stones if the module or WebGL is unavailable.
-    const place = () => layer.style.setProperty("--shallows-top", `${shore.base() - 80 * width() / 1440}px`);
+    const place = () => {
+      const { left, base, scale } = shoreFrame(layer.clientWidth || innerWidth, innerHeight);
+      layer.style.setProperty("--shallows-inset", `${base - 80 * scale}px ${left}px auto`);
+    };
     layer.classList.add("still-shallows");
     place();
     addEventListener("resize", place);

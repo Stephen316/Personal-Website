@@ -2,6 +2,7 @@ import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, s
 import bankProfile from "./koi-bank.json";
 import { pointer, trackPointer } from "./pointer";
 import { mulberry32 } from "./sand";
+import { shoreAt, shoreFrame, SOURCE_SHORE } from "./shoreline";
 
 // The pond is a canvas that is part of the page: absolutely positioned from
 // just above the shoreline to the bottom of the document, so the browser
@@ -107,7 +108,7 @@ uniform float uTime;
 uniform sampler2D uNoise;
 uniform sampler2D uField;  // the wind waves' floor offset, drawn each frame by the light grid
 uniform vec4 uFieldRect;   // page x, y, width, height the field covers
-uniform vec3 uShore;     // base y (page px), amplitude, page width
+uniform vec4 uShore;     // base y, amplitude, full bank width and left edge in page px
 uniform sampler2D uSim;  // ripple slopes: the step before the latest in .rg, the latest in .ba
 uniform vec4 uSimRect;   // page x, y, width, height the ripple sim covers
 uniform float uSimGain;  // sim height steps to surface slope; 0 with no sim
@@ -117,11 +118,11 @@ const float PI = 3.14159265;
 const float LENS = 2600.0; // floor offset per unit of surface slope, px
 
 float shoreY(float x) {
-  float u = x / uShore.z;
+  float u = (x - uShore.w) / uShore.z;
   return uShore.x + uShore.y * (0.82 * cos(5.65 * u + 0.16) + 0.16 * sin(9.0 * u - 1.0));
 }
 float shoreSlope(float x) {
-  float u = x / uShore.z;
+  float u = (x - uShore.w) / uShore.z;
   return uShore.y * (-4.633 * sin(5.65 * u + 0.16) + 1.44 * cos(9.0 * u - 1.0)) / uShore.z;
 }
 
@@ -434,7 +435,7 @@ void main() {
   float light = floorLight(fw, 1.0 - smoothstep(0.0, 2.5, shelfDepth));
   // Carry the sunlit opening between the trees into the shallows. The
   // existing floor noise breaks up its edges, and depth absorbs the light.
-  float across = w.x / uShore.z;
+  float across = w.x / uBand.x;
   float opening = smoothstep(0.01, 0.38, min(across, 1.0 - across) + (n2.r - 0.5) * 0.38);
   float sunlight = (1.0 - uDusk) * shallows * (0.24 + 0.76 * opening);
   vec3 direct = vec3(0.82, 0.82, 0.68) * uLight.z + vec3(0.096, 0.082, 0.049) * sunlight;
@@ -448,7 +449,7 @@ void main() {
   float cm = waterline * 1440.0 / uShore.z;
   if (uShore.y > 0.0 && cm >= 0.0 && cm < 100.0) {
     vec2 shift = clamp((wave - gSwell * LENS) * 0.075, -3.4, 3.4) * smoothstep(0.0, 60.0, cm);
-    vec2 p = (w - vec2(0.0, uShore.x)) * (1440.0 / uShore.z) + shift;
+    vec2 p = (w - uShore.wx) * (1440.0 / uShore.z) + shift;
     vec2 uv = (p + vec2(0.0, 80.0)) / vec2(1440.0, 768.0);
     vec4 day = texture2D(uShallows, uv);
     vec4 night = texture2D(uShallows, uv + vec2(0.0, 1.0 / 3.0));
@@ -620,11 +621,9 @@ void main() {
   gl_FragColor = vec4(f, shade + fg.a - shade * fg.a);
 }`;
 
-// The shoreline in page coordinates: base y, wave amplitude, and y at x.
-export type Shore = { base: () => number; amp: () => number; at: (x: number) => number };
 // Open water, seen away from any shore: one far enough above the page that
 // none of its light reaches, and near enough for mediump.
-const NO_SHORE: Shore = { base: () => -2e4, amp: () => 0, at: () => -2e4 };
+const NO_SHORE = { ...SOURCE_SHORE, base: -2e4, amp: 0, pageScale: 0 };
 
 // How much of the pond moves: everything; only the light (no koi, and no
 // ripples, so nothing to touch); or nothing, for reduced motion.
@@ -681,8 +680,8 @@ const MAX_CANVAS = 8192;
 // The garden follows the scroll. A project pins the last rendered band
 // so its own scroll position never moves the water underneath the card.
 export type PondView = { fixed: boolean; top: number; wake?: () => void };
-export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion: Motion, view: PondView = { fixed: false, top: 0 }) {
-  const shore = edge ?? NO_SHORE;
+export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Motion, view: PondView = { fixed: false, top: 0 }) {
+  let shore = NO_SHORE;
   trackPointer();
   const gl = canvas.getContext("webgl", {
     antialias: false,
@@ -1013,7 +1012,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   let vh = 0;
   let top0 = 0; // page y of the canvas's top edge
   let pondH = 1;
-  let swimTop = shore.at;
+  let swimTop: (x: number) => number = () => NO_SHORE.base;
   let scale = 1;
   let quality = 1; // steps down if frames run long
   let bandH = 1; // band buffers' height, page px
@@ -1024,14 +1023,15 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     vw = edge ? canvas.clientWidth || innerWidth : innerWidth;
     vh = innerHeight;
     if (edge) {
-      swimTop = koiBank(bankProfile, vw, shore.base());
+      shore = shoreFrame(vw, vh);
+      swimTop = koiBank(bankProfile, shore);
       if (view.fixed) {
         // The project document can be shorter than the garden. Keep the
         // original water coordinates even on a resize or quality change.
         top0 = Math.min(top0, Math.floor(view.top));
         pondH = Math.max(pondH, Math.ceil(view.top + vh - top0));
       } else {
-        top0 = Math.floor(shore.base() - shore.amp() * 1.3);
+        top0 = Math.floor(shore.base - shore.amp * 1.3);
         canvas.style.height = "0px";
         pondH = Math.max(1, document.documentElement.scrollHeight - top0);
       }
@@ -1193,7 +1193,8 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     clock += dt;
     const t = motion === "still" ? 12 : clock;
     if (!seeded) {
-      const s0 = shore.base() + shore.amp() * 2;
+      // Keep the school's starting depth independent of the pebble zoom.
+      const s0 = shore.base + 2 * SOURCE_SHORE.amp * shore.pageScale;
       const size = Math.min(1.3, Math.max(0.65, Math.min(vw, vh) / 850));
       school = makeSchool(kinds.length, vw, s0 + 80, Math.min(top0 + pondH - 80, s0 + vh * 0.8), size, mulberry32(42));
       koiVerts = new Float32Array(KOI_FLOATS_PER_FISH * Math.max(1, school.length));
@@ -1211,7 +1212,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
       } else cursorSpeed = 0;
       lastPointer = pointer.active ? { x: pointer.x, y: pointer.y } : null;
       const aim = pointer.active ? { x: pointer.x, y: pointer.y + top, speed: cursorSpeed } : null;
-      const y0 = Math.max(top, shore.base() - shore.amp());
+      const y0 = Math.max(top, shore.base - shore.amp);
       const water = { w: vw, top: swimTop, bottom: top0 + pondH, view: { y0, y1: Math.max(y0 + 1, top + vh) } };
       updateSchool(school, aim, water, t, dt);
     }
@@ -1266,7 +1267,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
       simAcc -= steps / SIM_HZ;
       if (shift !== 0 && steps === 0) steps = 1;
       const raw = pointer.active ? { x: pointer.x, y: pointer.y + top } : null;
-      const wet = raw && raw.y > shore.at(raw.x) + 6;
+      const wet = raw && raw.y > shoreAt(raw.x, shore) + 6;
       if (raw && wet) {
         const k = cursorAt ? 1 - Math.exp(-dt * 30) : 1;
         cursorAt = cursorAt ? { x: cursorAt.x + (raw.x - cursorAt.x) * k, y: cursorAt.y + (raw.y - cursorAt.y) * k } : raw;
@@ -1354,7 +1355,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
       gl.uniform3f(guGrid, gridX, gridY, gridS);
       gl.uniform3f(guBand, vw, bandTop, bandH);
       gl.uniform1f(guTime, t);
-      gl.uniform3f(guShore, waterline.base(), waterline.amp(), vw);
+      gl.uniform4f(guShore, waterline.base, waterline.amp, waterline.width, waterline.left);
       gl.uniform4f(guSimRect, 0, simY, simW * SIM_PX, simH * SIM_PX);
       gl.uniform1f(guSimGain, simGain);
       gl.uniform1f(guSimAlpha, simAlpha);
@@ -1402,7 +1403,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     }
     gl.uniform1f(muScale, scale);
     gl.uniform1f(muTime, t);
-    gl.uniform3f(muShore, waterline.base(), waterline.amp(), vw);
+    gl.uniform4f(muShore, waterline.base, waterline.amp, waterline.width, waterline.left);
     gl.uniform3f(muBand, vw, bandTop, bandH);
     gl.uniform4f(muSimRect, 0, simY, simW * SIM_PX, simH * SIM_PX);
     gl.uniform1f(muSimGain, simGain);
@@ -1477,7 +1478,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     gl.uniform1f(klScale, scale);
     gl.uniform1f(klOrigin, top0);
     gl.uniform1f(klTime, t);
-    gl.uniform3f(klShore, waterline.base(), waterline.amp(), vw);
+    gl.uniform4f(klShore, waterline.base, waterline.amp, waterline.width, waterline.left);
     gl.uniform3f(klBand, vw, bandTop, bandH);
     gl.uniform4f(klSimRect, 0, simY, simW * SIM_PX, simH * SIM_PX);
     gl.uniform1f(klSimGain, simGain);

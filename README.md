@@ -1,8 +1,10 @@
 # Personal website
 
-The portfolio opens in a zen garden you rake by moving the cursor. Select
-Stephen Harcourt to pan up to the About page at `/about`. You can edit the
-bio in the `site.about` array in `src/content/site.ts`.
+The portfolio opens in a zen garden you rake by moving the cursor. Click
+Stephen Harcourt or the up arrow, or scroll up from the top of the garden,
+to visit `/about`. Scroll down at the end of the bio to return. Changing
+direction during the pan reverses it. Edit the bio in the `site.about`
+array in `src/content/site.ts`.
 
 The garden ends in a curved shoreline over a koi pond. Both scroll with the
 page. The projects sit on foggy glass

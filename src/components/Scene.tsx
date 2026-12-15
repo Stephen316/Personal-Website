@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Blossoms } from "./Blossoms";
 import { startGarden } from "@/lib/garden";
 import { PondBackdrop } from "./PondBackdrop";
-import SHADOWS from "@/lib/garden-shadows.json";
 import SHORE_IMAGES from "@/lib/shore-images.json";
-import { bankOutline, gardenHeight, sandHeight, groovesTop, placePiece, STONE_BANK, WEB_SHORE, shoreAt, type ShorePiece } from "@/lib/shoreline";
+import { gardenHeight, sandHeight, placePiece, WEB_BANK, shoreAt, shoreFrame, type ShoreFrame } from "@/lib/shoreline";
 
 // The page background: the zen garden's sand on top of a koi pond. Both are
 // ordinary absolutely positioned layers in the page, so the browser scrolls
@@ -31,40 +30,29 @@ export function Scene() {
 
     let w = 0;
     let h = 0;
-    const shore = (x: number) => shoreAt(x, w, innerHeight);
-    const place = (el: HTMLElement, p: ShorePiece) => {
-      const r = placePiece(p, w, innerHeight);
-      el.style.left = `${r.left}px`;
-      el.style.top = `${r.top}px`;
-      el.style.width = `${r.width}px`;
-      el.style.height = `${r.height}px`;
-      return r.top + r.height;
-    };
+    let frame: ShoreFrame;
     const layout = () => {
       w = layer.clientWidth;
       h = sandHeight(w, innerHeight);
+      frame = shoreFrame(w, innerHeight);
       const garden = layer.parentElement!;
       garden.style.setProperty("--garden-height", `${gardenHeight(w, innerHeight)}px`);
       garden.style.setProperty("--sand-height", `${h}px`);
       const pts = ["0px 0px", `${w}px 0px`];
       for (let i = 48; i >= 0; i--) {
         const x = (w * i) / 48;
-        pts.push(`${x.toFixed(1)}px ${shore(x).toFixed(1)}px`);
+        pts.push(`${x.toFixed(1)}px ${shoreAt(x, frame).toFixed(1)}px`);
       }
       layer.style.clipPath = `polygon(${pts.join(",")})`;
-      // The edge layers clip the pieces hanging off the sides, and their
-      // shadows scale with them.
-      let bottom = 0;
-      WEB_SHORE.forEach((p, i) => (bottom = Math.max(bottom, place(edge.children[i] as HTMLElement, p))));
-      const strip = placePiece(STONE_BANK, w, innerHeight);
-      edge.style.maskPosition = `${strip.left}px ${strip.top}px`;
-      edge.style.maskSize = `${strip.width}px ${strip.height}px`;
-      edge.style.maskRepeat = "no-repeat";
-      if (!edge.style.maskImage) {
-        const bank = bankOutline(w, innerHeight).map(([x, y]) => `${x}px ${y}px`);
-        edge.style.clipPath = `polygon(${bank.join(",")}, 100% 100%, 0 100%)`;
+      const bank = placePiece(WEB_BANK, frame);
+      edge.style.left = `${bank.left}px`;
+      edge.style.top = `${bank.top}px`;
+      edge.style.width = `${bank.width}px`;
+      edge.style.height = `${bank.height}px`;
+      // Use the entire crop (including the bleed) when choosing a source.
+      for (const img of edge.querySelectorAll("img")) {
+        img.sizes = `${Math.ceil(bank.width * 1.1)}px`;
       }
-      edge.style.height = `${Math.ceil(bottom + 80 * w / 1440)}px`;
     };
     let stopGarden = () => {};
     let started = false;
@@ -75,9 +63,8 @@ export function Scene() {
       started = true;
       layout();
       addEventListener("resize", layout);
-      stopGarden = startGarden(sandCanvas, nightCanvas, stoneCanvas, () => ({ w, h }), (x, y) => y < shore(x) - 4, {
-        at: shore,
-        grooves: (x) => groovesTop(x, w, innerHeight),
+      stopGarden = startGarden(sandCanvas, nightCanvas, stoneCanvas, () => ({ w, h }), {
+        frame: () => frame,
         bank: edge,
         startWater: () => setWaterReady(true),
       });
@@ -104,49 +91,31 @@ export function Scene() {
         <canvas ref={stones} className="garden-stones absolute inset-0 h-full w-full" />
         <Blossoms />
       </div>
-      <div ref={shoreLayer} aria-hidden="true" className="garden-bank pointer-events-none absolute inset-x-0 top-0 -z-[5] overflow-hidden">
-        {WEB_SHORE.map((p, i) => (
-          <div key={i} className="absolute">
-            <ShoreImage piece={p} />
-          </div>
-        ))}
+      <div ref={shoreLayer} aria-hidden="true" className="garden-bank pointer-events-none absolute -z-[5]">
+        <ShoreImage suffix="-shadow" className="sun-shadow" />
+        <div className="exposures z-[1]">
+          <ShoreImage suffix="" className="sunlit" />
+          <ShoreImage suffix="-night" className="moonlit" />
+        </div>
       </div>
     </>
   );
 }
 
-// Place all projections on the bare sand, below every coloured layer.
-// Cycles has already shaded the gravel and moss beneath neighbouring stones.
-function ShoreImage({ piece }: { piece: ShorePiece }) {
-  const name = piece.src.slice(7, -5) as keyof typeof SHADOWS;
-  const layer = (suffix: string, className: string) => {
-    const base = `/shore/${name}${suffix}`;
-    const src = `${base}.webp`;
-    const image = SHORE_IMAGES[src as keyof typeof SHORE_IMAGES];
-    const srcSet = image && [...image.widths.map((w) => `${base}-${w}.webp ${w}w`), `${src} ${image.width}w`].join(", ");
-    const shadow = suffix === "-shadow" ? SHADOWS[name] : undefined;
-    const width = piece.box[2] * (shadow ? parseFloat(shadow.width) / 100 : 1);
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- pre-rendered srcset for the static export
-      <img
-        data-src={src}
-        data-srcset={srcSet}
-        sizes={`${((width * 1.12 * 100) / 1440).toFixed(2)}vw`}
-        alt=""
-        draggable={false}
-        decoding="async"
-        className={`absolute max-w-none ${className}`}
-        style={shadow}
-      />
-    );
-  };
+function ShoreImage({ suffix, className }: { suffix: string; className: string }) {
+  const base = WEB_BANK.src.slice(0, -5) + suffix;
+  const src = `${base}.webp`;
+  const image = SHORE_IMAGES[src as keyof typeof SHORE_IMAGES];
+  const srcSet = [...image.widths.map((w) => `${base}-${w}.webp ${w}w`), `${src} ${image.width}w`].join(", ");
   return (
-    <>
-      {layer("-shadow", "sun-shadow")}
-      <div className="exposures z-[1]">
-        {layer("", "sunlit")}
-        {layer("-night", "moonlit")}
-      </div>
-    </>
+    // eslint-disable-next-line @next/next/no-img-element -- pre-rendered srcset for the static export
+    <img
+      data-src={src}
+      data-srcset={srcSet}
+      alt=""
+      draggable={false}
+      decoding="async"
+      className={`absolute inset-0 size-full max-w-none ${className}`}
+    />
   );
 }

@@ -1,6 +1,5 @@
-// Builds the sand-side mask, koi boundary and smaller copies of the shore
-// images, with their srcset widths in src/lib/shore-images.json.
-// Run after changing an image there: node scripts/build-shore-variants.cjs
+// Build the sand-side mask, koi boundary and responsive shoreline from
+// the packed garden masters. Run node scripts/build-shore-variants.cjs.
 //
 // Copies step down by 1.25x from the original, which stays the largest
 // candidate, until they're narrower than MIN. A copy is name-<width>.webp.
@@ -16,9 +15,9 @@ const MIN = 280;
 // Fade the moss, gravel and cast shadows into the sand together. Use the
 // actual stone silhouettes to keep the pebbles at the edge fully visible.
 async function buildBankMask() {
-  const { BANK_MASK, STONE_BANK, bankOutline, placePiece } = await import("../src/lib/shoreline.ts");
-  const box = placePiece(STONE_BANK, 1440, 900);
-  const edge = bankOutline(1440, 900);
+  const { BANK_MASK, SOURCE_SHORE, STONE_BANK, bankOutline, placePiece } = await import("../src/lib/shoreline.ts");
+  const box = placePiece(STONE_BANK, SOURCE_SHORE);
+  const edge = bankOutline(SOURCE_SHORE);
   const { data: stones, info } = await sharp(path.join(root, "public", STONE_BANK.src))
     .extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
   const { width, height } = info;
@@ -63,10 +62,9 @@ async function buildBankMask() {
 // submerged stone. Shadows are transparent to the fish. The web app gets
 // just the outline, so it never needs to read pixels back from WebGL.
 async function buildKoiBank() {
-  const { WEB_SHORE, placePiece, shoreAt, shoreBase } = await import("../src/lib/shoreline.ts");
-  const width = 1440;
-  const base = shoreBase(width, 900);
-  const edge = Array.from({ length: width }, (_, x) => shoreAt(x, width, 900) - base);
+  const { BANK_LAYERS, SOURCE_SHORE, placePiece, shoreAt } = await import("../src/lib/shoreline.ts");
+  const { width, base } = SOURCE_SHORE;
+  const edge = Array.from({ length: width }, (_, x) => shoreAt(x, SOURCE_SHORE) - base);
   async function trace(src, left, top, w, h, tiles = 1) {
     const { data, info } = await sharp(path.join(root, "public", src))
       .extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
@@ -81,8 +79,8 @@ async function buildKoiBank() {
       }
     }
   }
-  for (const piece of WEB_SHORE) {
-    const box = placePiece(piece, width, 900);
+  for (const piece of BANK_LAYERS) {
+    const box = placePiece(piece, SOURCE_SHORE);
     await trace(piece.src, box.left, box.top - base, box.width, box.height);
   }
   // Same registration as uShallows in pond.ts. Day and night share alpha.
@@ -103,19 +101,63 @@ async function buildKoiBank() {
   fs.writeFileSync(path.join(root, "src/lib/koi-bank.json"), JSON.stringify(bank) + "\n");
 }
 
+// Composite the exposed pebbles, moss and gravel from the lossless masters.
+// Only the centre of the bank reaches the screen. Bake the sand fade into
+// that crop and keep the cast shadows separate so the rake ignores them.
+async function buildWebBank() {
+  const { BANK_LAYERS, BANK_MASK, SOURCE_SHORE, STONE_BANK, WEB_BANK, placePiece } = await import("../src/lib/shoreline.ts");
+  const garden = path.join(root, "design/garden");
+  const { layers, shoreStrip } = JSON.parse(fs.readFileSync(path.join(garden, "manifest.json")));
+  const box = placePiece(WEB_BANK, SOURCE_SHORE);
+  const strip = placePiece(STONE_BANK, SOURCE_SHORE);
+  const results = new Map();
+  for (const mode of ["day", "night", "shadow"]) {
+    const pass = mode === "day" && process.argv.includes("--study") ? "grey" : mode;
+    const density = mode === "shadow" ? 1.5 : 3;
+    const width = Math.round(box.width * density), height = Math.round(box.height * density);
+    const overlays = [];
+    for (const piece of BANK_LAYERS) {
+      const layer = piece === STONE_BANK ? shoreStrip : layers[path.parse(piece.src).name];
+      const [x, y, w, h] = mode === "shadow" && layer.shadowBox ? layer.shadowBox : [...layer.center, ...layer.size];
+      const left = Math.round((x - w / 2 - box.left) * density);
+      const top = Math.round((y - h / 2 - box.top) * density);
+      const sw = Math.round(w * density), sh = Math.round(h * density);
+      const x0 = Math.max(left, 0), y0 = Math.max(top, 0);
+      const view = { left: x0 - left, top: y0 - top, width: Math.min(width, left + sw) - x0, height: Math.min(height, top + sh) - y0 };
+      if (view.width <= 0 || view.height <= 0) continue;
+      const input = await sharp(path.join(garden, layer[pass].png))
+        .resize(sw, sh, { fit: "fill" }).extract(view).png().toBuffer();
+      overlays.push({ input, left: x0, top: y0 });
+    }
+    const mask = await sharp(path.join(root, "public", BANK_MASK))
+      .extract({ left: Math.round(box.left - strip.left), top: Math.round(box.top - strip.top), width: box.width, height: box.height })
+      .resize(width, height).png().toBuffer();
+    overlays.push({ input: mask, blend: "dest-in" });
+    const name = path.parse(WEB_BANK.src).name + (mode === "day" ? "" : "-" + mode) + ".webp";
+    const full = await sharp({ create: { width, height, channels: 4, background: "transparent" } })
+      .composite(overlays).png().toBuffer();
+    await sharp(full).webp({ quality: 90, smartSubsample: true, effort: 5 }).toFile(path.join(dir, name));
+    results.set(name, full);
+  }
+  return results;
+}
+
 (async () => {
   await buildBankMask();
   await buildKoiBank();
+  const bank = await buildWebBank();
   for (const f of fs.readdirSync(dir)) if (/-\d+\.webp$/.test(f)) fs.unlinkSync(path.join(dir, f));
   const manifest = {};
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".webp")).sort()) {
+    // The full stone strip is now an input to the crop, never a srcset.
+    if (/^suhama(?:-night|-shadow)?\.webp$/.test(f)) continue;
     const file = path.join(dir, f);
     const { width, height } = await sharp(file).metadata();
     const widths = [];
     for (let w = Math.round(width / STEP); w >= MIN; w = Math.round(w / STEP)) {
-      await sharp(file)
+      await sharp(bank.get(f) || file)
         .resize({ width: w })
-        .webp({ quality: 82, alphaQuality: 100, effort: 4, smartSubsample: true })
+        .webp({ quality: bank.has(f) ? 88 : 82, alphaQuality: 100, effort: 4, smartSubsample: true })
         .toFile(path.join(dir, f.replace(/\.webp$/, `-${w}.webp`)));
       widths.push(w);
     }

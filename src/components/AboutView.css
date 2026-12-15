@@ -27,7 +27,7 @@
   margin-left: -.035em;
   white-space: nowrap;
 }
-.about-name > * { display: inline-block; }
+.about-name > * { display: inline-block; transform-origin: left center; }
 .about-bio {
   max-width: min(45vw, 31em);
   margin-top: clamp(26px, 4.2vh, 50px);
@@ -109,16 +109,20 @@
   transform: scaleX(-1);
   mix-blend-mode: multiply;
 }
-.about-stone, .sand-rings {
+.about-stone { position: absolute; }
+/* Centre the two layers independently so the grooves blend with the quartz
+   below the stone and its contact shadow. */
+.about-rock::before, .about-stone::after {
+  content: "";
   position: absolute;
+  inset: 0 auto auto 0;
   translate: -50% -50%;
 }
 /* The garden's relief and shadow sheets span twice each stone's crop.
    The top row is daylight, the bottom row is moonlight without a lantern. */
-.about-stone::before {
-  content: "";
-  position: absolute;
-  inset: -50%;
+.about-stone::after {
+  width: 200%;
+  height: 200%;
   background-image: var(--rock), var(--shadow), var(--relief);
   background-position: center, top, top;
   background-size: 50% 50%, 100% 300%, 100% 300%;
@@ -133,6 +137,15 @@
   --shadow: url(/stones/stone-2-receiver.webp);
   --relief: url(/stones/stone-2-relief.webp);
 }
+/* Seven furrows from scripts/render-about-rake.mjs, one row per exposure. */
+.about-rock::before {
+  width: 216%;
+  aspect-ratio: 27 / 22;
+  background: url(/stones/stone-2-rake.webp) center top / 100% 200% no-repeat;
+  mix-blend-mode: hard-light;
+  opacity: .5;
+  mask-image: radial-gradient(ellipse closest-side, black 80%, transparent);
+}
 .about-pebble {
   left: 50%;
   top: 50%;
@@ -144,6 +157,8 @@
 }
 .sand-rings {
   --pitch: 14.04px;
+  position: absolute;
+  translate: -50% -50%;
   left: 11%;
   top: 82%;
   width: clamp(280px, 30vw, 470px);
@@ -171,8 +186,9 @@
 [data-night] .about-sand::after {
   background: radial-gradient(ellipse at 42% 28%, white 10%, #a6aec2 53%, #516078 96%);
 }
-[data-night] .about-stone::before { background-position: center, bottom, bottom; }
+[data-night] .about-stone::after { background-position: center, bottom, bottom; }
 [data-night] .about-rock { --rock: url(/stones/stone-2-moon.webp); }
+[data-night] .about-rock::before { background-position: center bottom; opacity: .32; }
 [data-night] .about-pebble { --rock: url(/garden/pebble-moon.webp); }
 [data-night] .about-sand .petal { filter: brightness(.64) hue-rotate(-18deg) drop-shadow(1px 2px 1.2px #0a162b99); }
 [data-night] .sand-rings::before, [data-night] .sand-rings::after { opacity: .16; }

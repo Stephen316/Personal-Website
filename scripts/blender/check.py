@@ -93,11 +93,15 @@ for key in ('center','size','anchor'):
 # Measure visible growth after the exposed stone layer is composited.
 # Ignore the horizontal bleed at each edge of the design frame.
 crowns=Image.open(root/dry['day']['png']).getchannel('A')
+scale=crowns.width//dry['size'][0]
+assert crowns.size==tuple(scale*n for n in dry['size']) and scale>=3
+assert dry['anchor']==[n/2 for n in crowns.size]
 plants=Image.new('L',crowns.size)
 for name in ('moss-west','moss-middle','moss-east'):
     part=layers[name]
     alpha=Image.open(root/part['day']['png']).getchannel('A')
-    offset=tuple(round(2*(c-b)+d-s) for c,b,d,s in
+    alpha=alpha.resize(tuple(scale*n for n in part['size']))
+    offset=tuple(round(scale*(c-b+(d-s)/2)) for c,b,d,s in
                  zip(part['center'],dry['center'],dry['size'],part['size']))
     plants.paste(255,(*offset,offset[0]+alpha.width,offset[1]+alpha.height),alpha)
 # The rake and the rendered bank share this edge. The fade may be steeper
@@ -109,8 +113,8 @@ assert not opacity[0].any() and (opacity[-1]==255).all(), 'Inverted or incomplet
 soft=((opacity>24)&(opacity<231)).sum(axis=0)
 assert soft.min()>0 and np.mean(soft>=2)>.9, 'Hard cut along the sand-side edge'
 visible=(np.asarray(plants)>127)&(np.asarray(crowns)<128)&(np.asarray(fringe.resize(crowns.size))>127)
-left=round(dry['size'][0]-2*dry['center'][0])
-areas=[int(a.sum()/4) for a in np.split(visible[:,left:left+2880],12,axis=1)]
+left=round(scale*(dry['size'][0]/2-dry['center'][0]))
+areas=[int(a.sum()/scale**2) for a in np.split(visible[:,left:left+1440*scale],12,axis=1)]
 print('Exposed moss across twelve 1.2 m sections (cm2)',areas)
 assert min(areas)>0, 'Gap in moss coverage'
 sheet=wet['atlas']
@@ -119,11 +123,12 @@ shallow=Image.open('public'+sheet['webp'])
 assert list(shallow.size)==sheet['dimensions']==[1440,768]
 profile=np.array(json.loads(Path('build/garden/water.json').read_text()))[120:1560]
 distance=sheet['topLeft'][1]+np.arange(256)[:,None]-profile
-left=round(2*(sheet['topLeft'][0]-wet['center'][0]+wet['size'][0]/2))
-top=round(2*(sheet['topLeft'][1]-wet['center'][1]+wet['size'][1]/2))
+left=round(scale*(sheet['topLeft'][0]-wet['center'][0]+wet['size'][0]/2))
+top=round(scale*(sheet['topLeft'][1]-wet['center'][1]+wet['size'][1]/2))
+atlas_crop=(left,top,left+1440*scale,top+256*scale)
 # Check the two delivered layers together. Count isolated stones past the
 # bank with a small exposed crown and a larger, refracted footprint.
-tips=crowns.crop((left,top,left+2880,top+512)).resize((1440,256),Image.Resampling.LANCZOS)
+tips=crowns.crop(atlas_crop).resize((1440,256),Image.Resampling.LANCZOS)
 exposed=np.asarray(tips)>127
 underwater=np.asarray(shallow.getchannel('A'))[:256]>80
 footprint=exposed | underwater
@@ -143,11 +148,11 @@ bank=np.array(json.loads(Path('src/lib/koi-bank.json').read_text()))
 assert bank.shape==(181,) and np.abs(np.diff(bank)).max()<=4
 def bank_at(x):
     return sheet['topLeft'][1]+80+np.interp(x,np.arange(181)*8,bank)
-y,x=np.nonzero(np.asarray(crowns)[:,left:left+2880])
-assert (bank_at(x/2)>=dry['center'][1]-dry['size'][1]/2+(y+1)/2).all()
+y,x=np.nonzero(np.asarray(crowns)[:,left:left+1440*scale])
+assert (bank_at(x/scale)>=dry['center'][1]-dry['size'][1]/2+(y+1)/scale).all()
 assert (bank_at(np.arange(1440))>=profile).all()
 for mode,alpha in zip(sheet['tiles'],np.split(np.asarray(shallow.getchannel('A')),3)):
-    tile=Image.open(root/wet[mode]['png']).crop((left,top,left+2880,top+512))
+    tile=Image.open(root/wet[mode]['png']).crop(atlas_crop)
     expected=tile.resize((1440,256),Image.Resampling.LANCZOS).getchannel('A')
     assert np.array_equal(alpha,expected), mode
     coverage=distance[alpha>2]

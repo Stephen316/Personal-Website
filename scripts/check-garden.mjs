@@ -5,7 +5,7 @@ import test from "node:test";
 import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, scatter, updateSchool, writeKoiMesh } from "../src/lib/koi.ts";
 import { createSandLamp, drawReceiver, mulberry32, Sand, stoneBox } from "../src/lib/sand.ts";
 import { Rake } from "../src/lib/rake.ts";
-import { shoreAt, shoreBase } from "../src/lib/shoreline.ts";
+import { gardenHeight, groovesTop, placePiece, shoreAt, shoreFrame, SOURCE_SHORE, WEB_BANK } from "../src/lib/shoreline.ts";
 
 const json = path => JSON.parse(readFileSync(path, "utf8"));
 const bank = json("src/lib/koi-bank.json");
@@ -382,12 +382,33 @@ test("tines pile up at a rock, pass through gaps and leave the mask and reset in
   assert.deepEqual(bed.height, before);
 });
 
+test("the closer bank covers the page and keeps its waterline and koi boundary aligned", () => {
+  const source = placePiece(WEB_BANK, SOURCE_SHORE);
+  const swim = koiBank(bank, SOURCE_SHORE);
+  for (const [w, h] of [[320, 320], [320, 568], [390, 844], [600, 900], [844, 390], [1440, 900], [2560, 900]]) {
+    const frame = shoreFrame(w, h);
+    const crop = placePiece(WEB_BANK, frame);
+    const top = koiBank(bank, frame);
+    assert.ok(crop.left <= 0 && crop.left + crop.width >= w);
+    assert.ok(frame.scale > frame.pageScale);
+    for (let x = 0; x <= w; x += 2) {
+      const u = source.left + (x - crop.left) / frame.scale;
+      const y = (v) => crop.top + (v - source.top) * frame.scale;
+      assert.ok(Math.abs(shoreAt(x, frame) - y(shoreAt(u, SOURCE_SHORE))) < 1e-6);
+      assert.ok(Math.abs(top(x) - y(swim(u))) < 1e-6);
+      // The toolbar ends at least 19 px above the bottom of the garden.
+      assert.ok(groovesTop(x, frame) >= gardenHeight(w, h) - 9);
+    }
+  }
+});
+
 for (const [w, h] of [[1440, 900], [390, 844], [2560, 900], [844, 390]]) {
   test(`animated koi stay clear of the bank at ${w} x ${h}`, t => {
     t.mock.method(Math, "random", mulberry32(73));
-    const base = shoreBase(w, h);
-    const top = koiBank(bank, w, base);
-    for (let x = 0; x <= w; x++) assert.ok(top(x) > shoreAt(x, w, h));
+    const frame = shoreFrame(w, h);
+    const { base } = frame;
+    const top = koiBank(bank, frame);
+    for (let x = 0; x <= w; x++) assert.ok(top(x) > shoreAt(x, frame));
     const water = { w, top, bottom: base + 1800, view: { y0: base - 20, y1: base + h } };
     const size = Math.min(1.3, Math.max(0.65, Math.min(w, h) / 850));
     // Force bad starting positions and every orientation, even on a paused frame.

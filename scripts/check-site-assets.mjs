@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import test from "node:test";
 import sharp from "sharp";
+import { WEB_BANK } from "../src/lib/shoreline.ts";
 
 const home = readFileSync("out/index.html", "utf8");
 
-test("the name links to the standalone About page and back without JavaScript", () => {
+test("the name and up arrow link to About and the down arrow still links to Projects without JavaScript", () => {
   const about = readFileSync("out/about.html", "utf8");
   const heading = (html) => html.match(/<h1\b[^>]*>(.*?)<\/h1>/s)?.[1];
   const signature = heading(home);
@@ -14,6 +15,9 @@ test("the name links to the standalone About page and back without JavaScript", 
   assert.match(signature, /<a\b[^>]*href="\/about"/);
   assert.equal(heading(about), signature.replace(/<\/?a\b[^>]*>/g, ""));
   assert.doesNotMatch(signature, /<svg/);
+  const cues = [...home.matchAll(/<a\b[^>]*class="[^"]*\bscroll-cue\b[^"]*"[^>]*>.*?<\/a>/gs)].map(([a]) => a);
+  assert.ok(cues.some(a => a.includes('href="/about"') && a.includes('class="arrow up"')));
+  assert.ok(cues.some(a => a.includes('href="#projects"') && a.includes('class="arrow down"')));
   assert.match(about, /<a\b[^>]*href="\/#garden"/);
   assert.match(about, /<a\b[^>]*href="\/#projects"/);
 });
@@ -21,9 +25,24 @@ test("the name links to the standalone About page and back without JavaScript", 
 test("the opening garden preloads sand and leaves both shoreline exposures for later", () => {
   assert.match(home, /<link[^>]+rel="preload"[^>]+href="\/sand\.webp"/);
   const bank = home.match(/<img [^>]*data-src="\/shore\/[^>]+>/g);
-  assert.ok(bank?.length);
+  assert.equal(bank?.length, 3);
+  for (const suffix of ["", "-night", "-shadow"]) {
+    const src = WEB_BANK.src.replace(".webp", suffix + ".webp");
+    assert.ok(bank.some(tag => tag.includes(`data-src="${src}"`)), src);
+  }
   for (const tag of bank) assert.doesNotMatch(tag, /\ssrc(?:set)?=/i);
   assert.doesNotMatch(home, /<link[^>]+href="\/(shore|koi|previews)\//);
+});
+
+test("the close-up has three samples per centimetre and no cut edges at the sand or water", async () => {
+  const { data, info } = await sharp("out" + WEB_BANK.src).extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
+  const [, , w, h] = WEB_BANK.box;
+  assert.deepEqual([info.width, info.height], [3 * w, 3 * h]);
+  assert.ok(!data.subarray(0, info.width).some(Boolean));
+  assert.ok(!data.subarray(-info.width).some(Boolean));
+  const covered = new Uint8Array(info.width);
+  for (let i = 0; i < data.length; i++) if (data[i] > 127) covered[i % info.width] = 1;
+  assert.ok(covered.every(Boolean));
 });
 
 test("card previews are smaller and keep the original proportions and full-size option", async () => {

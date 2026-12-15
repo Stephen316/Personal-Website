@@ -320,8 +320,11 @@ for name,item in layers.items():
 # fragments. Resize once so both halves share the same antialiased edge.
 crop=json.loads((src/'stone-crop.json').read_text())
 box=crop['box']
-target=tuple(2*n for n in box[2:])
-combined={'center':box[:2],'size':box[2:],'anchor':box[2:]}
+# Keep the full resolution of the measured stone surfaces in the close-up.
+# Shadow renders are softer and still use two samples per centimetre.
+density=3
+target=tuple(density*n for n in box[2:])
+combined={'center':box[:2],'size':box[2:],'anchor':[n/2 for n in target]}
 distance=shore_distance(target,box)
 depth=surface_depth(box,target,crop['level'],distance)
 immersed=smooth(-.004,.006,depth)*smooth(-1,4,distance)
@@ -329,8 +332,8 @@ immersed=smooth(-.004,.006,depth)*smooth(-1,4,distance)
 # the refracted sides meet the stationary crown even when a ripple passes.
 film=smooth(-.004,.007,depth)*(1-smooth(.008,.025,depth))*smooth(6,15,distance)
 # Even the shaded side catches a fine reflection at the waterline.
-lip=gaussian_filter(immersed,1.15)
-dy,dx=np.gradient(lip)
+lip=gaussian_filter(immersed,1.15*density/2)
+dy,dx=np.gradient(lip,2/density)
 rim=4*lip*(1-lip)*smooth(8,19,distance)
 gleam=np.clip(-1.7*dx-2.7*dy,.22*rim,1)*rim
 wet={}
@@ -340,6 +343,7 @@ for mode in ('day','night','grey','shadow'):
     source=Image.open(src/(base+'.png'))
     if mode=='shadow':
         alpha=source.convert('L').point(lambda x:max(0,249-x)*.47).filter(ImageFilter.GaussianBlur(1.15))
+        alpha=alpha.resize(target,Image.Resampling.BICUBIC)
         canvas=Image.new('RGBA',target,(18,35,53,0))
         # A separate shadow tile follows the submerged stones through refraction.
         wet_shadow=smooth(2,20,distance)
@@ -374,17 +378,17 @@ shadows['suhama']={'left':'0%','top':'0%','width':'100%','height':'100%'}
 
 # Keep aligned lossless underwater masters. The pond samples only the
 # narrow band that intersects the water. Three tiles share one GPU upload.
-wet_info={'center':box[:2],'size':box[2:],'anchor':box[2:],'waterLevelMetres':crop['level']}
+wet_info={'center':box[:2],'size':box[2:],'anchor':combined['anchor'],'waterLevelMetres':crop['level']}
 for mode,im in wet.items():
     name='shallows-'+mode
     path=masters/(name+'.png')
     publish(im,path)
     wet_info[mode]={'png':'masters/'+path.name,'dimensions':im.size}
-left=round((box[2]/2-box[0])*2)
-top=round((crop['base']-80-box[1]+box[3]/2)*2)
+left=round((box[2]/2-box[0])*density)
+top=round((crop['base']-80-box[1]+box[3]/2)*density)
 atlas=Image.new('RGBA',(1440,768))
 for i,mode in enumerate(('grey' if study else 'day','night','shadow')):
-    tile=wet[mode].crop((left,top,left+2880,top+512))
+    tile=wet[mode].crop((left,top,left+1440*density,top+256*density))
     atlas.paste(tile.resize((1440,256),Image.Resampling.LANCZOS),(0,i*256))
 publish(atlas,Path('public/garden/shallows.webp'),quality=88,method=5,exact=True)
 wet_info['atlas']={'webp':'/garden/shallows.webp','dimensions':atlas.size,'topLeft':[0,crop['base']-80],

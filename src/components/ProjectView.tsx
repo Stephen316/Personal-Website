@@ -6,6 +6,20 @@ import { ProjectScreenshots } from "@/components/ProjectScreenshots";
 import { Arrow, Footer, Header } from "@/components/SiteFrame";
 import { AllProjects } from "@/components/PondBackdrop";
 
+function ProjectDescription({ text }: { text: string }) {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
+  if (lines.length > 0 && lines.every((line) => /^[-*]\s+/.test(line))) {
+    return (
+      <ul className="list-disc space-y-2 pl-6 leading-relaxed text-muted">
+        {lines.map((line, index) => <li key={index}>{line.replace(/^[-*]\s+/, "")}</li>)}
+      </ul>
+    );
+  }
+
+  return <p className="whitespace-pre-line leading-relaxed text-muted">{text}</p>;
+}
+
 // The same view is used on the route and during the flight.
 export function ProjectView({ project }: { project: Project }) {
   const next = projects[(projects.findIndex((p) => p.slug === project.slug) + 1) % projects.length];
@@ -29,9 +43,9 @@ export function ProjectView({ project }: { project: Project }) {
             <h2 className="section-title mb-6">About</h2>
             <GlassCard>
               <h3 className="project-heading mb-3">What it does</h3>
-              <p className="leading-relaxed text-muted">{project.about.what}</p>
+              <ProjectDescription text={project.about.what} />
               <h3 className="project-heading mt-5 mb-3">How it&apos;s built</h3>
-              <p className="leading-relaxed text-muted">{project.about.built}</p>
+              <ProjectDescription text={project.about.built} />
             </GlassCard>
           </section>
         )}

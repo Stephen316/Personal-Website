@@ -192,13 +192,13 @@ for name,c in groups.items():
     c.hide_render=True
     if c in courses: cut_buried_parts(False)
 
-# Keep inter-course occlusion across all five internal boundaries. This
-# continuous crop is downsampled once for display.
+# Keep inter-course occlusion across all five internal boundaries. The
+# closer web view needs finer stone edges than the individual edit layers.
 bank_selected=not selected or any(c.name in selected for c in courses)
 if bank_selected:
     for c in courses: c.hide_render=False
     cut_buried_parts(True)
-    crop(*strip_box,3*strip_box[2])
+    crop(*strip_box,4*strip_box[2])
     scene.frame_set(1)
     view.material_override=bpy.data.materials['Study | unglazed grey']
     render('suhama-grey',64)

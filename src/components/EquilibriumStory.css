@@ -35,6 +35,8 @@
   position: sticky;
   top: calc((100svh - 100cqw / var(--eq-ratio)) / 2);
   width: 100%;
+  /* Drift with the page at roughly 8% of its normal scroll speed. */
+  transform: translateY(calc(-30% * var(--eq-progress, 0)));
 }
 /* Leave the preview's navigation clear when the zoom control appears. */
 .expand-shot:has(> .equilibrium-screen[data-playing]) > svg { top: calc(10% + 6px); }

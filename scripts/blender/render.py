@@ -43,6 +43,6 @@ if not args.pack_only:
     run([*blender,model,'-P',scripts/'export.py'],check=True)
     run([*blender,model,'-P',scripts/'receivers.py'],check=True)
 run([executable,scripts/'pack.py',*(['--study'] if args.study else [])],check=True)
-run(['node','scripts/build-shore-variants.cjs'],check=True)
+run(['node','scripts/build-shore-variants.cjs',*(['--study'] if args.study else [])],check=True)
 if not args.study:
     run([executable,scripts/'check.py'],check=True)

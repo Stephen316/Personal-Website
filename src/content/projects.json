@@ -102,7 +102,7 @@
     ],
     "about": {
       "what": "- I can wake my home PC while it’s offline and queue a message for when it wakes up.\n- The cover of the song playing in Spotify becomes the backdrop to the conversation only because it looks cool.\n- The chat menu contains chats grouped by projects, and sub-projects too.\n- Can view 4 chats simultaneously for peak vibe-coded slop making.",
-      "built": "The desktop app reads the artwork locally. It loads the next cover before fading out the previous one over 800 milliseconds. Pausing Spotify brings back the usual chat theme. The app uses React bundled inside Electron's Chromium browser for self-hosting."
+      "built": "The desktop app reads the artwork locally. Pausing Spotify brings back the usual chat theme. The app uses React bundled inside Electron's Chromium browser for self-hosting."
     }
   },
   {

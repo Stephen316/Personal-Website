@@ -12,25 +12,28 @@ export function sandHeight(w: number, vh: number) {
   return Math.round(gardenHeight(w, vh) + Math.max(vh * 0.3, w * 0.24 + vh * 0.07));
 }
 
-// The rendered waterline bends by 63 px at 1440. Match that bend on
-// phones too, or the end clusters move independently of their moss.
-export function shoreAmplitude(w: number) {
-  return w * 63 / 1440;
-}
-
-export function shoreBase(w: number, vh: number) {
-  return sandHeight(w, vh) - Math.max(shoreAmplitude(w), Math.min(vh * 0.07, 70)) * 1.15;
-}
-
-export function shoreAt(x: number, w: number, vh: number) {
-  const amp = shoreAmplitude(w);
-  const u = x / w;
-  // Keep the wave and its derivative in pond.ts in sync.
-  return shoreBase(w, vh) + amp * (0.82 * Math.cos(5.65 * u + 0.16) + 0.16 * Math.sin(9 * u - 1));
-}
-
 const DESIGN_W = 1440;
-const DESIGN_VH = 900;
+const BEND = 63;
+
+// Zoom the dry and submerged bank together. On phones use up to 600 px
+// of the longer side, so the stones stay legible in portrait and clear
+// the controls in a short window. The waterline datum stays on the page.
+export function shoreFrame(w: number, vh: number, width = 1.6 * Math.max(w, Math.min(vh, 600))) {
+  const scale = width / DESIGN_W;
+  const pageScale = w / DESIGN_W;
+  const base = sandHeight(w, vh) - Math.max(BEND * pageScale, Math.min(vh * 0.07, 70)) * 1.15;
+  return { pageScale, left: (w - width) / 2, width, scale, base, amp: BEND * scale };
+}
+
+export type ShoreFrame = ReturnType<typeof shoreFrame>;
+// Blender, mask generation and the koi profile use the entire 14.4 m bank.
+export const SOURCE_SHORE = shoreFrame(DESIGN_W, 900, DESIGN_W);
+
+export function shoreAt(x: number, { left, width, base, amp }: ShoreFrame) {
+  const u = (x - left) / width;
+  // Keep the wave and its derivative in pond.ts in sync.
+  return base + amp * (0.82 * Math.cos(5.65 * u + 0.16) + 0.16 * Math.sin(9 * u - 1));
+}
 
 // Each tightly cropped image is positioned by its unrotated bounds in the
 // 1440 × 900 layout. All rotations are baked in 3D before lighting.
@@ -55,23 +58,24 @@ export const SHORE_PIECES: ShorePiece[] = [
 // The dry outliers and the stones below water need more room than the gravel.
 export const STONE_BANK: ShorePiece = { src: "/shore/suhama.webp", box: [-24, 855, 1488, 410] };
 export const BANK_MASK = "/garden/bank-edge.webp";
-export const WEB_SHORE: ShorePiece[] = [...SHORE_PIECES.slice(0, 4), STONE_BANK];
+export const BANK_LAYERS = [...SHORE_PIECES.slice(0, 4), STONE_BANK];
+// The widest web view shows 900 cm. Keep 30 cm of bleed on each side.
+export const WEB_BANK: ShorePiece = { src: "/shore/bank.webp", box: [240, 910, 960, 272] };
 
-// Pin the whole bank to a common datum.
-export function placePiece(p: ShorePiece, w: number, vh: number) {
-  const s = w / DESIGN_W;
+// The boxes were drawn with the bottom of the sand at y = 1170.
+const designWaterline = 1170 - BEND * 1.15;
+export function placePiece(p: ShorePiece, frame: ShoreFrame) {
   const [left, top, bw, bh] = p.box;
-  const cx = left + bw / 2;
-  const cy = top + bh / 2;
-  const x = cx * s;
-  const designWaterline = shoreBase(DESIGN_W, DESIGN_VH) - sandHeight(DESIGN_W, DESIGN_VH) + 1170;
-  const y = shoreBase(w, vh) + (cy - designWaterline) * s;
-  return { left: x - (bw * s) / 2, top: y - (bh * s) / 2, width: bw * s, height: bh * s };
+  return {
+    left: frame.left + left * frame.scale,
+    top: frame.base + (top - designWaterline) * frame.scale,
+    width: bw * frame.scale,
+    height: bh * frame.scale,
+  };
 }
 
 // Trace the gaps between whole pebbles in the stone strip's local coordinates.
-// The asset builder softens this guide around the retained stones. The
-// polygon also serves as a fallback while the shared mask is loading.
+// The asset builder softens this guide around the retained stones.
 const bankEdge = [
   [0,169], [91,162], [96,161], [103,155], [110,155], [114,159], [130,159], [136,149], [140,145],
   [144,145], [150,149], [153,156], [172,176], [183,176], [188,181], [193,180], [198,175], [212,175],
@@ -92,17 +96,17 @@ const bankEdge = [
   [1429,177], [1488,174],
 ];
 
-export function bankOutline(w: number, vh: number) {
-  const { left, top } = placePiece(STONE_BANK, w, vh);
-  const scale = w / DESIGN_W;
+export function bankOutline(frame: ShoreFrame) {
+  const { left, top } = placePiece(STONE_BANK, frame);
+  const { scale } = frame;
   return bankEdge.map(([x, y]) => [left + x * scale, top + y * scale]);
 }
 
 // Average over several stones so the rake rounds each bend without tracing
 // individual pebbles. Weight by segment length to avoid bias at detailed edges.
-export function groovesTop(x: number, w: number, vh: number) {
-  const { left, top } = placePiece(STONE_BANK, w, vh);
-  const scale = w / DESIGN_W;
+export function groovesTop(x: number, frame: ShoreFrame) {
+  const { left, top } = placePiece(STONE_BANK, frame);
+  const { scale } = frame;
   const u = (x - left) / scale;
   let sum = 0;
   let total = 0;
@@ -115,5 +119,6 @@ export function groovesTop(x: number, w: number, vh: number) {
     sum += weight * (y + z) / 2;
     total += weight;
   }
-  return top + (sum / total) * scale - Math.max(32, 46 * scale);
+  // Keep the number of rake grooves independent of the pebble zoom.
+  return top + (sum / total) * scale - Math.max(32, 46 * frame.pageScale);
 }

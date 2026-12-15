@@ -1,4 +1,4 @@
-import { BANK_MASK, bankOutline, gardenHeight, placePiece, STONE_BANK, WEB_SHORE } from "./shoreline";
+import { gardenHeight, groovesTop, placePiece, shoreAt, WEB_BANK, type ShoreFrame } from "./shoreline";
 import { isNight, scheduleGarden } from "./gardenAssets";
 import { Rake } from "./rake";
 import { createSandLamp, drawReceiver, drawStone, grainTile, PITCH, Sand, stoneBox, type SandLamp, type SandTile, type Stone } from "./sand";
@@ -56,16 +56,14 @@ function maskStone(sand: Sand, s: Stone, photo: HTMLImageElement) {
 }
 
 // Hovering rakes the sand. The sand scrolls with the page, so everything
-// here is in document coordinates: `size` is the sand's extent and `canRake`
-// says whether a document point is on sand (above the shoreline),
-// and `shore` gives the waterline and start of the shore grooves at x.
+// here is in document coordinates. The waterline, grooves and rake all
+// follow the same projection of the pebble bank.
 export function startGarden(
   sandCanvas: HTMLCanvasElement,
   nightCanvas: HTMLCanvasElement,
   stoneCanvas: HTMLCanvasElement,
   size: () => { w: number; h: number },
-  canRake: (x: number, y: number) => boolean,
-  shore: { at: (x: number) => number; grooves: (x: number) => number; bank: HTMLElement; startWater: () => void },
+  shore: { frame: () => ShoreFrame; bank: HTMLElement; startWater: () => void },
 ) {
   const sandCtx = sandCanvas.getContext("2d");
   const nightCtx = nightCanvas.getContext("2d");
@@ -181,63 +179,34 @@ export function startGarden(
     const vh = gardenHeight(sand.w, innerHeight);
     const pitch = sand.w < 760 ? 10 : PITCH;
     sand.rakeGarden(stones, pitch, vh);
-    sand.rakeShore(shore.grooves, shore.at, pitch);
+    const frame = shore.frame();
+    sand.rakeShore(x => groovesTop(x, frame), x => shoreAt(x, frame), pitch);
   };
-  // Combine the actual exposed stones, moss and gravel from the decoded
-  // responsive images. Their separate Cycles shadows never block the rake.
-  const bankImages = Array.from(shore.bank.querySelectorAll(".exposures"),
-    (piece) => Array.from(piece.querySelectorAll("img")));
-  const fringe = new Image();
-  // Match the CSS mask's request mode so the browser can reuse this image.
-  fringe.crossOrigin = "anonymous";
+  // The bank has the same alpha in both exposures. Use the one already
+  // decoded by the browser. The separate cast shadows never block the rake.
+  const bankImages = Array.from(shore.bank.querySelectorAll<HTMLImageElement>(".exposures img"));
   let maskFrame = 0;
   const maskBank = () => {
     maskFrame = 0;
-    if (!bankImages.some((pair) => pair.some(ready))) return;
-    const pieces = WEB_SHORE.map(p => placePiece(p, sand.w, innerHeight));
-    const top = Math.max(0, Math.floor(Math.min(...pieces.map(r => r.top))));
-    const bottom = Math.min(sand.h, Math.ceil(Math.max(...pieces.map(r => r.top + r.height))));
+    const image = bankImages.find(ready);
+    if (!image) return;
+    const r = placePiece(WEB_BANK, shore.frame());
+    const top = Math.max(0, Math.floor(r.top));
+    const bottom = Math.min(sand.h, Math.ceil(r.top + r.height));
     if (bottom <= top) return;
     const c = document.createElement("canvas");
     c.width = sand.w;
     c.height = bottom - top;
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    const useFringe = ready(fringe);
-    if (!useFringe) {
-      ctx.beginPath();
-      for (const [x, y] of bankOutline(sand.w, innerHeight)) ctx.lineTo(x, y - top);
-      ctx.lineTo(c.width, c.height);
-      ctx.lineTo(0, c.height);
-      ctx.clip();
-    }
-    bankImages.forEach((pair, i) => {
-      const image = pair.find(ready);
-      if (!image) return;
-      const r = pieces[i];
-      ctx.drawImage(image, r.left, r.top - top, r.width, r.height);
-    });
-    if (useFringe) {
-      const r = placePiece(STONE_BANK, sand.w, innerHeight);
-      ctx.globalCompositeOperation = "destination-in";
-      ctx.drawImage(fringe, r.left, r.top - top, r.width, r.height);
-    }
+    ctx.drawImage(image, r.left, r.top - top, r.width, r.height);
     sand.maskBank(ctx.getImageData(0, 0, c.width, c.height), top);
   };
   const queueMask = () => {
     if (!maskFrame) maskFrame = requestAnimationFrame(maskBank);
   };
-  for (const image of bankImages.flat()) image.addEventListener("load", queueMask);
-  // Switch the rake and the artwork to the same edge once it has loaded.
-  fringe.onload = () => {
-    shore.bank.style.maskImage = `url(${BANK_MASK})`;
-    shore.bank.style.clipPath = "none";
-    queueMask();
-  };
-  const loading = scheduleGarden(shore.bank, () => {
-    if ("maskImage" in shore.bank.style) fringe.src = BANK_MASK;
-    shore.startWater();
-  }, opening, loadStones);
+  for (const image of bankImages) image.addEventListener("load", queueMask);
+  const loading = scheduleGarden(shore.bank, shore.startWater, opening, loadStones);
 
   // The petals and the lamp use the same CSS box. In Blender the disk is
   // 124 cm above a receiver 940 cm wide. Read layout only when it changes.
@@ -380,6 +349,7 @@ export function startGarden(
       p.el.animate([{ translate: from }, { translate: to }], { duration: 540, easing: "ease-out" });
     }
   };
+  const canRake = (x: number, y: number) => y < shoreAt(x, shore.frame()) - 4;
   const onMove = (e: PointerEvent) => {
     if (!e.isPrimary) return;
     const enabled = !garden?.inert && rakeButton?.getAttribute("aria-pressed") === "true";
@@ -474,8 +444,7 @@ export function startGarden(
     narrow.removeEventListener("change", changeLightingRegion);
     for (const photo of stoneLayers) photo.removeEventListener("load", queueStones);
     cancelAnimationFrame(maskFrame);
-    fringe.onload = null;
-    for (const image of bankImages.flat()) image.removeEventListener("load", queueMask);
+    for (const image of bankImages) image.removeEventListener("load", queueMask);
     sandPhoto.removeEventListener("load", onSandPhoto);
     elevations.removeEventListener("load", onElevations);
   };

@@ -36,7 +36,7 @@ body:has(.pond-page) { background: var(--water); }
 .still-shallows::before, .still-shallows::after {
   content: "";
   position: absolute;
-  inset: var(--shallows-top) 0 auto;
+  inset: var(--shallows-inset);
   aspect-ratio: 1440 / 256;
   background: url(/garden/shallows.webp) top / 100% 300% no-repeat;
   filter: blur(.14vw);
@@ -178,6 +178,10 @@ button { cursor: pointer; }
   height: 46px;
   font-size: 20px;
 }
+.about-cue {
+  top: clamp(22px, 4vh, 60px);
+  z-index: 2;
+}
 .sound-wave { display: flex; gap: 2px; align-items: center; height: 24px; }
 .sound-wave i { width: 2px; height: 5px; background: currentColor; border-radius: 2px; }
 .sound-wave i:nth-child(2n) { height: 12px; animation-delay: -.6s; }
@@ -254,6 +258,7 @@ button { cursor: pointer; }
   .rake-tools { gap: 11px; }
   .garden-tools button { gap: 7px; }
   .scroll-cue { width: 39px; height: 39px; font-size: 16px; left: 55%; }
+  .scroll-cue.about-cue { top: clamp(68px, 8.5dvh, 94px); left: 50%; }
 }
 @media (width < 370px) {
   :root { --gutter: 16px; }
@@ -427,6 +432,7 @@ footer.site-frame {
   .masthead nav a::after, .reset svg, .scroll-cue, .project-card, .open-project { transition: translate .45s var(--ease), scale .45s var(--ease), rotate .45s var(--ease), background-color .45s; }
   .reset:hover svg { rotate: -50deg; }
   .scroll-cue:hover { background: #fff4; translate: -50% 4px; }
+  .about-cue:hover { translate: -50% -4px; }
   .bough { animation: breeze 10s ease-in-out infinite alternate; }
   .falling-petals { display: block; }
   .fall { animation: drift linear infinite; }

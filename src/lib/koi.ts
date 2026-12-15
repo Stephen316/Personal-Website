@@ -1,3 +1,5 @@
+import type { ShoreFrame } from "./shoreline";
+
 // Koi: each fish is a chain of spine points dragged behind its head, so turns
 // bend the body naturally. Heads steer toward a point circling the cursor.
 // A cursor swept fast over a fish startles it: it flicks round and darts
@@ -59,12 +61,12 @@ export type Water = { w: number; top: (x: number) => number; bottom: number; vie
 
 // build-shore-variants samples the outer bank in 1440-wide design space.
 // Extend the end samples past the viewport while a fish is leaving.
-export function koiBank(profile: readonly number[], w: number, base: number) {
+export function koiBank(profile: readonly number[], { left, width, base, scale }: ShoreFrame) {
   const last = profile.length - 1;
   return (x: number) => {
-    const u = Math.max(0, Math.min(last, x * last / w));
+    const u = Math.max(0, Math.min(last, (x - left) * last / width));
     const i = Math.min(last - 1, Math.floor(u));
-    return base + (profile[i] + (profile[i + 1] - profile[i]) * (u - i)) * w / 1440;
+    return base + (profile[i] + (profile[i + 1] - profile[i]) * (u - i)) * scale;
   };
 }
 

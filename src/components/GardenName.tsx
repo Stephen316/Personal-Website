@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { type LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -8,7 +8,9 @@ import { site } from "@/content/site";
 import { AboutView } from "./AboutView";
 import { takeGardenReturn } from "./BackToGarden";
 import { Signature } from "./Signature";
+import { Arrow } from "./SiteFrame";
 import { panGarden } from "@/lib/gardenPan";
+import { watchGardenScroll } from "@/lib/gardenScroll";
 
 type Pan = { returnFrom?: number };
 
@@ -24,12 +26,18 @@ export function GardenName() {
   }, []);
 
   useLayoutEffect(() => {
+    if (!pan) return watchGardenScroll("garden", () => link.current?.click());
     const garden = link.current?.closest<HTMLElement>(".garden");
-    if (!pan || !garden || !layer.current) return;
-    const back = pan.returnFrom !== undefined;
-    const finish = () => {
-      if (!back) {
-        router.push("/about");
+    if (!garden || !layer.current) return;
+    const finish = (toAbout: boolean) => {
+      if (toAbout) {
+        if (pan.returnFrom === undefined) {
+          router.push("/about");
+        } else {
+          // A reversed return should land at the same line of the bio.
+          scrollTo({ top: pan.returnFrom, behavior: "instant" });
+          router.replace("/about", { scroll: false });
+        }
         return;
       }
       setPan(null);
@@ -38,19 +46,30 @@ export function GardenName() {
     return panGarden(garden, layer.current, pan.returnFrom, finish);
   }, [pan, router]);
 
+  const open: LinkProps["onNavigate"] = (event) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    event.preventDefault();
+    if (!pan) setPan({});
+  };
+
   return (
     <>
+      <Link
+        href="/about"
+        prefetch={false}
+        onNavigate={open}
+        className="scroll-cue about-cue"
+        aria-label="Scroll up to About me"
+      >
+        <Arrow direction="up" />
+      </Link>
       <h1 className="signature" ref={onMount}>
         <Link
           ref={link}
           href="/about"
           prefetch={false}
           aria-label={`About ${site.name}`}
-          onNavigate={(event) => {
-            if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-            event.preventDefault();
-            if (!pan) setPan({});
-          }}
+          onNavigate={open}
         >
           <Signature />
         </Link>

@@ -5502,38 +5502,38 @@
       410
     ],
     "anchor": [
-      1488,
-      410
+      2232.0,
+      615.0
     ],
     "day": {
       "png": "masters/suhama-day.png",
       "webp": "/shore/suhama.webp",
       "dimensions": [
-        2976,
-        820
+        4464,
+        1230
       ]
     },
     "night": {
       "png": "masters/suhama-night.png",
       "webp": "/shore/suhama-night.webp",
       "dimensions": [
-        2976,
-        820
+        4464,
+        1230
       ]
     },
     "grey": {
       "png": "masters/suhama-grey.png",
       "dimensions": [
-        2976,
-        820
+        4464,
+        1230
       ]
     },
     "shadow": {
       "png": "masters/suhama-shadow.png",
       "webp": "/shore/suhama-shadow.webp",
       "dimensions": [
-        2976,
-        820
+        4464,
+        1230
       ]
     }
   },
@@ -5547,36 +5547,36 @@
       410
     ],
     "anchor": [
-      1488,
-      410
+      2232.0,
+      615.0
     ],
     "waterLevelMetres": 0.023000000044703484,
     "day": {
       "png": "masters/shallows-day.png",
       "dimensions": [
-        2976,
-        820
+        4464,
+        1230
       ]
     },
     "night": {
       "png": "masters/shallows-night.png",
       "dimensions": [
-        2976,
-        820
+        4464,
+        1230
       ]
     },
     "grey": {
       "png": "masters/shallows-grey.png",
       "dimensions": [
-        2976,
-        820
+        4464,
+        1230
       ]
     },
     "shadow": {
       "png": "masters/shallows-shadow.png",
       "dimensions": [
-        2976,
-        820
+        4464,
+        1230
       ]
     },
     "atlas": {

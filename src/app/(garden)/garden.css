@@ -1,0 +1,10 @@
+/* Keep the same width when the short bio replaces the long garden. Clip
+   the moving garden without changing the document's scroll range. */
+html:has(.garden-viewport, .about-page) { scrollbar-gutter: stable; }
+.garden-viewport { overflow: clip; }
+.garden-viewport[inert] {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+}
+.garden-viewport[inert] * { animation-play-state: paused; }

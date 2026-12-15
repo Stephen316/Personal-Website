@@ -1,3 +1,5 @@
+import { watchGardenScroll } from "./gardenScroll";
+
 const DURATION = 1360;
 const GLIDE = "cubic-bezier(.42,0,.16,1)";
 const RISE = "cubic-bezier(.35,.03,.35,1)";
@@ -5,8 +7,9 @@ const move = (x: number, y: number) => `translate3d(${x}px,${y}px,0)`;
 
 // Keep one timeline for both journeys. The surface moves down under the
 // camera while the lettering travels in screen coordinates above it.
-export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: number | undefined, finish: () => void) {
+export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: number | undefined, finish: (toAbout: boolean) => void) {
   const back = returnFrom !== undefined;
+  let toAbout = !back;
   const about = layer.querySelector<HTMLElement>(".about-page")!;
   const heading = garden.querySelector<HTMLElement>(".signature")!;
   const name = about.querySelector<HTMLElement>(".about-name")!;
@@ -15,8 +18,10 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
   let live = true;
   about.style.top = `-${returnFrom ?? 0}px`;
   const run = (el: Element, frames: Keyframe[], delay: number, duration: number, easing = GLIDE) => {
-    const animation = el.animate(frames, { duration, delay, easing, fill: "both" });
-    if (back) {
+    // Even the short exits need the full timeline when playback reverses.
+    const endDelay = DURATION - delay - duration;
+    const animation = el.animate(frames, { duration, delay, endDelay, easing, fill: "both" });
+    if (!toAbout) {
       animation.currentTime = DURATION;
       animation.playbackRate = -1.25;
       animation.play();
@@ -33,11 +38,17 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     }
     const distance = about.getBoundingClientRect().bottom + scrollY;
     const scale = parseFloat(getComputedStyle(heading).fontSize) / parseFloat(getComputedStyle(name).fontSize);
-    const words = Array.from(name.children, (word, i) => ({
-      word,
-      from: heading.querySelector("a")!.children[i].getBoundingClientRect(),
-      to: word.getBoundingClientRect(),
-    }));
+    const [first, last] = Array.from(name.children);
+    const signature = heading.querySelector("a")!;
+    const measure = (word: Element, source: Element) => {
+      const from = source.getBoundingClientRect();
+      const to = word.getBoundingClientRect();
+      const x = from.left - to.left;
+      const y = from.top - to.top + (from.height - to.height) / 2;
+      return { to, y, start: `${move(x, y)} scale(${scale})` };
+    };
+    const given = measure(first, signature.children[0]);
+    const surname = measure(last, signature.children[1]);
     const lantern = garden.querySelector(".lantern")!.getBoundingClientRect();
     const swing = innerWidth - lantern.left + lantern.width;
 
@@ -55,7 +66,9 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     garden.querySelectorAll(".introduction p span").forEach((el, i) => {
       leave(el, -el.getBoundingClientRect().right - 20, 0, i * 68, 340 + i * 76);
     });
-    garden.querySelectorAll(".rake-tools, .scroll-cue, .sound").forEach((el, i) => {
+    const up = garden.querySelector(".about-cue")!;
+    leave(up, 0, -up.getBoundingClientRect().bottom - 20, 0, 210);
+    garden.querySelectorAll(".rake-tools, .garden-tools .scroll-cue, .sound").forEach((el, i) => {
       leave(el, 0, innerHeight - el.getBoundingClientRect().top + 20, i * 28, 330);
     });
 
@@ -80,43 +93,27 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     run(sand, [{ transform: move(0, -distance) }, { transform: "none" }], 210, 1080);
     run(garden, [{ transform: "none" }, { transform: move(0, distance) }], 210, 1080);
 
-    // On wide screens leave vertical clearance until the surname has
-    // moved to the right of Stephen. Both lines settle on the same beat.
+    // Stephen rises with the camera. On phones arc around the lower pebble.
     run(heading, [{ visibility: "hidden" }, { visibility: "hidden" }], 0, DURATION);
-    const stacked = words[1].to.left < words[0].to.right;
-    const lift = Math.min(innerHeight * .22, words[0].to.top - innerHeight * .05);
-    if (stacked) {
-      // On phones the passing pebble is just inside the left margin.
-      const shift = (about.clientWidth - words[1].to.width) / 2 - words[0].to.left;
-      run(name, [
-        { transform: "none", easing: RISE },
-        { transform: move(shift, 0), offset: .38, easing: GLIDE },
-        { transform: "none" },
-      ], 0, 1240, "linear");
-    }
-    words.forEach(({ word, from, to }, i) => {
-      const dy = from.top - to.top + (from.height - to.height) / 2;
-      const delay = i * 90;
-      const across = i === 1 && !stacked;
-      const slide = across ? 160 : delay;
-      run(word, [
-        { transformOrigin: "left center", transform: `${move(from.left - to.left, 0)} scale(${scale})` },
-        { transformOrigin: "left center", transform: "none" },
-      ], slide, (across ? 510 : 625) - slide, RISE);
-      const rise: Keyframe[] = [{ translate: `0 ${dy}px`, easing: across ? "cubic-bezier(.36,0,.37,.82)" : RISE }];
-      if (across) {
-        rise.push({
-          translate: `0 ${to.height * 1.15 - lift}px`,
-          offset: (420 - delay) / (1240 - delay),
-          easing: "cubic-bezier(.42,.28,.44,1)",
-        });
-      }
-      run(word, [
-        ...rise,
-        { translate: `0 ${-lift}px`, offset: (580 - delay) / (1240 - delay), easing: GLIDE },
-        { translate: "0 0" },
-      ], delay, 1240 - delay, "linear");
-    });
+    const stacked = surname.to.left < given.to.right;
+    const shift = stacked ? (about.clientWidth - given.to.width) / 2 - given.to.left : 0;
+    const lift = Math.min(innerHeight * .22, given.to.top - innerHeight * .05);
+    run(first, [
+      { transform: given.start, easing: RISE },
+      { transform: move(shift, -lift), offset: 580 / 1240, easing: GLIDE },
+      { transform: "none" },
+    ], 0, 1240, "linear");
+
+    // Keep Harcourt on its original baseline until the italic overhang is
+    // clear. Switch sides in a single step while the word is off screen.
+    const left = -surname.to.left - surname.to.width * scale - 32;
+    const right = innerWidth - surname.to.left + 32;
+    run(last, [
+      { transform: surname.start, easing: "cubic-bezier(.52,0,.8,.54)" },
+      { transform: `${move(left, surname.y)} scale(${scale})`, offset: 420 / 1280, easing: "step-end" },
+      { transform: move(right, 0), offset: 780 / 1280, easing: "cubic-bezier(.16,.78,.26,1)" },
+      { transform: "none" },
+    ], 0, 1280, "linear");
     about.querySelectorAll(".about-label, .about-bio > *, .back-to-garden").forEach((el, i) => {
       run(el, [
         { opacity: 0, transform: move(0, -24) },
@@ -126,33 +123,33 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
 
     Promise.all(animations.map((animation) => animation.finished)).then(() => {
       if (!live) return;
-      if (back) animations.forEach((animation) => animation.cancel());
+      live = false;
+      if (!toAbout) animations.forEach((animation) => animation.cancel());
       garden.inert = false;
-      finish();
+      finish(toAbout);
     }, () => {});
   };
 
   garden.inert = true;
   const settle = () => animations.forEach((animation) => animation.finish());
-  // Keep the existing scrollbar and viewport width while the camera moves.
+  const stopScrolling = watchGardenScroll("pan", (up) => {
+    if (!live || up === toAbout) return;
+    toAbout = up;
+    for (const animation of animations) animation.updatePlaybackRate(up ? 1 : -1.25);
+  });
   const controls = new AbortController();
-  const options = { signal: controls.signal, passive: false };
-  const hold = (e: Event) => e.preventDefault();
-  addEventListener("wheel", hold, options);
-  addEventListener("touchmove", hold, options);
-  addEventListener("keydown", (e) => {
-    if ([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) hold(e);
-  }, options);
+  const options = { signal: controls.signal };
   addEventListener("resize", settle, options);
   motion.addEventListener("change", settle, options);
-  // On the way back let Next restore the garden hash before measuring.
-  const frame = back ? requestAnimationFrame(play) : 0;
-  if (!back) play();
+  // Place both surfaces before the first paint. Waiting a frame here would
+  // expose the garden at rest before it starts moving down from About.
+  if (back && scrollY) scrollTo({ top: 0, behavior: "instant" });
+  play();
   return () => {
     live = false;
     garden.inert = false;
-    cancelAnimationFrame(frame);
     for (const animation of animations) animation.cancel();
+    stopScrolling();
     controls.abort();
   };
 }
