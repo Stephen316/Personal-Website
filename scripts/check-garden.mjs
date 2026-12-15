@@ -68,8 +68,42 @@ test("a long flick reaches the release point without gaps or repeated stamps", (
   tool.settle();
   tool.end();
   assert.deepEqual(sparse.height, resting);
-  assert.ok(at(sparse, 200) < at(sparse, 200, 110));
-  assert.ok(at(sparse, 200, 167) > at(sparse, 200, 110));
+  assert.equal(at(sparse, 200), at(sparse, 200, 110));
+  assert.equal(at(sparse, 200, 167), at(sparse, 200, 110));
+});
+
+test("a fresh pass fully replaces old channels and banks, even at light pressure", () => {
+  for (const pitch of [10, 14.04]) {
+    const old = rake([[40, 160, 0], [400, 160, 900]], flat(), 1, pitch);
+    const untouched = at(old, 80);
+    const cross = [[200, 30, 0, .1], [200, 310, 48, .1]];
+    const fresh = rake(cross, flat(), 1, pitch);
+    rake(cross, old, 1, pitch);
+    for (let x = 200 - Math.floor(3.4*pitch); x <= 200 + Math.floor(3.4*pitch); x++) {
+      for (let y = 105; y <= 215; y++) assert.equal(at(old,x,y), at(fresh,x,y));
+    }
+    assert.equal(at(old, 80), untouched);
+    const retrace = [[375, 160 + pitch/2, 0], [40, 160 + pitch/2, 120]];
+    const clean = rake(retrace, flat(), 1, pitch);
+    rake(retrace, old, 1, pitch);
+    for (let x = 55; x <= 360; x++) {
+      for (let y = 145; y <= 180; y++) assert.equal(at(old,x,y), at(clean,x,y));
+    }
+  }
+});
+
+test("a continuous stroke crossing itself gives the returning bar priority", () => {
+  for (const pitch of [10, 14.04]) {
+    const points = [[30,190,0], [260,190,460], [260,110,620], [180,110,780], [180,310,1180]];
+    const clean = rake([[180,110,0], [180,310,400]], flat(), 1, pitch);
+    for (const batch of [1, points.length]) {
+      const loop = rake(points, flat(), batch, pitch);
+      for (let y = 170; y <= 225; y++) {
+        const half = Math.floor(3.4 * pitch);
+        for (let x = 180 - half; x <= 180 + half; x++) assert.equal(at(loop,x,y), at(clean,x,y));
+      }
+    }
+  }
 });
 
 test("sharp bends keep all seven channels connected at both pointer densities", () => {
