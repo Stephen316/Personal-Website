@@ -1,4 +1,4 @@
-import { bankOutline, gardenHeight, placePiece, WEB_SHORE } from "./shoreline";
+import { BANK_MASK, bankOutline, gardenHeight, placePiece, STONE_BANK, WEB_SHORE } from "./shoreline";
 import { isNight, scheduleGarden } from "./gardenAssets";
 import { Rake } from "./rake";
 import { createSandLamp, drawReceiver, drawStone, grainTile, PITCH, Sand, stoneBox, type SandLamp, type SandTile, type Stone } from "./sand";
@@ -103,7 +103,8 @@ export function startGarden(
     return photo;
   });
   const photos = makePhotos();
-  let nightPhotos = makePhotos();
+  const nightPhotos = makePhotos();
+  const moonPhotos = makePhotos();
   // On phones the group is well outside the lantern's pool of light.
   const narrow = matchMedia("(width < 760px)");
   let mix = Number(isNight());
@@ -116,7 +117,8 @@ export function startGarden(
   const loadStones = (night: boolean) => {
     if (!night) return loadPhotos("", photos);
     if (!elevations.hasAttribute("src")) elevations.src = "/stones/heights.webp";
-    return [...loadPhotos(narrow.matches ? "-moon" : "-night", nightPhotos), elevations];
+    const rocks = narrow.matches ? loadPhotos("-moon", moonPhotos) : loadPhotos("-night", nightPhotos);
+    return [...rocks, elevations];
   };
   const opening = [sandPhoto, ...loadStones(isNight()), ...relief, ...receivers];
   const onElevations = () => {
@@ -124,15 +126,20 @@ export function startGarden(
     if ((mix || target) && !raf) raf = requestAnimationFrame(paint);
   };
   elevations.addEventListener("load", onElevations);
-  // Both exposures carry the same alpha. A night visit can use the night
-  // rock for the rake mask without waiting for the daylight photograph.
-  const silhouette = (i: number) => photos[i].naturalWidth ? photos[i] : nightPhotos[i];
+  const ready = (photo: HTMLImageElement) => photo.complete && photo.naturalWidth > 0;
+  // Keep the previous exposure through a rotation until its replacement arrives.
+  const nightRock = (i: number) => {
+    const current = narrow.matches ? moonPhotos[i] : nightPhotos[i];
+    return ready(current) ? current : narrow.matches ? nightPhotos[i] : moonPhotos[i];
+  };
+  // Day and night photographs have identical alpha for the rake mask.
+  const silhouette = (i: number) => ready(photos[i]) ? photos[i] : nightRock(i);
   const drawStones = () => {
     stoneCtx.clearRect(0, 0, stoneCanvas.width, stoneCanvas.height);
     // Finish every receiver before drawing any rock over its neighbours.
     for (const s of stones) {
       const photo = silhouette(s.img);
-      if (!photo.complete || !photo.naturalWidth) continue;
+      if (!ready(photo)) continue;
       if (!masked.has(s.img)) {
         maskStone(sand, s, photo);
         masked.add(s.img);
@@ -144,15 +151,13 @@ export function startGarden(
       // an amber-facing slope. The live sand handles the long cast shadow.
       const skyOnly = narrow.matches || s.img !== 0;
       const rise = relief[s.img];
-      if (rise.complete && rise.naturalWidth) drawReceiver(stoneCtx, s, rise, mix, skyOnly);
+      if (ready(rise)) drawReceiver(stoneCtx, s, rise, mix, skyOnly);
       const shadow = receivers[s.img];
-      if (shadow.complete && shadow.naturalWidth) drawReceiver(stoneCtx, s, shadow, mix, skyOnly);
+      if (ready(shadow)) drawReceiver(stoneCtx, s, shadow, mix, skyOnly);
     }
     for (const s of stones) {
       const photo = silhouette(s.img);
-      if (!photo.complete || !photo.naturalWidth) continue;
-      const night = nightPhotos[s.img];
-      drawStone(stoneCtx, s, photo, night, mix);
+      if (ready(photo)) drawStone(stoneCtx, s, photo, nightRock(s.img), mix);
     }
   };
   let stoneFrame = 0;
@@ -164,14 +169,13 @@ export function startGarden(
     });
   };
   const changeLightingRegion = () => {
-    if (!nightPhotos[0].hasAttribute("src")) return;
-    for (const photo of nightPhotos) photo.removeEventListener("load", queueStones);
-    nightPhotos = loadPhotos(narrow.matches ? "-moon" : "-night");
-    for (const photo of nightPhotos) photo.addEventListener("load", queueStones);
-    drawStones();
+    if (!elevations.hasAttribute("src")) return;
+    loadStones(true);
+    queueStones();
   };
   narrow.addEventListener("change", changeLightingRegion);
-  for (const photo of [...photos, ...nightPhotos, ...relief, ...receivers]) photo.addEventListener("load", queueStones);
+  const stoneLayers = [...photos, ...nightPhotos, ...moonPhotos, ...relief, ...receivers];
+  for (const photo of stoneLayers) photo.addEventListener("load", queueStones);
 
   const arrange = () => {
     const vh = gardenHeight(sand.w, innerHeight);
@@ -183,11 +187,13 @@ export function startGarden(
   // responsive images. Their separate Cycles shadows never block the rake.
   const bankImages = Array.from(shore.bank.querySelectorAll(".exposures"),
     (piece) => Array.from(piece.querySelectorAll("img")));
-  const bankReady = (image: HTMLImageElement) => image.complete && image.naturalWidth;
+  const fringe = new Image();
+  // Match the CSS mask's request mode so the browser can reuse this image.
+  fringe.crossOrigin = "anonymous";
   let maskFrame = 0;
   const maskBank = () => {
     maskFrame = 0;
-    if (!bankImages.some((pair) => pair.some(bankReady))) return;
+    if (!bankImages.some((pair) => pair.some(ready))) return;
     const pieces = WEB_SHORE.map(p => placePiece(p, sand.w, innerHeight));
     const top = Math.max(0, Math.floor(Math.min(...pieces.map(r => r.top))));
     const bottom = Math.min(sand.h, Math.ceil(Math.max(...pieces.map(r => r.top + r.height))));
@@ -197,24 +203,41 @@ export function startGarden(
     c.height = bottom - top;
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    ctx.beginPath();
-    for (const [x, y] of bankOutline(sand.w, innerHeight)) ctx.lineTo(x, y - top);
-    ctx.lineTo(c.width, c.height);
-    ctx.lineTo(0, c.height);
-    ctx.clip();
+    const useFringe = ready(fringe);
+    if (!useFringe) {
+      ctx.beginPath();
+      for (const [x, y] of bankOutline(sand.w, innerHeight)) ctx.lineTo(x, y - top);
+      ctx.lineTo(c.width, c.height);
+      ctx.lineTo(0, c.height);
+      ctx.clip();
+    }
     bankImages.forEach((pair, i) => {
-      const image = pair.find(bankReady);
+      const image = pair.find(ready);
       if (!image) return;
       const r = pieces[i];
       ctx.drawImage(image, r.left, r.top - top, r.width, r.height);
     });
+    if (useFringe) {
+      const r = placePiece(STONE_BANK, sand.w, innerHeight);
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.drawImage(fringe, r.left, r.top - top, r.width, r.height);
+    }
     sand.maskBank(ctx.getImageData(0, 0, c.width, c.height), top);
   };
   const queueMask = () => {
     if (!maskFrame) maskFrame = requestAnimationFrame(maskBank);
   };
   for (const image of bankImages.flat()) image.addEventListener("load", queueMask);
-  const stopLoading = scheduleGarden(shore.bank, shore.startWater, opening, loadStones);
+  // Switch the rake and the artwork to the same edge once it has loaded.
+  fringe.onload = () => {
+    shore.bank.style.maskImage = `url(${BANK_MASK})`;
+    shore.bank.style.clipPath = "none";
+    queueMask();
+  };
+  const loading = scheduleGarden(shore.bank, () => {
+    if ("maskImage" in shore.bank.style) fringe.src = BANK_MASK;
+    shore.startWater();
+  }, opening, loadStones);
 
   // The petals and the lamp use the same CSS box. In Blender the disk is
   // 124 cm above a receiver 940 cm wide. Read layout only when it changes.
@@ -296,6 +319,7 @@ export function startGarden(
   const lighting = new MutationObserver(() => {
     const to = Number(isNight());
     if (target === to) return;
+    loading.lightingChanged();
     cancelAnimationFrame(lightingFrame);
     target = to;
     const from = mix;
@@ -430,7 +454,7 @@ export function startGarden(
   addEventListener("resize", onResize);
 
   return () => {
-    stopLoading();
+    loading.stop();
     lighting.disconnect();
     cancelAnimationFrame(stoneFrame);
     cancelAnimationFrame(lightingFrame);
@@ -447,8 +471,9 @@ export function startGarden(
     removeEventListener("resize", onResize);
     document.documentElement.removeEventListener("mouseleave", onLeave);
     narrow.removeEventListener("change", changeLightingRegion);
-    for (const photo of [...photos, ...nightPhotos, ...relief, ...receivers]) photo.removeEventListener("load", queueStones);
+    for (const photo of stoneLayers) photo.removeEventListener("load", queueStones);
     cancelAnimationFrame(maskFrame);
+    fringe.onload = null;
     for (const image of bankImages.flat()) image.removeEventListener("load", queueMask);
     sandPhoto.removeEventListener("load", onSandPhoto);
     elevations.removeEventListener("load", onElevations);

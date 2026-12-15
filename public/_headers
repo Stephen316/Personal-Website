@@ -4,6 +4,8 @@
 # Named by content hash, so a changed file gets a new URL.
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
+/previews/*
+  Cache-Control: public, max-age=31536000, immutable
 
 # Kept at a fixed URL, so a changed image can take a day to reach a
 # returning visitor; after that it's re-checked in the background.

@@ -6,7 +6,7 @@ import { startGarden } from "@/lib/garden";
 import { PondBackdrop } from "./PondBackdrop";
 import SHADOWS from "@/lib/garden-shadows.json";
 import SHORE_IMAGES from "@/lib/shore-images.json";
-import { bankOutline, gardenHeight, sandHeight, groovesTop, placePiece, WEB_SHORE, shoreAt, type ShorePiece } from "@/lib/shoreline";
+import { bankOutline, gardenHeight, sandHeight, groovesTop, placePiece, STONE_BANK, WEB_SHORE, shoreAt, type ShorePiece } from "@/lib/shoreline";
 
 // The page background: the zen garden's sand on top of a koi pond. Both are
 // ordinary absolutely positioned layers in the page, so the browser scrolls
@@ -56,8 +56,14 @@ export function Scene() {
       // shadows scale with them.
       let bottom = 0;
       WEB_SHORE.forEach((p, i) => (bottom = Math.max(bottom, place(edge.children[i] as HTMLElement, p))));
-      const bank = bankOutline(w, innerHeight).map(([x, y]) => `${x}px ${y}px`);
-      edge.style.clipPath = `polygon(${bank.join(",")}, 100% 100%, 0 100%)`;
+      const strip = placePiece(STONE_BANK, w, innerHeight);
+      edge.style.maskPosition = `${strip.left}px ${strip.top}px`;
+      edge.style.maskSize = `${strip.width}px ${strip.height}px`;
+      edge.style.maskRepeat = "no-repeat";
+      if (!edge.style.maskImage) {
+        const bank = bankOutline(w, innerHeight).map(([x, y]) => `${x}px ${y}px`);
+        edge.style.clipPath = `polygon(${bank.join(",")}, 100% 100%, 0 100%)`;
+      }
       edge.style.height = `${Math.ceil(bottom + 80 * w / 1440)}px`;
     };
     let stopGarden = () => {};

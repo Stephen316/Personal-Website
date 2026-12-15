@@ -1,5 +1,5 @@
-// Builds smaller copies of the shore images in public/shore, for srcset, and
-// src/lib/shore-images.json listing each image's size and its copies' widths.
+// Builds the sand-side mask, koi boundary and smaller copies of the shore
+// images, with their srcset widths in src/lib/shore-images.json.
 // Run after changing an image there: node scripts/build-shore-variants.cjs
 //
 // Copies step down by 1.25x from the original, which stays the largest
@@ -12,6 +12,52 @@ const root = path.join(__dirname, "..");
 const dir = path.join(root, "public/shore");
 const STEP = 1.25;
 const MIN = 280;
+
+// Fade the moss, gravel and cast shadows into the sand together. Use the
+// actual stone silhouettes to keep the pebbles at the edge fully visible.
+async function buildBankMask() {
+  const { BANK_MASK, STONE_BANK, bankOutline, placePiece } = await import("../src/lib/shoreline.ts");
+  const box = placePiece(STONE_BANK, 1440, 900);
+  const edge = bankOutline(1440, 900);
+  const { data: stones, info } = await sharp(path.join(root, "public", STONE_BANK.src))
+    .extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  const scale = width / box.width;
+  const mask = Buffer.alloc(stones.length * 2); // black with an alpha channel
+  const clamp = t => Math.max(0, Math.min(1, t));
+  for (let x = 0, segment = 1; x < width; x++) {
+    const u = box.left + (x + 0.5) / scale;
+    while (edge[segment][0] < u) segment++;
+    const [x0, y0] = edge[segment - 1], [x1, y1] = edge[segment];
+    const top = y0 + (y1 - y0) * (u - x0) / (x1 - x0) - box.top;
+    for (let y = 0; y < height; y++) {
+      const i = y * width + x;
+      const depth = (y + 0.5) / scale - top;
+      if (depth < 0) {
+        stones[i] = 0;
+        continue;
+      }
+      if (depth >= 9) {
+        mask[2 * i + 1] = 255;
+        continue;
+      }
+      // Break up the fade with small clumps and repeatable fine shoots.
+      const clumps = 0.8 * Math.sin(x * 0.45) + 0.55 * Math.cos(x * 0.66 + y * 0.18);
+      const grain = (Math.imul(i ^ (i >>> 8), 0x9e3779b1) >>> 0) / 2 ** 32;
+      const t = clamp((depth + clumps + 2.3 * (grain - 1)) / 4.5);
+      mask[2 * i + 1] = Math.round(255 * t * t * (3 - 2 * t));
+    }
+  }
+  // Keep the moss and contact shadows immediately around each whole stone.
+  const cushion = await sharp(stones, { raw: { width, height, channels: 1 } })
+    .blur(1.9 * scale).greyscale().raw().toBuffer();
+  for (let i = 0; i < stones.length; i++) {
+    const a = 2 * i + 1;
+    mask[a] = Math.max(mask[a], stones[i], Math.round(255 * clamp((cushion[i] - 12) / 100)));
+  }
+  await sharp(mask, { raw: { width, height, channels: 2 } })
+    .resize(box.width, box.height).webp({ lossless: true }).toFile(path.join(root, "public", BANK_MASK));
+}
 
 // Trace the furthest solid pixel in each column, including every partly
 // submerged stone. Shadows are transparent to the fish. The web app gets
@@ -58,6 +104,7 @@ async function buildKoiBank() {
 }
 
 (async () => {
+  await buildBankMask();
   await buildKoiBank();
   for (const f of fs.readdirSync(dir)) if (/-\d+\.webp$/.test(f)) fs.unlinkSync(path.join(dir, f));
   const manifest = {};

@@ -37,7 +37,7 @@ The [comparison](../../scripts/check-sand-light.mjs) measures the RGB change fro
 
 The site measures the lamp position on each layout and uses the stone heights to estimate how much of the amber disk reaches the bed. The rake updates slopes and short shadows only around the edited patch. The two lighting states share one height field, so switching the lantern preserves every stroke.
 
-In deep shade, the night canvas gives the visitor’s rake strokes a little extra contrast against the quartz grain. This fades as the lantern brightens. The original grooves keep their natural shading, including after reset. A cool vignette darkens the edges of the sand. The Cycles comparison sets `shadowContrast` to zero to isolate the original lighting response. The garden tests check quick strokes at both phone and desktop spacing before the vignette is applied.
+The sweeps, stone rings, shoreline and fresh strokes share one tine profile. Each channel displaces sand into two shoulders. In deep shade the sky separates ridges from troughs. Near the lantern, the wall angled between the lamp and the overhead camera catches a warm reflection. A cool vignette darkens the edges. The Cycles comparison sets `shadowContrast` to zero for the uniform quartz study. The garden tests compare preset and freshly drawn grooves under the same light at phone and desktop spacing.
 
 The quartz tile starts at Blender’s world origin, pixel (720, 450) in the Hero camera. At night, one lookup gives the slope response on uniform quartz. A second lookup adds the colour difference measured on the textured Hero bed at the same flat irradiance. This keeps the falloff of the paper lantern independent of the direction of a rake stroke. The pond keeps its green base and reflections, with a CSS filter dimming the canvas at night.
 
@@ -63,7 +63,9 @@ Compare the [gravel lip](proofs/sand-before.png) with the [regraded junction](pr
 
 [Moss placement](../../scripts/blender/shore_moss.py) follows the rock footprints across all 14.4 m. The surface clings to opposing ledges in the narrow gaps. The moss itself has a median thickness of about 18 mm before the fine shoots. Its three editable meshes share the same 5 mm grid. Paint the `Shoot cover` attribute to thin or thicken the edge. The two high shoulders in the [earlier study](proofs/shore-before-moss.png) are no longer in the scene.
 
-The full-width render retains contact shading between groups. The export compares the first visible stone surface against the water level at Z = 0.023 m and the curved pond boundary. The exposed tops stay fixed. The submerged parts lose contrast with depth. The pond shader applies refraction, moving light and reflections over these fragments before drawing the koi. The [overview](proofs/shore-overview.png) uses the still review surface in Blender.
+At the sand edge, the [shore builder](../../scripts/build-shore-variants.cjs) uses the pebble silhouettes to taper the moss and shadows into the quartz while keeping each stone whole. Daylight, moonlight and the rake share the [same mask](../../public/garden/bank-edge.webp).
+
+The full-width render retains contact shading between groups. The [web export](../../scripts/blender/pack.py) compares the first visible stone surface against the water level at Z = 0.023 m and the curved pond boundary. Where stones overhang open water, the export extends their sides below the surface. The submerged layer overlaps the fixed tops at the wet rim so ripples keep the two parts connected. Farther out, only the tips of a few stones break the surface. The submerged parts lose contrast with depth. The pond shader applies refraction, moving light and reflections over these fragments before drawing the koi. The [overview](proofs/shore-overview.png) uses the still review surface in Blender.
 
 ## Export
 

@@ -1,9 +1,15 @@
 # Project screenshots
 
-The cards and detail pages use the same images from [site.ts](../src/content/site.ts).
+The cards and detail pages share the source images in [site.ts](../src/content/site.ts).
 Import a WebP from [screenshots](../src/content/screenshots) and add it to the
 project’s `screenshots` array with an `alt` description. Omit the array to keep
 the card text-only, as with SuperFit until an iPhone capture is available.
+
+`npm run build` generates a half-width WebP for each screenshot in
+`out/previews/`. As a card approaches the viewport, the browser chooses
+between that preview and the original based on the display resolution.
+Project pages and zoom views use the original. Run
+`node --test scripts/check-site-assets.mjs` after building to check the export.
 
 ## Capture sources
 
@@ -18,19 +24,18 @@ the card text-only, as with SuperFit until an iPhone capture is available.
 
 ## Equilibrium scroll preview
 
-[EquilibriumStory](../src/components/EquilibriumStory.tsx) uses the optimiser
-screenshot for the poster and desktop header. Keep it in the project editor.
-The floor plan draws from a local SVG. Scrolling moves the explanation past
-the building and changes the highlighted floor and readout together.
+[EquilibriumStory](../src/components/EquilibriumStory.tsx) keeps the optimiser
+screenshot as the poster for reduced motion, route transitions and browsers
+without JavaScript. Keep that screenshot in the project editor.
 
-The two WebP strips in [screenshots](../src/content/screenshots) use the
-same row order. The first 150 pixels hold the wordmark and scroll cue, plus
-the phone header. Five 630-pixel rows follow in rooftop, sensors, optimiser,
-panel and operating response order. The desktop strip is 1424 pixels wide,
-with the diagram starting at x = 620. The portrait strip is 420 pixels wide
-at 1.5× resolution, with the diagram and readout above the copy. Keep the
-crop coordinates in [the stylesheet](../src/components/EquilibriumStory.css)
-in these logical pixels when refreshing the captures.
+The [building SVG](../src/components/EquilibriumBuilding.tsx) and
+[floor movement](../src/lib/equilibrium.ts) use the separating floors from
+Equilibrium's website revision `96c162e`. Later versions of the site removed
+the lift. Each floor and its callout share an index and rise together as the
+scroll position crosses the [scene centres](../src/lib/equilibrium.ts).
+Only the highlighted floor and [readout](../src/components/EquilibriumJourney.tsx)
+use the nearest whole index. Run `node --test scripts/check-equilibrium.mjs`
+to check the intermediate positions in both directions and the responsive gaps.
 
 ## T3 Code album demo
 

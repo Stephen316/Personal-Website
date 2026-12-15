@@ -48,12 +48,14 @@ export function scheduleGarden(
   const options = { signal: controller.signal, passive: true };
   let frame = 0;
   let started = false;
+  let warming: Promise<void> | undefined;
   const start = () => {
     if (started || controller.signal.aborted) return;
     started = true;
     controller.abort();
     cancelAnimationFrame(frame);
     loadBank(bank, isNight());
+    if (warming) loadBank(bank, !isNight());
     startWater();
   };
 
@@ -72,7 +74,6 @@ export function scheduleGarden(
     });
   }
 
-  let warming: Promise<void> | undefined;
   const prepare = () => {
     if (warming) return warming;
     const night = !isNight();
@@ -82,23 +83,29 @@ export function scheduleGarden(
       const shore = loadBank(bank, night);
       if (scrollY > 0) art.push(...shore);
     }
-    // A missing decoration must never make the lamp unresponsive.
-    warming = Promise.allSettled(art.map((image) => image.decode())).then(() => {});
+    // On a slow connection let the fade begin even if a decoration stalls.
+    warming = new Promise<void>((resolve) => {
+      const timeout = window.setTimeout(resolve, 300);
+      Promise.allSettled(art.map((image) => image.decode())).then(() => {
+        clearTimeout(timeout);
+        resolve();
+      });
+    });
     return warming;
   };
   preparations.set(lantern, prepare);
-  const lighting = new MutationObserver(() => {
-    // Daylight can also change automatically, without a button press.
-    garden.setAttribute("data-both-lights", "");
-    loadStones(isNight());
-    if (started) loadBank(bank, isNight());
-  });
-  lighting.observe(document.documentElement, { attributeFilter: ["data-night"] });
 
-  return () => {
-    controller.abort();
-    cancelAnimationFrame(frame);
-    preparations.delete(lantern);
-    lighting.disconnect();
+  return {
+    lightingChanged() {
+      // Daylight can change automatically, without a button press.
+      garden.setAttribute("data-both-lights", "");
+      loadStones(isNight());
+      if (started) loadBank(bank, isNight());
+    },
+    stop() {
+      controller.abort();
+      cancelAnimationFrame(frame);
+      preparations.delete(lantern);
+    },
   };
 }

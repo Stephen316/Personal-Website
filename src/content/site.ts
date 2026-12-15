@@ -38,7 +38,7 @@ export const site = {
   github: "https://github.com/Stephen316",
 };
 
-const images: Record<string, StaticImageData> = {
+export const images: Record<string, StaticImageData> = {
   "./covers/dark-side-of-the-moon.webp": darkSide,
   "./covers/the-slow-rush.webp": slowRush,
   "./screenshots/dcu-day.webp": day,

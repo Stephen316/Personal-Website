@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Screenshot } from "@/content/site";
 import equilibrium from "@/content/screenshots/equilibrium.webp";
 import { EquilibriumStory } from "./EquilibriumStory";
+import { ProjectImage } from "./ProjectImage";
 
 export function ProjectScreenshots({ shots, preview = false }: { shots?: Screenshot[]; preview?: boolean }) {
   if (!shots?.length) return null;
@@ -49,8 +50,8 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
 
   const pictures = isEquilibrium ? <EquilibriumStory shot={shot} preview={preview} /> : (
     <>
-      <Image src={image} alt={alt} unoptimized />
-      {albumFade && <Image className="next-cover" src={albumFade.nextImage} alt="" unoptimized />}
+      <ProjectImage src={image} alt={alt} preview={preview} />
+      {albumFade && <ProjectImage className="next-cover" src={albumFade.nextImage} alt="" preview={preview} />}
     </>
   );
 
@@ -79,7 +80,7 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
           )}
           <dialog ref={dialog} className="shot-dialog" aria-label={isEquilibrium ? "Enlarged Equilibrium preview" : "Enlarged screenshot"} onClick={() => dialog.current?.close()}>
             {isEquilibrium ? <EquilibriumStory shot={shot} enlarged /> : (
-              <Image src={albumFade && second ? albumFade.nextImage : image} alt={alt} unoptimized />
+              <ProjectImage src={albumFade && second ? albumFade.nextImage : image} alt={alt} />
             )}
             <button type="button" aria-label="Close screenshot">×</button>
           </dialog>

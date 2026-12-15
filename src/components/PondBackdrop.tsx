@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
-import { startPond, type PondView } from "@/lib/pond";
+import type { PondView } from "@/lib/pond";
 import { shoreAmplitude, shoreAt, shoreBase } from "@/lib/shoreline";
 
 // React swaps the host on navigation. Move the same canvas and WebGL
@@ -22,7 +22,28 @@ function createWater(host: HTMLElement, garden: boolean) {
   } : null;
   const view: PondView = { fixed: !garden, top: 0 };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const stop = startPond(canvas, shore, reduced ? "still" : garden ? "full" : "calm", view);
+  let stopped = false;
+  let dispose: (() => void) | undefined;
+  // Keep the shaders and school out of the opening garden bundle. A route
+  // change can move this layer, or retire it, while the module is in flight.
+  const start = async () => {
+    const renderer = await import("@/lib/pond").catch(() => null);
+    if (stopped) return;
+    dispose = renderer?.startPond(canvas, shore, reduced ? "still" : garden ? "full" : "calm", view);
+    if (dispose || !shore) return;
+
+    // Keep the submerged stones if the module or WebGL is unavailable.
+    const place = () => layer.style.setProperty("--shallows-top", `${shore.base() - 80 * width() / 1440}px`);
+    layer.classList.add("still-shallows");
+    place();
+    addEventListener("resize", place);
+    dispose = () => removeEventListener("resize", place);
+  };
+  void start();
+  const stop = () => {
+    stopped = true;
+    dispose?.();
+  };
   return { layer, view, stop, hasShore: garden };
 }
 
@@ -37,8 +58,12 @@ export function pinPond() {
   if (!view) return;
   view.top = Math.max(0, scrollY);
   view.fixed = true;
+  view.wake?.();
   return () => {
-    if (gardenView === view) view.fixed = false;
+    if (gardenView === view) {
+      view.fixed = false;
+      view.wake?.();
+    }
   };
 }
 

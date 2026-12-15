@@ -54,6 +54,7 @@ export const SHORE_PIECES: ShorePiece[] = [
 
 // The dry outliers and the stones below water need more room than the gravel.
 export const STONE_BANK: ShorePiece = { src: "/shore/suhama.webp", box: [-24, 855, 1488, 410] };
+export const BANK_MASK = "/garden/bank-edge.webp";
 export const WEB_SHORE: ShorePiece[] = [...SHORE_PIECES.slice(0, 4), STONE_BANK];
 
 // Pin the whole bank to a common datum.
@@ -69,7 +70,8 @@ export function placePiece(p: ShorePiece, w: number, vh: number) {
 }
 
 // Trace the gaps between whole pebbles in the stone strip's local coordinates.
-// The same outline trims stray gravel, moss and shadows and frees the sand beneath.
+// The asset builder softens this guide around the retained stones. The
+// polygon also serves as a fallback while the shared mask is loading.
 const bankEdge = [
   [0,169], [91,162], [96,161], [103,155], [110,155], [114,159], [130,159], [136,149], [140,145],
   [144,145], [150,149], [153,156], [172,176], [183,176], [188,181], [193,180], [198,175], [212,175],

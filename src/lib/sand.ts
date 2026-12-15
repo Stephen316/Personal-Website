@@ -8,7 +8,6 @@ export type Rgb = { r: number; g: number; b: number };
 // The sand's colour and grain: an RGBA tile repeated across the garden.
 export type SandTile = { w: number; h: number; data: Uint8ClampedArray };
 
-const AMP = 1;
 const GRAIN = 512;
 
 // Stand-in grain for before the sand photo loads: fine noise, scattered
@@ -51,6 +50,8 @@ type Region = { x: number; y: number; w: number; h: number };
 // The Cycles study in scripts/blender/raked_sand.py uses a 14.04 cm pitch,
 // 1.2 cm amplitude and 1 cm pixels. The two-pixel slope is therefore 0.6g.
 export const PITCH = 14.04;
+const SLOPE = .59; // fitted normal scale for the two-pixel height difference
+const DIM_BEAM = .032;
 const LAMP_REACH = 6; // in lamp heights
 const SHADOW_STEP = 1.8; // longest step towards the lamp, in study pixels
 const CELLS = 12; // per lamp height, for the much softer shadows of the stones
@@ -76,6 +77,19 @@ for (let i = 0; i < 512; i++) {
 
 function lightIndex(power: number) {
   return 3 * ((512 * power / (power + .08) + .5) | 0);
+}
+
+// The camera looks straight down. A wall reflects the disk towards it
+// when its normal bisects the viewing and lighting directions. Subtract
+// the flat reflection already present in the calibrated exposure.
+function quartzReflection(radius2: number, facing: number, slope2: number) {
+  const hz = 1 + Math.sqrt(1 + radius2);
+  const halfLength2 = radius2 + hz * hz;
+  const normalLength2 = 1 + SLOPE * SLOPE * slope2;
+  const dot = Math.max(0, hz + SLOPE * facing);
+  const cos2 = dot * dot / (halfLength2 * normalLength2);
+  const flat = hz * hz / halfLength2;
+  return cos2 ** 6 - flat ** 6;
 }
 
 // Fractional samples keep the shadow edge continuous as a furrow turns.
@@ -164,6 +178,22 @@ function mound(x: number) {
   return b * b;
 }
 
+// Measured in tine spacings. The two shoulders hold the volume displaced
+// by the channel. Past the last tooth there is no neighbouring shoulder.
+function tineProfile(d: number, radius: number, outside = false) {
+  const ridge = mound((d - .42) / .23);
+  const neighbour = outside ? 0 : mound((.58 - d) / .23);
+  return (ridge + neighbour) * radius / .46 - mound(d / radius);
+}
+
+function tineRadius(load: number) {
+  return .19 + .07 * load;
+}
+
+function parallelGrooves(u: number, load = 1) {
+  return load * tineProfile(Math.abs(u - Math.round(u)), tineRadius(load));
+}
+
 function ramp(t: number) {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
@@ -231,8 +261,6 @@ export class Sand {
   // with a smooth minimum so one set of grooves flows around the whole group.
   rakeGarden(stones: Stone[], spacing: number, vh: number) {
     const { w, h, height } = this;
-    this.owner.fill(0);
-    const k = TAU / spacing;
     const blend = stones[0].r * 0.85;
     const width = Math.min(7 * spacing, stones[0].r * 0.89);
     const reach = 2.4 * stones[0].r + width;
@@ -240,13 +268,19 @@ export class Sand {
       const t = x / w;
       const sweep = vh * (0.89 + 0.06 * Math.cos(7.5 * t + 0.35) - 0.082 * t);
       const upper = vh * (0.11 + 0.085 * Math.cos(5.5 * t + 0.9));
+      // Measure across each sweep, as the live comb does on a bend.
+      const lowerSlope = vh / w * (-.45 * Math.sin(7.5 * t + .35) - .082);
+      const upperSlope = vh / w * (-.4675 * Math.sin(5.5 * t + .9));
+      const lowerScale = 1 / (spacing * Math.hypot(1, lowerSlope));
+      const upperScale = 1 / (spacing * Math.hypot(1, upperSlope));
       for (let y = 0; y < h; y++) {
-        const lower = y - sweep;
-        const top = y - upper;
-        const v = Math.abs(top) < Math.abs(lower) ? top : lower;
-        const strength = Math.min(1, Math.max(0, 5.7 - Math.abs(v) / spacing));
+        const lower = (y - sweep) * lowerScale;
+        const top = (y - upper) * upperScale;
+        const above = Math.abs(top) < Math.abs(lower);
+        const v = above ? top : lower;
+        const strength = Math.min(1, Math.max(0, 5.7 - Math.abs(v)));
         const i = y * w + x;
-        height[i] = AMP * (0.08 + strength * (v === top ? 0.27 : 0.47)) * Math.cos(k * v);
+        height[i] = parallelGrooves(v, .08 + strength * (above ? .27 : .47));
         if (Math.abs(x - stones[0].x) > reach || Math.abs(y - stones[0].y) > reach) continue;
         let distance = Infinity;
         for (const stone of stones) {
@@ -259,7 +293,7 @@ export class Sand {
           distance = Math.min(d, distance) - overlap * overlap / (4 * blend);
         }
         const fade = Math.max(0, Math.min(1, (width - distance) / spacing));
-        height[i] += (AMP * Math.cos(k * distance) - height[i]) * fade;
+        height[i] += (parallelGrooves(distance / spacing) - height[i]) * fade;
       }
     }
     this.mark(0, 0, w - 1, h - 1);
@@ -429,25 +463,19 @@ export class Sand {
         if (!joining && s < revisit) continue;
         const load = a.load + (at - i) * (b.load - a.load);
 
-        // Each tooth moves a channel of quartz into two shoulders. The
-        // kernels have equal integrated area after scaling by their widths.
-        // On the outside of the comb the last shoulder rolls back to zero.
         const u = Math.sqrt(best[j]) / spacing + outer;
         const tooth = Math.min(tines - 1, Math.round(u));
         const d = Math.abs(u - tooth);
         if (d >= 0.65) continue;
-        const radius = 0.19 + 0.07 * load;
-        const groove = mound(d / radius);
-        const ridge = mound((d - 0.42) / 0.23);
-        const neighbour = u < tines - 1 ? mound((1 - d - 0.42) / 0.23) : 0;
-        const banks = (ridge + neighbour) * radius / (2 * 0.23);
+        const radius = tineRadius(load);
+        const outside = u > tines - 1;
 
         // Ease the teeth in. As a tooth approaches a stone or lifts, leave
         // a low curl of loose sand at its tip. Neighbouring teeth carry on
         // through open gaps instead of lifting the entire bar together.
         let entered = s;
         let left = joining ? Infinity : length - s;
-        if (groove > 0) {
+        if (d < radius) {
           const tx = (b.x - a.x) / ds, ty = (b.y - a.y) / ds;
           for (let step = 1; step <= spacing * 0.6; step++) {
             const dx = Math.round(step * tx), dy = Math.round(step * ty);
@@ -458,8 +486,8 @@ export class Sand {
         const lift = left / spacing;
         const edge = lift < 0.7 ? 0.49 + 0.11 * noise(u, strokeSeed) : 0.49;
         const contact = ramp(entered / (0.55 * spacing)) * ramp(lift / edge);
-        const tip = 0.39 * groove * mound((lift - 0.17) / 0.17);
-        const fade = u > tines - 1 ? ramp((0.65 - d) / 0.23) : 1;
+        const tip = lift < .34 ? .39 * mound(d / radius) * mound((lift - .17) / .17) : 0;
+        const fade = outside ? ramp((0.65 - d) / 0.23) : 1;
         if (owner[k] !== strokeId) {
           owner[k] = strokeId;
           base[k] = height[k];
@@ -467,8 +495,8 @@ export class Sand {
         // Pressure sets the new groove depth, never how much old relief
         // shows through the freshly levelled sand between the teeth.
         const mix = contact * fade;
-        const moved = (banks - groove) * contact + tip * ramp(entered / spacing);
-        height[k] = base[k] * (1 - mix) + AMP * load * moved;
+        const moved = tineProfile(d, radius, outside) * contact + tip * ramp(entered / spacing);
+        height[k] = base[k] * (1 - mix) + load * moved;
       }
     }
     this.mark(rx0, ry0, rx1, ry1);
@@ -494,7 +522,7 @@ export class Sand {
         const v = (y - t) * across;
         // Fades in over the first groove, into the straight lines above.
         const a = Math.max(0, Math.min(1, (v + spacing * 0.5) / (spacing * 0.75)));
-        height[k] += (AMP * Math.cos((TAU * v) / spacing) - height[k]) * a;
+        height[k] += (parallelGrooves(v / spacing) - height[k]) * a;
       }
     }
     if (y0 < h) this.mark(0, y0, w - 1, h - 1);
@@ -591,37 +619,42 @@ export class Sand {
         const dx = (x - cx) * invHeight;
         const radius2 = dx * dx + dy * dy;
         const beam = radius2 < LAMP_REACH ** 2 ? bilinear(lamp.light, SIDE, CENTER + dx * CELLS, lightRow) : 0;
-        let index = 0, flat = 0;
+        const facing = gx * dx + gy * dy;
+        let index = 0, flat = 0, visibility = 1;
         if (beam > 0) {
           // Project the local normal towards the disk. At grazing angles a
           // neighbouring crest can eclipse it even on a front-facing slope.
-          let direct = Math.max(0, 1 + .59 * (gx * dx + gy * dy)) * (1 - .16 * slope2);
+          const direct = Math.max(0, 1 + SLOPE * facing) * (1 - .16 * slope2);
           if (radius2 > 1 && z < .85 && direct > 0) {
             const sx = dx * pitchScale, sy = dy * pitchScale;
             const near = bilinear(height, w, x - sx, y - sy) - height[k];
             const far = bilinear(height, w, x - SHADOW_STEP * sx, y - SHADOW_STEP * sy) - height[k];
             const horizon = 1.2 * loose * Math.max(near, far / SHADOW_STEP);
-            if (horizon > .61) direct *= ramp(.5 + 1.3 * (1 - horizon));
+            if (horizon > .61) visibility = ramp(.5 + 1.3 * (1 - horizon));
           }
           const bounce = .16 * slope2 + .05 * z * (z - 1);
           flat = lightIndex(beam);
-          index = lightIndex(beam * Math.max(0, direct + bounce));
+          index = lightIndex(beam * Math.max(0, direct * visibility + bounce));
         }
         let sky = z * (1 - z) - 2.6 * slope2;
         if (nearRocks && Math.abs(x - rock.x) < 3.6 * rock.r) {
           sky += skyRelief(lamp.stones, x, y, gx, gy);
         }
-        // Only give the visitor's cuts extra definition in shadow. Leave
-        // the original sweeps and rings at their natural sky exposure.
-        if (this.owner[k] && beam < .032) {
-          const shade = ramp(1 - beam / .032);
-          sky += lamp.shadowContrast * shade * (15 * z + 5 * gx + 8 * gy);
+        // Sky exposure separates the crests from the troughs. Only a
+        // visible lamp favours one wall, even at the edge of its pool.
+        let reflection = 0;
+        if (beam < DIM_BEAM) {
+          const shade = ramp(1 - beam / DIM_BEAM);
+          const wall = beam > 0 ? visibility * ramp(beam / .004) * facing / Math.sqrt(1 + radius2) : 0;
+          sky += lamp.shadowContrast * shade * (14 * z + 9 * wall);
+        } else if (slope2 > 0) {
+          reflection = 12 * visibility * ramp((beam - DIM_BEAM) / .22) * quartzReflection(radius2, facing, slope2);
         }
         // Keep the high-frequency grain near its measured contrast. Scaling
         // it by the lamp brightness would clip the quartz to white.
-        data[i] = exposure[index] + tint[flat] + sky + (tex[t] - 224) * .36;
-        data[i + 1] = exposure[index + 1] + tint[flat + 1] + sky + (tex[t + 1] - 215) * .36;
-        data[i + 2] = exposure[index + 2] + tint[flat + 2] + sky + (tex[t + 2] - 196) * .36;
+        data[i] = exposure[index] + tint[flat] + sky + reflection + (tex[t] - 224) * .36;
+        data[i + 1] = exposure[index + 1] + tint[flat + 1] + sky + .84 * reflection + (tex[t + 1] - 215) * .36;
+        data[i + 2] = exposure[index + 2] + tint[flat + 2] + sky + .62 * reflection + (tex[t + 2] - 196) * .36;
       }
     }
   }

@@ -39,6 +39,7 @@ body:has(.pond-page) { background: var(--water); }
   inset: var(--shallows-top) 0 auto;
   aspect-ratio: 1440 / 256;
   background: url(/garden/shallows.webp) top / 100% 300% no-repeat;
+  filter: blur(.14vw);
   opacity: .8;
 }
 .still-shallows::after { background-position: center; opacity: 0; }
@@ -286,8 +287,10 @@ button { cursor: pointer; }
   .project-card .project-shots { margin-top: 0; }
 }
 .project-shot, .expand-shot { display: grid; min-width: 0; }
-.project-shot > img, .expand-shot > img {
+.project-shot picture { display: contents; border-radius: inherit; }
+.project-shot > picture > img, .expand-shot > img {
   grid-area: 1 / 1;
+  min-width: 0;
   width: 100%;
   height: auto;
   border-radius: inherit;
@@ -302,7 +305,7 @@ button { cursor: pointer; }
   cursor: zoom-in;
   transform-origin: top left;
 }
-.expand-shot svg, .shot-dialog button {
+.expand-shot > svg, .shot-dialog button {
   position: absolute;
   right: 12px;
   top: 12px;
@@ -310,8 +313,8 @@ button { cursor: pointer; }
   background: #101e22cc;
   border-radius: 50%;
 }
-.expand-shot svg { width: 32px; height: 32px; padding: 6px; opacity: 0; }
-.expand-shot:is(:hover, :focus-visible) svg { opacity: 1; }
+.expand-shot > svg { width: 32px; height: 32px; padding: 6px; opacity: 0; }
+.expand-shot:is(:hover, :focus-visible) > svg { opacity: 1; }
 html:has(.shot-dialog[open]) { overflow: hidden; }
 .shot-dialog {
   margin: auto;
@@ -486,9 +489,14 @@ footer.site-frame {
 /* Opacity alone still downloads a hidden background. Keep the boxes in
    place so the first lantern fade uses the same transition as every other. */
 :root:not([data-night]) .garden:not([data-both-lights]) .moonlit,
-[data-night] .garden:not([data-both-lights]) :is(.sunlit, .sun-shadow),
+[data-night] .garden:not([data-both-lights]) .sunlit,
 [data-night] .garden:not([data-both-lights])::before {
-  background-image: none !important;
+  background-image: none;
+}
+/* Keep the animated branch's full painted bounds. Removing its shadow
+   layer altogether shifts the sampling of the blossoms as they rotate. */
+[data-night] .garden:not([data-both-lights]) .blossoms .sun-shadow {
+  background-image: linear-gradient(transparent, transparent) !important;
 }
 .lantern-hint {
   position: absolute;

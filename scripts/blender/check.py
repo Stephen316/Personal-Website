@@ -6,7 +6,7 @@ import zipfile
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt, label
+from scipy.ndimage import binary_erosion, distance_transform_edt, label
 
 root=Path('design/garden')
 manifest=json.loads((root/'manifest.json').read_text())
@@ -72,7 +72,15 @@ for name in ('moss-west','moss-middle','moss-east'):
     offset=tuple(round(2*(c-b)+d-s) for c,b,d,s in
                  zip(part['center'],dry['center'],dry['size'],part['size']))
     plants.paste(255,(*offset,offset[0]+alpha.width,offset[1]+alpha.height),alpha)
-visible=(np.asarray(plants)>127)&(np.asarray(crowns)<128)
+# The rake and the rendered bank share this edge. The fade may be steeper
+# at the rim of a pebble, but most of the strip needs a soft transition.
+fringe=Image.open('public/garden/bank-edge.webp').getchannel('A')
+assert list(fringe.size)==dry['size'], 'Misaligned bank mask'
+opacity=np.asarray(fringe)
+assert not opacity[0].any() and (opacity[-1]==255).all(), 'Inverted or incomplete bank mask'
+soft=((opacity>24)&(opacity<231)).sum(axis=0)
+assert soft.min()>0 and np.mean(soft>=2)>.9, 'Hard cut along the sand-side edge'
+visible=(np.asarray(plants)>127)&(np.asarray(crowns)<128)&(np.asarray(fringe.resize(crowns.size))>127)
 left=round(dry['size'][0]-2*dry['center'][0])
 areas=[int(a.sum()/4) for a in np.split(visible[:,left:left+2880],12,axis=1)]
 print('Exposed moss across twelve 1.2 m sections (cm2)',areas)
@@ -90,7 +98,12 @@ top=round(2*(sheet['topLeft'][1]-wet['center'][1]+wet['size'][1]/2))
 tips=crowns.crop((left,top,left+2880,top+512)).resize((1440,256),Image.Resampling.LANCZOS)
 exposed=np.asarray(tips)>127
 underwater=np.asarray(shallow.getchannel('A'))[:256]>80
-stones,count=label(exposed | underwater)
+footprint=exposed | underwater
+# Past the gravel lip, a projecting stone must meet the water through
+# its submerged sides. A dry silhouette against open water looks afloat.
+edge=footprint & ~binary_erosion(footprint,border_value=1)
+assert not (edge & (distance>12) & ~underwater).any(), 'Dry stone edge over open water'
+stones,count=label(footprint)
 area=np.bincount(stones.ravel())
 caps=np.bincount(stones[exposed],minlength=count+1)
 centres=np.bincount(stones.ravel(),weights=distance.ravel())/area

@@ -128,15 +128,54 @@ test("quick rake passes stay visible in shadow without changing the lantern pool
   }
 });
 
-test("the original grooves keep their night shading on load and after reset", () => {
+test("shore grooves and a fresh pass share a profile and reflect the same light", () => {
+  for (const pitch of [10, 14.04]) {
+    const preset = flat(pitch), drawn = flat(pitch);
+    preset.rakeShore(() => 160 - 3 * pitch, () => 340, pitch);
+    drawn.beginStroke(40, 160);
+    drawn.extendStroke([{ x: 680, y: 160, load: 1 }], 7, pitch);
+    drawn.endStroke();
+    for (let y = 140; y <= 180; y++) {
+      assert.ok(Math.abs(at(preset, 360, y) - at(drawn, 360, y)) < 1e-6);
+    }
+    const region = { x: 80, y: 155, w: 560, h: 11 };
+    const a = pixels(preset), b = pixels(drawn);
+    const litWall = y => {
+      const lamp = createSandLamp({ x: 360, y, height: 60 }, [], null);
+      preset.shade(a, region, lamp);
+      drawn.shade(b, region, lamp);
+      assert.deepEqual(a.data, b.data);
+      const green = row => a.data[4 * (row * preset.w + 360) + 1];
+      return green(162) - green(158);
+    };
+    assert.ok(litWall(90) > 15);
+    assert.ok(litWall(230) < -15);
+    assert.ok(litWall(-60) > 5);
+    assert.ok(litWall(380) < -5);
+    assert.equal(litWall(-260), 0);
+    preset.shade(a, region);
+    drawn.shade(b, region);
+    assert.deepEqual(a.data, b.data);
+  }
+});
+
+test("the stone rings match a full-depth pass and reset restores their shading", () => {
   const bed = flat();
   const lamp = createSandLamp({ x: 660, y: 160, height: 45 }, [], null);
-  const reset = () => bed.rakeGarden([{ x: 220, y: 160, r: 60, aspect: 1 }], 14.04, 310);
+  const stone = { x: 220, y: 160, r: 80, aspect: 1 };
+  const reset = () => bed.rakeGarden([stone], 14.04, 310);
   const img = pixels(bed), reference = pixels(bed);
   reset();
-  bed.shade(reference, full(bed), { ...lamp, shadowContrast: 0 });
-  bed.shade(img, full(bed), lamp);
-  assert.deepEqual(img.data, reference.data);
+  bed.shade(reference, full(bed), lamp);
+  const centre = stone.x + 1.07 * stone.r + 2 * 14.04;
+  bed.beginStroke(centre, 40);
+  bed.extendStroke([{ x: centre, y: 280, load: 1 }], 7, 14.04);
+  bed.endStroke();
+  bed.shade(img, { x: 320, y: 160, w: 28, h: 1 }, lamp);
+  for (let x = 320; x < 348; x++) {
+    const i = 4 * (160 * bed.w + x);
+    assert.deepEqual(img.data.subarray(i, i + 4), reference.data.subarray(i, i + 4));
+  }
   rake([[40, 160, 0], [400, 160, 250]], bed);
   reset();
   bed.shade(img, full(bed), lamp);

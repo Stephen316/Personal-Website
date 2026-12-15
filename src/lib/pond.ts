@@ -701,21 +701,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   const mesh = fieldProg ? meshProg : null;
   const field = mesh ? fieldProg : null;
   const caustics = gl && !mesh ? program(gl, CAUSTICS) : null;
-  if (!gl || !bake || !composite || (!mesh && !caustics)) {
-    // Keep the submerged part of the stones in the CSS pond as well.
-    // The same atlas is stationary here, with no simulation or ripples.
-    const floor = canvas.parentElement;
-    if (!edge || !floor) return () => {};
-    const place = () => floor.style.setProperty("--shallows-top", `${edge.base() - 80 * floor.clientWidth / 1440}px`);
-    floor.classList.add("still-shallows");
-    place();
-    addEventListener("resize", place);
-    return () => {
-      removeEventListener("resize", place);
-      floor.classList.remove("still-shallows");
-      floor.style.removeProperty("--shallows-top");
-    };
-  }
+  if (!gl || !bake || !composite || (!mesh && !caustics)) return;
   const simFormat = mesh && motion === "full" ? floatFormat(gl) : null;
   const simStep = simFormat && program(gl, SIM_STEP);
   const simSlope = simFormat && program(gl, SIM_SLOPE);
@@ -727,7 +713,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
 
   const koi = program(gl, KOI_FRAG, KOI_VERT);
   const koiLayer = program(gl, KOI_LAYER);
-  if (!koi || !koiLayer) return () => {};
+  if (!koi || !koiLayer) return;
   // Without these the composite draws straight onto the page, unbloomed.
   const bloomExtract = program(gl, BLOOM_EXTRACT);
   const bloomBlur = program(gl, BLOOM_BLUR);
@@ -1159,9 +1145,10 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   };
   layout();
   addEventListener("resize", onResize);
-  // Content height changes (fonts, cards) move the bottom of the page.
-  const ro = new ResizeObserver(() => {
-    if (!view.fixed) onResize();
+  // Ignore the initial observation when layout already sized every buffer.
+  // Fonts and cards can still move the bottom of the garden afterwards.
+  const ro = new ResizeObserver(([entry]) => {
+    if (!view.fixed && Math.round(entry.contentRect.height) !== top0 + pondH) onResize();
   });
   ro.observe(document.body);
 
@@ -1506,14 +1493,17 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   // Starts the loop again, or, while paused, draws one frozen frame. A
   // declaration, so the atlas loader above can call it once it's loaded.
   function wake() {
-    if (raf) return;
+    if (stopped || raf || (!view.fixed && edge && scrollY + vh <= top0)) return;
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }
+  const onScroll = () => {
+    if (!view.fixed) wake();
+  };
   view.wake = wake;
   wake();
   addEventListener("focus", wake);
-  addEventListener("scroll", wake, { passive: true });
+  addEventListener("scroll", onScroll, { passive: true });
   document.addEventListener("visibilitychange", wake);
   return () => {
     stopped = true;
@@ -1526,7 +1516,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     ro.disconnect();
     removeEventListener("resize", onResize);
     removeEventListener("focus", wake);
-    removeEventListener("scroll", wake);
+    removeEventListener("scroll", onScroll);
     document.removeEventListener("visibilitychange", wake);
   };
 }

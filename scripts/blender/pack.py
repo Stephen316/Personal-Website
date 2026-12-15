@@ -94,7 +94,7 @@ def crown_offsets(name,item,elevation,level):
         offsets[i]=level-np.quantile(face,submerged)
     return offsets[owner]
 
-def surface_depth(box,target,level):
+def surface_depth(box,target,level,distance):
     """Reassemble the nearest stone surface, resolving group overlaps in Z."""
     x,y,w,h=box
     z=np.full((3*h,3*w),-1,dtype=np.float32)
@@ -118,7 +118,17 @@ def surface_depth(box,target,level):
     # Give partially covered edge pixels the local surface height.
     missing=z==-1
     z[missing]=maximum_filter(z,size=5)[missing]
-    return level-np.asarray(Image.fromarray(z).resize(target,Image.Resampling.NEAREST))
+    depth=level-np.asarray(Image.fromarray(z).resize(target,Image.Resampling.NEAREST))
+
+    # The overhead camera misses the sides beneath an overhang. Turn the
+    # outer silhouette down into the water, leaving stone-on-stone seams
+    # alone. The mesh maps have three samples per centimetre.
+    inset=distance_transform_edt(~missing,sampling=1/3).astype(np.float32)
+    inset=np.asarray(Image.fromarray(inset).resize(target,Image.Resampling.BILINEAR))
+    # The broad stones at the lip need a wider submerged foot than the
+    # small tips farther out. Drop 8 mm per cm across that foot.
+    width=np.interp(distance,[0,10,22,33],[-1.5,2,5.5,1.5]).astype(np.float32)
+    return np.maximum(depth,.008*(width-inset))
 
 def individual_pebbles(name,item,archive):
     """Supply independent visible cutouts alongside the combined page asset."""
@@ -267,16 +277,16 @@ box=crop['box']
 target=tuple(2*n for n in box[2:])
 combined={'center':box[:2],'size':box[2:],'anchor':box[2:]}
 distance=shore_distance(target,box)
-depth=surface_depth(box,target,crop['level'])
+depth=surface_depth(box,target,crop['level'],distance)
 immersed=smooth(-.004,.006,depth)*smooth(-1,4,distance)
 # Retain a little fixed stone detail through the first 25 mm of water so
 # the refracted sides meet the stationary crown even when a ripple passes.
 film=smooth(-.004,.007,depth)*(1-smooth(.008,.025,depth))*smooth(6,15,distance)
-# A damp rim with a thin reflection on the side facing the upper-left sky.
+# Even the shaded side catches a fine reflection at the waterline.
 lip=gaussian_filter(immersed,1.15)
 dy,dx=np.gradient(lip)
 rim=4*lip*(1-lip)*smooth(8,19,distance)
-gleam=np.clip(-1.7*dx-2.7*dy,0,1)*rim
+gleam=np.clip(-1.7*dx-2.7*dy,.22*rim,1)*rim
 wet={}
 coverage=None
 for mode in ('day','night','grey','shadow'):
@@ -294,9 +304,11 @@ for mode in ('day','night','grey','shadow'):
         canvas=source.convert('RGBA').resize(target,Image.Resampling.LANCZOS)
         if coverage is None:
             raw=np.asarray(canvas.getchannel('A'))
-            coverage=Image.fromarray(np.uint8(raw*(1-immersed*(1-.38*film))))
+            coverage=Image.fromarray(np.uint8(raw*(1-immersed*(1-.46*film))))
             transmission=np.exp(-5.4*np.maximum(0,depth))*(1-smooth(64,92,distance))
-            submerged_alpha=Image.fromarray(np.uint8(raw*transmission*smooth(-.014,.003,depth)*smooth(-2,2,distance)))
+            # Continue the refracted stone under the rim so ripples cannot
+            # pull a strip of open water between the two layers.
+            submerged_alpha=Image.fromarray(np.uint8(raw*transmission*smooth(-.028,.002,depth)*smooth(-2,2,distance)))
         wet[mode]=canvas.copy()
         wet[mode].putalpha(submerged_alpha)
         sky=[40,76,108] if mode=='night' else [168,194,190]

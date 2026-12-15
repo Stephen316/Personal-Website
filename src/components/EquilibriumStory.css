@@ -1,4 +1,5 @@
 .equilibrium-screen, .equilibrium-zoom {
+  --position: 0;
   display: block;
   position: relative;
   border-radius: inherit;
@@ -10,12 +11,11 @@
 }
 .project-shot:has(.equilibrium-screen[data-playing="portrait"]) { --eq-ratio: calc(420 / 750); }
 .equilibrium-zoom { width: min(1424px, 96vw, 96dvh * var(--eq-ratio)); }
-.equilibrium-animation { display: none; }
 
 /* Keep the track long enough for native scroll restoration before hydration.
    The card, route transition and static fallback stay at poster height. */
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  .pond-page .project-shot:has(.equilibrium-screen:not([data-playing], [data-failed])) {
+  .pond-page .project-shot:has(.equilibrium-screen:not([data-playing])) {
     display: block;
     width: min(100%, 94svh * var(--eq-ratio));
     margin-inline: auto;
@@ -36,6 +36,8 @@
   top: calc((100svh - 100cqw / var(--eq-ratio)) / 2);
   width: 100%;
 }
+/* Leave the preview's navigation clear when the zoom control appears. */
+.expand-shot:has(> .equilibrium-screen[data-playing]) > svg { top: calc(10% + 6px); }
 .project-shot:has(> .expand-shot > .equilibrium-screen[data-playing])::after,
 dialog:has(> .equilibrium-zoom[data-playing])::after {
   content: "";
@@ -43,115 +45,304 @@ dialog:has(> .equilibrium-zoom[data-playing])::after {
   aspect-ratio: var(--eq-ratio) / var(--eq-distance);
 }
 dialog:has(> .equilibrium-zoom[data-playing]) {
-  max-height: min(910px, 96vw / var(--eq-ratio), 96dvh);
+  max-height: min(1424px / var(--eq-ratio), 96vw / var(--eq-ratio), 96dvh);
   scrollbar-width: none;
   overscroll-behavior: contain;
 }
 .equilibrium-zoom[data-playing] { position: sticky; top: 0; }
+:is(.equilibrium-screen, .equilibrium-zoom)[data-playing] { aspect-ratio: var(--eq-ratio); }
+:is(.equilibrium-screen, .equilibrium-zoom)[data-playing] img { position: absolute; opacity: 0; }
 
-[data-playing] > .equilibrium-animation {
+/* Scale the site's 1424 × 910 layout to this preview, including on the card. */
+.equilibrium-animation {
   display: block;
   position: absolute;
   inset: 0;
   overflow: clip;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(transparent 7.47%, #0e1b2a 7.47%);
+  background: #0e1b2a;
+  color: #f4fafd;
+  text-shadow: none;
+  text-align: left;
+  font-weight: 400;
+  line-height: 1.6;
   container-type: inline-size;
 }
-.equilibrium-animation span {
+.equilibrium-animation > span {
+  --px: calc(100cqw / 1424);
   position: absolute;
   inset: 0;
+  letter-spacing: calc(-.204 * var(--px));
 }
-.equilibrium-animation > span { --px: calc(100cqw / 1424); }
-
-/* The first 150 pixels of the sprite hold the wordmark and scroll cue. */
+.equilibrium-header {
+  display: flex;
+  align-items: center;
+  padding-inline: calc(32 * var(--px));
+  height: calc(68 * var(--px));
+  gap: calc(30 * var(--px));
+  border-bottom: 1px solid #2e4354;
+  color: #dce4eb;
+  background: radial-gradient(circle at 78% -50%, #4196cc2e, transparent 42%),
+    linear-gradient(135deg, #081625, #0e2639);
+  font-size: calc(13.12 * var(--px));
+}
+.equilibrium-header::before {
+  content: "";
+  margin-right: auto;
+  width: calc(54 * var(--px));
+  aspect-ratio: 1;
+  background: url("../content/screenshots/equilibrium-mark.png") center / contain no-repeat;
+}
 .equilibrium-intro {
+  display: grid;
+  place-items: center;
   background: #06121e;
   opacity: clamp(0, (0.63 - var(--position)) * 4, 1);
 }
 [data-entered] .equilibrium-plan {
+  position: absolute;
+  inset: 0;
   background: url("../content/screenshots/equilibrium-plan.svg") center / cover no-repeat;
   opacity: clamp(0, (0.45 - var(--position)) * 3.2, 1);
   scale: calc(1 - min(0.035, var(--position) * 0.1));
 }
 .equilibrium-wordmark, .equilibrium-cue {
-  opacity: clamp(0, (0.45 - var(--position)) * 5, 1);
-  background: var(--art) 0 calc(380 * var(--px)) / 100% auto no-repeat;
+  opacity: clamp(0, (0.4 - var(--position)) * 5, 1);
 }
 .equilibrium-wordmark {
-  clip-path: inset(calc(380 * var(--px)) 15%);
   --exit: clamp(0, (var(--position) - 0.2) * 5, 1);
-  transform: translateY(calc(-7% * var(--exit))) scale(calc(1 - 0.14 * var(--exit)));
+  transform: translateY(calc(-63.7 * var(--px) * var(--exit))) scale(calc(1 - 0.14 * var(--exit)));
+  font-size: calc(96 * var(--px));
+  line-height: 1;
+  letter-spacing: .02em;
+  text-align: center;
+}
+.equilibrium-wordmark > span {
+  display: block;
+  margin-top: calc(8 * var(--px));
+  color: #8fa3b2;
+  font-size: calc(15.2 * var(--px));
+  letter-spacing: .04em;
+  line-height: 1.2;
 }
 .equilibrium-cue {
-  background-position: calc(675 * var(--px)) calc(850 * var(--px));
-  clip-path: inset(calc(850 * var(--px)) calc(675 * var(--px)) calc(20 * var(--px)));
+  position: absolute;
+  bottom: calc(34 * var(--px));
+  font: calc(10 * var(--px)) ui-monospace, monospace;
+  color: #768a99;
+  letter-spacing: .14em;
+  text-transform: uppercase;
 }
 
-/* The poster supplies the fixed header. The five 630px rows below the
-   introduction each have an independent copy column, model and readout. */
 .equilibrium-journey {
-  background: #0e1b2a;
   clip-path: inset(calc(68 * var(--px)) 0 0);
   opacity: clamp(0, (var(--position) - 0.25) * 4, 1);
 }
-.equilibrium-journey > span > span {
-  background: var(--art) 0 calc(-1 * var(--row) * var(--px)) / 100% auto no-repeat;
-  height: calc(630 * var(--px));
-  opacity: 0;
-}
-.equilibrium-journey > [data-active] > span { opacity: 1; }
 .equilibrium-copy {
-  clip-path: inset(0 calc(804 * var(--px)) 0 0);
-  transform: translateY(calc((160 + 910 * (var(--centre) - var(--position))) * var(--px)));
+  position: absolute;
+  left: calc(32 * var(--px));
+  top: 50%;
+  width: calc(566 * var(--px));
+  --travel: calc(910 * (var(--centre) - var(--position)));
+  transform: translateY(calc(-50% + var(--travel) * var(--px)));
+  color: #aeb9c3;
+  font-size: calc(16.64 * var(--px));
+  opacity: 0;
   transition: opacity 380ms cubic-bezier(.2, .7, .2, 1);
 }
-.equilibrium-building, .equilibrium-readout {
-  transform: translateY(calc((210 + max(0, 842 - 910 * var(--position))) * var(--px)));
-  transition: opacity 160ms ease;
+.equilibrium-copy[data-active] { opacity: 1; }
+.equilibrium-copy > strong {
+  display: block;
+  margin-bottom: calc(24 * var(--px));
+  color: #f4fafd;
+  font-size: calc(47 * var(--px));
+  font-weight: 500;
+  letter-spacing: -.05em;
+  line-height: 1;
 }
-.equilibrium-building { clip-path: inset(0 0 calc(80 * var(--px)) calc(620 * var(--px))); }
-.equilibrium-readout {
-  clip-path: inset(calc(550 * var(--px)) 0 0 calc(620 * var(--px)));
-  transition-duration: 220ms;
+.equilibrium-copy:first-child {
+  top: calc(475 * var(--px));
+  color: #b3c3cf;
+  font-size: calc(17.8 * var(--px));
+  line-height: 1.55;
+}
+.equilibrium-copy:first-child > strong {
+  margin-block: calc(20 * var(--px)) calc(34 * var(--px));
+  font-size: calc(91.14 * var(--px));
+  letter-spacing: -.07em;
+  line-height: .92;
+}
+.equilibrium-copy strong span { color: #8296a6; }
+.equilibrium-label { font-size: calc(13.12 * var(--px)); color: #78d6ff; letter-spacing: .01em; }
+.equilibrium-action {
+  display: block;
+  width: fit-content;
+  margin-top: calc(34 * var(--px));
+  padding: calc(13 * var(--px)) calc(20 * var(--px));
+  border-radius: calc(4 * var(--px));
+  font-weight: 600;
+  font-size: calc(14.08 * var(--px));
+  color: #0e1b2a;
+  background: #78d6ff;
 }
 
-/* The phone capture stacks the tower above the text. Keep its header and
-   readout fixed as the descriptions move through the lower half. */
-:is(.equilibrium-screen, .equilibrium-zoom)[data-playing="portrait"] {
-  aspect-ratio: var(--eq-ratio);
+/* Once the tower arrives, its base stays fixed while the floors rise. */
+.equilibrium-stage {
+  position: absolute;
+  top: calc(185 * var(--px));
+  left: calc(642 * var(--px));
+  width: calc(730 * var(--px));
+  transform: translateY(calc(max(0, 842 - 910 * var(--position)) * var(--px)));
 }
-:is(.equilibrium-screen, .equilibrium-zoom)[data-playing="portrait"] > img { position: absolute; opacity: 0; }
+.equilibrium-building { display: block; width: 100%; }
+.equilibrium-readout {
+  display: grid;
+  position: absolute;
+  top: calc(614 * var(--px));
+  transform: translateY(-50%);
+  width: 100%;
+  grid-template-columns: .42fr 1fr;
+  gap: calc(20 * var(--px));
+  align-items: center;
+  color: #7f8d98;
+  font-size: calc(11.52 * var(--px));
+}
+.equilibrium-readout > span {
+  display: flex;
+  align-items: baseline;
+  gap: calc(16 * var(--px));
+  color: #94a1ad;
+  animation: equilibrium-readout-in 220ms ease both;
+}
+.equilibrium-readout strong { color: #f4fafd; font-weight: 500; font-size: calc(20.8 * var(--px)); }
+@keyframes equilibrium-readout-in { from { opacity: 0; } }
+
+/* The phone layout puts the same model and readout above the descriptions. */
 [data-playing="portrait"] .equilibrium-animation {
-  background: #0e1b2a;
   & > span { --px: calc(100cqw / 420); }
-  &::before {
+  .equilibrium-header { padding-inline: calc(16 * var(--px)); }
+  .equilibrium-header::after {
     content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: calc(68 * 100cqw / 420);
-    background: var(--art) 0 calc(-80 * 100cqw / 420) / 100% auto no-repeat;
+    width: calc(23 * var(--px));
+    height: calc(9 * var(--px));
+    border-block: 1px solid;
+    margin-right: calc(10 * var(--px));
   }
-  .equilibrium-wordmark {
-    background-position: 0 calc(335 * var(--px));
-    clip-path: inset(calc(335 * var(--px)) 18%);
+  .equilibrium-wordmark { font-size: calc(32 * var(--px)); }
+  .equilibrium-wordmark > span { font-size: calc(11.52 * var(--px)); }
+  .equilibrium-cue { bottom: calc(24 * var(--px)); }
+  .equilibrium-stage {
+    top: calc(80 * var(--px));
+    left: calc(8 * var(--px));
+    width: calc(404 * var(--px));
+    transform: translateY(calc(max(0, 682 - 750 * var(--position)) * var(--px)));
   }
-  .equilibrium-cue {
-    background-position: calc(176 * var(--px)) calc(700 * var(--px));
-    clip-path: inset(calc(700 * var(--px)) calc(176 * var(--px)) calc(10 * var(--px)));
+  .equilibrium-building { height: calc(210 * var(--px)); }
+  .equilibrium-building * { vector-effect: non-scaling-stroke; }
+  .level-callout path, .level-callout text, .equilibrium-label { display: none; }
+  .equilibrium-readout {
+    top: calc(239 * var(--px));
+    left: calc(12 * var(--px));
+    width: calc(380 * var(--px));
+    grid-template-columns: 1fr;
+    font-size: calc(10.56 * var(--px));
+    gap: calc(4 * var(--px));
   }
+  .equilibrium-readout > span { gap: calc(10 * var(--px)); }
+  .equilibrium-readout strong { font-size: calc(16.8 * var(--px)); }
   .equilibrium-copy {
-    clip-path: inset(calc(270 * var(--px)) 0 0);
+    top: calc(535 * var(--px));
+    left: calc(22 * var(--px));
+    width: calc(376 * var(--px));
     --travel: clamp(-40, 200 * (var(--centre) - var(--position)), 72);
-    transform: translateY(calc((80 + var(--travel)) * var(--px)));
   }
-  .equilibrium-journey > span:first-child .equilibrium-copy {
+  .equilibrium-copy > strong { font-size: calc(40 * var(--px)); }
+  .equilibrium-copy:first-child {
     --travel: max(0, 750 - 750 * var(--position));
+    font-size: calc(15.04 * var(--px));
+    line-height: 1.4;
   }
-  .equilibrium-building, .equilibrium-readout {
-    transform: translateY(calc((80 + max(0, 682 - 750 * var(--position))) * var(--px)));
+  .equilibrium-copy:first-child > strong {
+    margin-block: 0 calc(14 * var(--px));
+    font-size: calc(46.75 * var(--px));
   }
-  .equilibrium-building { clip-path: inset(0 0 calc(420 * var(--px))); }
-  .equilibrium-readout { clip-path: inset(calc(210 * var(--px)) 0 calc(360 * var(--px))); }
+  .equilibrium-action {
+    margin-top: calc(12 * var(--px));
+    padding: calc(11 * var(--px)) calc(14 * var(--px));
+  }
+}
+
+/* The floor shells and overlays share their scroll transforms. Only colour
+   and opacity ease between states, so changing direction never lags. */
+.equilibrium-building {
+  --accent: #78d6ff;
+  .building-site { fill: #0b1821; stroke: #435866; stroke-width: 1.1; }
+  .building-shadow { fill: #07131c; opacity: .74; }
+  .building-approach { fill: #132a37; stroke: #526a78; }
+  .building-level {
+    --side-fill: #13232e;
+    --front-fill: #192d39;
+    --window-fill: #294552;
+    --edge: #687d89;
+    --window-edge: #718996;
+    opacity: .9;
+  }
+  .building-level, .building-overlay { transition: opacity 160ms ease; }
+  .building-level.is-passed { opacity: .58; }
+  .building-level.is-active {
+    --side-fill: #18313e;
+    --front-fill: #1d3947;
+    --window-fill: #315968;
+    --window-edge: #8fc6d4;
+    --window-opacity: .68;
+  }
+  .building-overlay { opacity: 0; }
+  .is-active { --edge: var(--accent); --entrance-edge: var(--accent); opacity: 1; }
+  .storey-side, .storey-front, .storey-edge {
+    fill: none;
+    stroke: var(--edge);
+    stroke-width: 1.35;
+    transition: fill 160ms ease, stroke 160ms ease;
+  }
+  .storey-side { fill: var(--side-fill); }
+  .storey-front { fill: var(--front-fill); }
+  .window-side, .window-front {
+    fill: var(--window-fill);
+    stroke: var(--window-edge);
+    opacity: var(--window-opacity, .84);
+    transition: fill 160ms ease, stroke 160ms ease, opacity 160ms ease;
+  }
+  .window-grid { fill: none; stroke: var(--window-edge); stroke-width: .9; }
+  .roof-top, .roof-side, .roof-front { stroke: var(--edge); stroke-width: 1.2; }
+  .roof-top { fill: #263945; }
+  .roof-side { fill: #111f2a; }
+  .roof-front { fill: #172936; }
+  .roof-unit { stroke: #8898a1; }
+  .roof-unit path:first-child { fill: #40515b; }
+  .roof-unit path:nth-child(2) { fill: #273740; }
+  .roof-unit path:nth-child(3) { fill: #1d2c35; }
+  .roof-unit path:last-child { fill: none; stroke: #9aa7ae; }
+  .floor-index {
+    fill: #788c98;
+    font: 500 11px ui-monospace, Consolas, monospace;
+    text-anchor: middle;
+    transition: fill 160ms ease;
+  }
+  .is-active .floor-index { fill: var(--accent); }
+  .entrance-threshold { fill: #344955; stroke: #8999a2; }
+  .entrance-surround { fill: #0c1720; stroke: var(--edge, #526775); }
+  .entrance-door { fill: #284756; stroke: var(--entrance-edge, #8798a1); }
+  .entrance-frame, .entrance-handles { fill: none; stroke: #a2afb5; }
+  .entrance-handles { stroke-width: 1.5; }
+  .floor-plane { fill: #18303d; stroke: var(--accent); stroke-width: 1.2; opacity: .92; }
+  .room-lines { fill: none; stroke: #66818f; }
+  .level-points circle { fill: #0e1b2a; stroke: var(--accent); stroke-width: 2; }
+  .level-signal path, .level-response, .level-control path { fill: none; stroke: #7c929e; stroke-width: 1.2; }
+  .level-signal rect { fill: #172c37; stroke: var(--accent); stroke-width: 1.2; }
+  .level-control rect, .level-control circle { fill: #162832; stroke: #7c929e; }
+  .level-callout circle { fill: var(--accent); }
+  .level-callout path { fill: none; stroke: var(--accent); }
+  .level-callout text { fill: #f4fafd; font-size: 14px; font-weight: 500; }
+  .level-callout tspan + tspan { fill: #8195a3; font-size: 12px; font-weight: 400; }
 }
