@@ -79,10 +79,10 @@
   inset: 0;
   pointer-events: none;
 }
-/* Carry the shade on the right farther into the garden. The sand stays
-   opaque across the join, then fades along the curve of the canopy. */
+/* Overlap the two sand surfaces. The daylight projection is shared, but
+   the lantern needs a wider falloff as the camera passes over it. */
 .about-sand {
-  --overlap: clamp(180px, 35dvh, 480px);
+  --overlap: clamp(115px, 22dvh, 260px);
   --join: calc(100% - var(--overlap));
   z-index: -1;
   isolation: isolate;
@@ -94,6 +94,19 @@
       #0003 calc(100% - .54 * var(--overlap)), transparent calc(100% - .36 * var(--overlap)));
 }
 .about-surface { bottom: var(--overlap); }
+/* The new rows span half a sand bed. Below them, repeat the original
+   projection at its garden scale so the overlapping sand has the same light. */
+:root:not([data-night]) .about-surface::after {
+  content: "";
+  --north: calc(var(--sand-height) / 2);
+  position: absolute;
+  inset: auto 0 calc(-1 * var(--overlap));
+  height: calc(var(--north) + var(--overlap));
+  background:
+    var(--canopy-north) 0 0 / 100% var(--north) no-repeat,
+    var(--canopy) 0 var(--north) / 100% var(--sand-height) no-repeat;
+  mix-blend-mode: multiply;
+}
 .garden-pan {
   position: fixed;
   inset: 0;
@@ -112,8 +125,9 @@
 }
 .about-sand::after {
   content: "";
-  background: url(/garden/canopy.webp) center / 100% 106% no-repeat;
+  background: var(--canopy) center / 100% 106% no-repeat;
   transform: scaleX(-1);
+  mask-image: linear-gradient(black 19%, transparent 55%);
   mix-blend-mode: multiply;
 }
 .about-stone { position: absolute; }
@@ -188,9 +202,11 @@
 }
 .sand-rings::after { transform: rotate(180deg); --near: #ffffefa8; --far: #67463417; }
 [data-night] .about-bio { color: #f0eee3; }
+[data-night] .about-sand { --overlap: clamp(180px, 35dvh, 480px); }
 [data-night] .about-quartz { filter: none; background: #001f45; }
 [data-night] .about-quartz::before { opacity: .36; }
 [data-night] .about-sand::after {
+  mask-image: none;
   background: radial-gradient(ellipse at 38% 36%, white 8%, #a6aec2 62%, #536781 100%);
 }
 [data-night] .about-stone::after { background-position: center, bottom, bottom; }
@@ -199,9 +215,6 @@
 [data-night] .about-pebble { --rock: url(/garden/pebble-moon.webp); }
 [data-night] .about-sand .petal { filter: brightness(.64) hue-rotate(-18deg) drop-shadow(1px 2px 1.2px #0a162b99); }
 [data-night] .sand-rings::before, [data-night] .sand-rings::after { opacity: .16; }
-@media (max-aspect-ratio: 4/5) {
-  .about-sand::after { background-image: url(/garden/canopy-portrait.webp); }
-}
 @media (width < 760px) {
   .about-page { padding-top: max(60px, 10dvh); }
   .about-profile { width: min(81vw, 420px); }

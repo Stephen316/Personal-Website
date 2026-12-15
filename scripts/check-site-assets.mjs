@@ -26,6 +26,24 @@ test("the name and up arrow link to About and the down arrow still links to Proj
   assert.match(about, /<a\b[^>]*href="\/#projects"/);
 });
 
+test("the About shadows extend both canopies without changing any garden pixels", async () => {
+  const raw = (file) => sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (const base of ["canopy", "canopy-portrait"]) {
+    const master = "design/garden/masters/" + base;
+    const original = await raw(master + ".png");
+    const extended = await raw(master + "-extended.png");
+    const north = await raw("out/garden/" + base + "-north.webp");
+    const { width, height } = original.info;
+    assert.deepEqual([north.info.width, north.info.height], [width, height / 2], base);
+    assert.deepEqual([extended.info.width, extended.info.height], [width, height + north.info.height], base);
+    assert.ok(extended.data.subarray(north.data.length).equals(original.data), base + " original");
+    // Only the added rows go through WebP compression. Allow a mean
+    // absolute difference of one intensity level per colour channel.
+    const error = north.data.reduce((sum, value, i) => sum + Math.abs(value - extended.data[i]), 0);
+    assert.ok(error < width * north.info.height * 3, base + " extension");
+  }
+});
+
 test("the opening garden preloads sand and leaves both shoreline exposures for later", () => {
   assert.match(home, /<link[^>]+rel="preload"[^>]+href="\/sand\.webp"/);
   const bank = home.match(/<img [^>]*data-src="\/shore\/[^>]+>/g);

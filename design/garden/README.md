@@ -55,6 +55,8 @@ Run `python scripts/blender/render.py --lantern-motion` to make an editable clos
 
 The [landscape](masters/canopy.png) and [portrait](masters/canopy-portrait.png) maps add soft tree shade across the full sand bed and bank. The export reads the blue channel of the packed garden panorama to separate leaves from sky. The `canopy` function in [pack.py](../../scripts/blender/pack.py) frames the foliage, softens the shadows and fades the map to white at the pond. The page multiplies this map over the garden beneath the controls. Warm, refracted sunlight continues into the shallow water and fades out with depth and at dusk.
 
+The pan to About continues those maps above the garden. The [wide extension](masters/canopy-extended.png) and [portrait extension](masters/canopy-portrait-extended.png) keep the entire original at the bottom. ImageGen supplied the new upper third. Only those added rows are exported as `-north.webp` strips using Sharp at quality 98 with smart subsampling. The overlap uses the existing garden WebP at the same scale. After a build, `node --test scripts/check-site-assets.mjs` verifies that the original pixels are identical and checks the compressed strips against the new rows.
+
 ## Suhama
 
 The [Kyoto Sento Imperial Palace pebble beach](https://kyoto-gosho.kunaicho.go.jp/en/garden-detail/4D47) informed the long bend and flattened stone shapes. The [Kyoto Imperial Palace garden](https://kyoto-gosho.kunaicho.go.jp/en/garden/2B2) informed the planting. The photographs serve as references only.

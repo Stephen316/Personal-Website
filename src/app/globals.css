@@ -87,16 +87,34 @@ button { cursor: pointer; }
   transform-origin: left;
 }
 .masthead nav a:is([aria-current], :hover, :focus-visible)::after { scale: 1; }
+/* Match sandHeight's client width, including when a scrollbar takes the
+   bed below the 760px breakpoint while the window is still wider. */
+.garden-viewport, .about-sand { container-type: inline-size; }
+.garden, .about-surface {
+  --garden-height: max(100dvh, 480px);
+  --sand-height: calc(var(--garden-height) + max(30dvh, 24cqw + 7dvh));
+}
+@container (width < 760px) {
+  .garden, .about-surface { --garden-height: max(100dvh, 680px); }
+}
+.garden, .about-sand {
+  --canopy: url(/garden/canopy.webp);
+  --canopy-north: url(/garden/canopy-north.webp);
+}
+@media (max-aspect-ratio: 4/5) {
+  .garden, .about-sand {
+    --canopy: url(/garden/canopy-portrait.webp);
+    --canopy-north: url(/garden/canopy-portrait-north.webp);
+  }
+}
 .garden {
   overflow-x: clip;
-  --garden-height: max(100dvh, 480px);
   --branch: min(45vw, 68vh);
   --lamp-width: clamp(80px, min(9.6vw, 15vh), 160px);
   --branch-offset: min(3vw, var(--branch) * .1);
   --lamp-x: min(90%, calc(100% - var(--lamp-width) * .86));
   --glow: calc(var(--lamp-width) * 6.963);
   --light-y: calc(var(--garden-height) * 302 / 900);
-  --sand-height: calc(var(--garden-height) + max(30dvh, 24vw + 7dvh));
   isolation: isolate;
 }
 .garden-sand { height: var(--sand-height); background: var(--sand); }
@@ -109,14 +127,8 @@ button { cursor: pointer; }
   height: var(--sand-height);
   z-index: -1;
   pointer-events: none;
-  background: url(/garden/canopy.webp) center / 100% 100% no-repeat;
-  /* Keep the shade under the trees and leave a sunlit path up to About. */
-  mask-image: radial-gradient(ellipse 50% 24% at 2% 2%, black 25%, transparent),
-    linear-gradient(transparent, black 24%);
+  background: var(--canopy) center / 100% 100% no-repeat;
   mix-blend-mode: multiply;
-}
-@media (max-aspect-ratio: 4/5) {
-  .garden::before { background-image: url(/garden/canopy-portrait.webp); }
 }
 .sand-grain { filter: contrast(.69) brightness(1.195) sepia(.06); }
 .hero {
@@ -196,10 +208,10 @@ button { cursor: pointer; }
   border: 1px solid #362e2280;
   border-radius: 50%;
 }
-/* Centre the arrows on their respective rows independently of the captions. */
+/* Centre the down arrow on the tool row independently of its caption. */
 .garden-tools .scroll-cue { bottom: calc(50% - var(--cue-size) / 2); }
 .about-cue {
-  top: calc(var(--masthead-padding) + 22px - var(--cue-size) / 2);
+  top: max(env(safe-area-inset-top), clamp(12px, 2dvh, 22px));
   grid-template-areas: "icon" "label";
   z-index: 2;
 }
@@ -258,7 +270,6 @@ button { cursor: pointer; }
 @media (width < 760px) {
   :root { --masthead-padding: max(env(safe-area-inset-top), 18px); }
   .garden {
-    --garden-height: max(100dvh, 680px);
     --branch: min(55vw, 30vh);
     --lamp-width: clamp(50px, 15vw, 86px);
     --lamp-x: 89%;
@@ -283,16 +294,16 @@ button { cursor: pointer; }
   .scroll-cue span { font-size: 20px; }
 }
 @media (width < 540px) {
-  /* Keep the About link on the same line as the navigation, above the branch. */
+  /* Keep the stacked cue clear of the links and the cherry branch. */
   .about-cue {
-    inset: var(--masthead-padding) var(--gutter) auto auto;
+    --cue-size: 32px;
+    inset: max(env(safe-area-inset-top), 9px) var(--gutter) auto auto;
     translate: none;
-    grid-template-areas: "label icon";
-    min-height: 44px;
-    font-size: 13px;
+    gap: 3px;
   }
-  .about-cue::before { display: none; }
+  .bough { top: max(8%, 64px); }
   .scroll-cue span { font: 500 13px/1.5 var(--font-geist-sans), sans-serif; letter-spacing: normal; }
+  .about-cue span { font-size: 12px; line-height: 1.2; }
   /* The rake label changes width when enabled. Use the actual space
      between the buttons to centre the Projects link. */
   .garden-tools { display: grid; grid-template-columns: auto 1fr auto; }
