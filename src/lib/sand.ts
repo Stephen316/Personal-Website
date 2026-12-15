@@ -199,6 +199,103 @@ function ramp(t: number) {
   return x * x * (3 - 2 * x);
 }
 
+// Uniform cubic B-spline, used both to round the hand-drawn path and to
+// sample distances between grid points without putting kinks in the sand.
+function spline(a: number, b: number, c: number, d: number, t: number) {
+  const u = 1 - t;
+  const u3 = u * u * u, t3 = t * t * t;
+  return (u3 * a + (4 - 6 * t * t + 3 * t3) * b + (4 - 6 * u * u + 3 * u3) * c + t3 * d) / 6;
+}
+
+// The inside tooth travels clockwise along the exposed shoulders. Each
+// section is anchored to its stone in units of the boulder's radius, as in
+// layoutStones. Bridge the slots that are too tight to turn the rake in.
+function stonePath([main, side, pebble]: Stone[]) {
+  const handles: Dir[] = [];
+  const around = (stone: Stone, points: [number, number][]) => {
+    for (const [x, y] of points) {
+      handles.push({ x: (stone.x - main.x) / main.r + x, y: (stone.y - main.y) / main.r + y });
+    }
+  };
+  around(main, [
+    [-.52, -1.13], [-.06, -1.25], [.18, -1.16], [.58, -.91], [.74, -.47],
+    [.94, -.21], [1.22, .13], [1, .40], [.63, .65], [.23, .66],
+    [-.04, .92], [-.21, 1.14], [-.48, 1.25],
+  ]);
+  if (pebble) around(pebble, [[.33, .24], [.23, .37], [-.26, .41], [-.33, .15], [-.42, -.17]]);
+  around(side, [
+    [.08, .49], [-.23, .41], [-.74, .40], [-.76, .08],
+    [-.45, -.23], [-.06, -.49], [.18, -.36], [.51, -.46],
+  ]);
+  around(main, [[-.97, -.32], [-.975, -.65], [-.96, -.87], [-.77, -1.01]]);
+
+  const path: Dir[] = [];
+  const n = handles.length, steps = 8;
+  for (let i = 0; i < n; i++) {
+    const a = handles[i], b = handles[(i + 1) % n], c = handles[(i + 2) % n], d = handles[(i + 3) % n];
+    for (let j = 0; j < steps; j++) {
+      const t = j / steps;
+      path.push({ x: spline(a.x, b.x, c.x, d.x, t), y: spline(a.y, b.y, c.y, d.y, t) });
+    }
+  }
+  return path;
+}
+
+// Measure perpendicular to the same loop for every tooth. At an inside
+// bend the two sweeps meet in a small crease instead of stretching apart.
+function pathDistance(path: Dir[], x: number, y: number) {
+  let best = Infinity;
+  let a = path[path.length - 1];
+  for (const b of path) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const px = x - a.x, py = y - a.y;
+    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy)));
+    const d2 = (px - t * dx) ** 2 + (py - t * dy) ** 2;
+    if (d2 < Math.abs(best)) best = px * dy > py * dx ? d2 : -d2;
+    a = b;
+  }
+  return Math.sign(best) * Math.sqrt(Math.abs(best));
+}
+
+// Sample the distance on a small grid once per layout. Interpolate one
+// column at a time in the same order as the background sweeps below.
+function stoneOutline(stones: Stone[], width: number) {
+  const [main, side] = stones;
+  if (!side) {
+    return (x: number) => (y: number) => {
+      const dx = x - main.x, dy = y - main.y;
+      const oval = Math.hypot(dx, dy / main.aspect);
+      return Math.hypot(dx, dy) * (1 - 1.07 * main.r / Math.max(oval, .001));
+    };
+  }
+
+  const path = stonePath(stones);
+  const scale = 15; // grid cells per boulder radius
+  const margin = Math.ceil(width / main.r * scale) + 2; // include spline neighbours
+  const xs = path.map(p => p.x * scale), ys = path.map(p => p.y * scale);
+  const left = Math.floor(Math.min(...xs)) - margin, top = Math.floor(Math.min(...ys)) - margin;
+  const w = Math.ceil(Math.max(...xs)) + margin - left + 1;
+  const h = Math.ceil(Math.max(...ys)) + margin - top + 1;
+  const rows = Array.from({ length: h }, (_, j) => Float32Array.from({ length: w }, (_, i) =>
+    pathDistance(path, (left + i) / scale, (top + j) / scale)));
+  const column = new Float32Array(h);
+  return (x: number) => {
+    const u = (x - main.x) / main.r * scale - left;
+    if (u < 1 || u >= w - 2) return null;
+    const i = Math.floor(u);
+    for (let j = 0; j < h; j++) {
+      const row = rows[j];
+      column[j] = spline(row[i - 1], row[i], row[i + 1], row[i + 2], u - i);
+    }
+    return (y: number) => {
+      const v = (y - main.y) / main.r * scale - top;
+      if (v < 1 || v >= h - 2) return Infinity;
+      const j = Math.floor(v);
+      return main.r * spline(column[j - 1], column[j], column[j + 1], column[j + 2], v - j);
+    };
+  };
+}
+
 // Smooth 1D value noise in [-1, 1]; each seed gives a different line.
 function noise(x: number, seed: number) {
   const i = Math.floor(x);
@@ -257,14 +354,13 @@ export class Sand {
     d.y1 = Math.max(d.y1, y1);
   }
 
-  // Start with gently sweeping parallel furrows. Merge the oval distances
-  // with a smooth minimum so one set of grooves flows around the whole group.
+  // Lay the broad sweeps first, then make one pass around the stones.
   rakeGarden(stones: Stone[], spacing: number, vh: number) {
     const { w, h, height } = this;
-    const [main, , pebble] = stones;
-    const width = Math.min(7 * spacing, main.r * 0.89);
-    const reach = 2.4 * main.r + width;
+    const width = Math.min(7 * spacing, stones[0].r * .89);
+    const outline = stoneOutline(stones, width);
     for (let x = 0; x < w; x++) {
+      const distanceAt = outline(x);
       const t = x / w;
       const sweep = vh * (0.89 + 0.06 * Math.cos(7.5 * t + 0.35) - 0.082 * t);
       const upper = vh * (0.11 + 0.085 * Math.cos(5.5 * t + 0.9));
@@ -281,26 +377,13 @@ export class Sand {
         const strength = Math.min(1, Math.max(0, 5.7 - Math.abs(v)));
         const i = y * w + x;
         height[i] = parallelGrooves(v, .08 + strength * (above ? .27 : .47));
-        if (Math.abs(x - main.x) > reach || Math.abs(y - main.y) > reach) continue;
-        let distance = Infinity;
-        for (const stone of stones) {
-          const dx = x - stone.x;
-          const dy = y - stone.y;
-          const radius = Math.sqrt(dx * dx + dy * dy);
-          const oval = Math.sqrt(dx * dx + dy * dy / (stone.aspect * stone.aspect));
-          const d = radius * (1 - 1.07 * stone.r / Math.max(oval, 0.001));
-          // Round the turn below the boulder over a wider arc so the
-          // furrows don't pinch as they pass the small lower pebble.
-          const blend = main.r * (stone === pebble ? 1.35 : .85);
-          const overlap = Math.max(0, blend - Math.abs(d - distance));
-          distance = Math.min(d, distance) - overlap * overlap / (4 * blend);
-        }
-        const fade = Math.max(0, Math.min(1, (width - distance) / spacing));
-        // Lift the inner teeth in the gap instead of repeating the
-        // profile backwards into the underside of the stones.
-        const lift = pebble ? ramp((y - main.y) / main.r) * ramp(-distance / spacing) : 0;
-        const ring = parallelGrooves(distance / spacing) * (1 - lift);
-        height[i] += (ring - height[i]) * fade;
+        if (!distanceAt) continue;
+        const distance = distanceAt(y);
+        if (distance >= width) continue;
+        // Only the innermost tooth's shoulder reaches inside the loop.
+        const u = distance / spacing;
+        const ring = u < 0 ? tineProfile(-u, tineRadius(1), true) : parallelGrooves(u);
+        height[i] += (ring - height[i]) * ramp((width - distance) / spacing);
       }
     }
     this.mark(0, 0, w - 1, h - 1);

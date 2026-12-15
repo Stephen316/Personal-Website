@@ -182,14 +182,46 @@ test("the stone rings match a full-depth pass and reset restores their shading",
   assert.deepEqual(img.data, reference.data);
 });
 
+function gardenStones(x, y, r) {
+  const stone = (dx, dy, scale, aspect) => ({ x: x + dx * r, y: y + dy * r, r: scale * r, aspect });
+  return [stone(0, 0, 1, 853 / 800), stone(-1.72, .42, .61, 303 / 520), stone(-.99, 1.31, .26, 291 / 280)];
+}
+
+test("the preset keeps the rake pitch through the upper turn and skips the gaps", () => {
+  for (const [pitch, r, teeth] of [[10, 54.6, 5], [14.04, 130.5, 7]]) {
+    const bed = flat(pitch);
+    const stones = gardenStones(460, 160, r);
+    const [main] = stones;
+    const reset = () => bed.rakeGarden(stones, pitch, 310);
+    reset();
+
+    // Cross the rake where it turns up the left shoulder of the boulder.
+    const y = Math.round(main.y - .81 * r);
+    const cuts = [];
+    for (let x = Math.round(main.x - .8 * r); x >= main.x - 1.78 * r; x--) {
+      const z = at(bed, x, y);
+      if (z < -.5 && z < at(bed, x - 1, y) && z <= at(bed, x + 1, y)) cuts.push(x);
+    }
+    assert.equal(cuts.length, teeth);
+    for (let i = 1; i < cuts.length; i++) {
+      assert.ok(Math.abs(cuts[i - 1] - cuts[i] - pitch) <= 1);
+    }
+    for (const [dx, dy] of [[-1.03, .22], [-1.04, .43], [-1.16, .85], [-1.19, .97], [-.84, 1.07]]) {
+      assert.equal(at(bed, Math.round(main.x + dx * r), Math.round(main.y + dy * r)), 0);
+    }
+    const preset = bed.height.slice();
+    rake([[50, y, 0], [600, y, 700]], bed, 1, pitch);
+    reset();
+    assert.deepEqual(bed.height, preset);
+  }
+});
+
 test("the preset rounds the lower pebble without curling up into the boulder gap", () => {
   for (const [pitch, r] of [[10, 54.6], [14.04, 130.5]]) {
     const bed = flat(pitch);
-    const stone = (dx, dy, scale, aspect) => ({
-      x: 390 + dx * r, y: 40 + dy * r, r: scale * r, aspect,
-    });
-    const main = stone(0, 0, 1, 853 / 800);
-    bed.rakeGarden([main, stone(-1.72, .42, .61, 303 / 520), stone(-.99, 1.31, .26, 291 / 280)], pitch, 310);
+    const stones = gardenStones(390, 40, r);
+    const [main] = stones;
+    bed.rakeGarden(stones, pitch, 310);
 
     // Sample the exposed wedge just to the right of the pebble. The
     // sand stays quiet here, with full-depth channels continuing below.
