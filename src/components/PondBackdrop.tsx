@@ -2,28 +2,44 @@
 
 import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
-import { startPond, type Pulse } from "@/lib/pond";
+import { startPond } from "@/lib/pond";
+import { shoreAmplitude, shoreAt, shoreBase } from "@/lib/shoreline";
 
-// Keep the same live canvas across the route change and the card flight.
-type Water = { canvas: HTMLCanvasElement; stop: () => void };
-let waiting: Water | null = null;
-
-export function takeWater(pulse?: Pulse): Water {
-  if (waiting) {
-    const water = waiting;
-    waiting = null;
-    return water;
-  }
+// React swaps the host on navigation. Move the same canvas and WebGL
+// simulation into the new host before the browser paints the next route.
+function createWater(host: HTMLElement, garden: boolean) {
+  const layer = document.createElement("div");
+  layer.className = "absolute inset-0";
   const canvas = document.createElement("canvas");
-  canvas.setAttribute("aria-hidden", "true");
-  canvas.className = "block size-full";
+  canvas.className = garden ? "absolute inset-x-0 top-0 w-full" : "block size-full";
+  layer.append(canvas);
+  host.append(layer);
+  const width = () => layer.clientWidth || innerWidth;
+  const shore = garden ? {
+    base: () => shoreBase(width(), innerHeight),
+    amp: () => shoreAmplitude(width()),
+    at: (x: number) => shoreAt(x, width(), innerHeight),
+  } : null;
+  const view = { fixed: !garden, top: 0 };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return { canvas, stop: startPond(canvas, null, reduced ? "still" : "calm", pulse) };
+  const stop = startPond(canvas, shore, reduced ? "still" : garden ? "full" : "calm", view);
+  return { layer, view, stop, hasShore: garden };
 }
 
-export function handOff(water: Water) {
-  waiting?.stop();
-  waiting = water;
+type Water = ReturnType<typeof createWater>;
+let waiting: Water | null = null;
+let gardenView: Water["view"] | null = null;
+
+// The first card can open with part of the bank still in view. Draw
+// water behind it while the garden foreground clears.
+export function pinPond() {
+  const view = gardenView;
+  if (!view) return;
+  view.top = Math.max(0, scrollY);
+  view.fixed = true;
+  return () => {
+    if (gardenView === view) view.fixed = false;
+  };
 }
 
 // Only an ordinary in-app return should bring the project back to its card.
@@ -50,27 +66,36 @@ export function AllProjects({ slug }: { slug: string }) {
   );
 }
 
-export function PondBackdrop() {
+export function PondBackdrop({ garden = false }: { garden?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    if (!waiting && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: "ease-out" });
+    const host = box.current!;
+    // A direct project visit starts with open water and has no bank to
+    // restore. Entering the garden then needs its own shoreline renderer.
+    if (garden && waiting && !waiting.hasShore) {
+      waiting.stop();
+      waiting = null;
     }
-    const water = takeWater();
-    el.append(water.canvas);
+    const water = waiting ?? createWater(host, garden);
+    waiting = null;
+    water.view.fixed = !garden;
+    if (garden) gardenView = water.view;
+    water.layer.style.top = garden ? "" : `-${water.view.top}px`;
+    if (water.layer.parentElement !== host) host.append(water.layer);
+
     return () => {
-      handOff(water);
+      if (garden) gardenView = null;
+      waiting = water;
       setTimeout(() => {
         if (waiting !== water) return;
         water.stop();
-        water.canvas.remove();
+        water.layer.remove();
         waiting = null;
       });
     };
-  }, []);
+  }, [garden]);
 
-  return <div ref={box} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-20" />;
+  const position = garden ? "pond-floor absolute" : "fixed";
+  return <div ref={box} aria-hidden="true" className={`${position} pointer-events-none inset-0 -z-20 overflow-hidden bg-water`} />;
 }

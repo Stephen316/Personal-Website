@@ -1,4 +1,4 @@
-import { gardenHeight, placePiece, WEB_SHORE } from "./shoreline";
+import { bankOutline, gardenHeight, placePiece, WEB_SHORE } from "./shoreline";
 import { Rake } from "./rake";
 import { drawReceiver, drawStone, grainTile, Sand, stoneBox, type SandTile, type Stone } from "./sand";
 
@@ -159,6 +159,11 @@ export function startGarden(
     c.height = bottom - top;
     const ctx = c.getContext("2d");
     if (!ctx) return;
+    ctx.beginPath();
+    for (const [x, y] of bankOutline(sand.w, innerHeight)) ctx.lineTo(x, y - top);
+    ctx.lineTo(c.width, c.height);
+    ctx.lineTo(0, c.height);
+    ctx.clip();
     shore.images.forEach((image, i) => {
       if (!image.complete || !image.naturalWidth) return;
       const r = pieces[i];

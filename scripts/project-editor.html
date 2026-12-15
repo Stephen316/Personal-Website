@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit projects</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #23392f; background: #f3f5ef; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  header { position: sticky; top: 0; background: #f3f5eff5; border-bottom: 1px solid #ccd5c8; padding: 18px max(20px, calc((100% - 880px)/2)); z-index: 1; }
+  h1 { margin: 0 0 8px; font-size: 26px; }
+  p { line-height: 1.5; }
+  header p { margin: 8px 0; }
+  main { max-width: 920px; padding: 24px 20px 70px; margin: auto; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 24px; }
+  a { color: #315d43; }
+  section { background: white; padding: 24px; border: 1px solid #d5ddcf; border-radius: 16px; margin-bottom: 24px; scroll-margin-top: 205px; }
+  h2 { margin-top: 0; }
+  label { display: block; font-weight: 600; margin-top: 18px; }
+  input, textarea { display: block; width: 100%; margin-top: 6px; border: 1px solid #b0bfaa; border-radius: 7px; background: #fcfdfb; padding: 11px; font: inherit; color: inherit; }
+  textarea { min-height: 100px; resize: vertical; line-height: 1.5; }
+  button { cursor: pointer; border: 0; border-radius: 8px; background: #315d43; color: white; font: inherit; padding: 10px 18px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  :focus-visible { outline: 3px solid #bf8a43; outline-offset: 3px; }
+  .link { display: grid; grid-template-columns: 1fr 2fr auto; gap: 10px; align-items: end; }
+  .link button { margin-bottom: 1px; background: #775145; }
+  .add { margin-top: 12px; }
+  #status { display: inline-block; margin-left: 12px; }
+  small { font-weight: 400; }
+  @media(max-width: 600px) { .link { grid-template-columns: 1fr; } section { padding: 18px; } }
+</style>
+<header>
+  <h1>Edit projects</h1>
+  <p>Save your changes to the website’s content file. Rebuild and deploy the site to publish them.</p>
+  <button type="submit" form="editor" id="save" disabled>Save all projects</button>
+  <span id="status" role="status" aria-live="polite">Loading…</span>
+</header>
+<main><nav aria-label="Projects" id="navigation"></nav><form id="editor"></form></main>
+<script>
+  const token = "__TOKEN__";
+  const form = document.querySelector('#editor');
+  const status = document.querySelector('#status');
+  const save = document.querySelector('#save');
+  let projects, revision, dirty = false;
+  function changed() { dirty = true; status.textContent = 'Unsaved changes'; }
+  function field(parent, title, value, update, multiline = false, type = 'text') {
+    const label = document.createElement('label');
+    label.textContent = title;
+    const input = document.createElement(multiline ? 'textarea' : 'input');
+    if (!multiline) input.type = type;
+    input.value = value;
+    input.required = true;
+    input.addEventListener('input', () => { update(input.value); changed(); });
+    label.append(input); parent.append(label);
+  }
+  function render() {
+    form.replaceChildren();
+    document.querySelector('#navigation').replaceChildren();
+    projects.forEach((project) => {
+      const section = document.createElement('section');
+      section.id = project.slug;
+      const heading = document.createElement('h2');
+      heading.textContent = project.name;
+      section.append(heading);
+      const anchor = document.createElement('a');
+      anchor.href = '#' + project.slug; anchor.textContent = project.name;
+      document.querySelector('#navigation').append(anchor);
+      field(section, 'Project name', project.name, v => { project.name = v; heading.textContent = v; anchor.textContent = v; });
+      field(section, 'Short description · cards and project page', project.summary, v => project.summary = v, true);
+      if (project.about) {
+        field(section, 'What it does', project.about.what, v => project.about.what = v, true);
+        field(section, 'How it’s built', project.about.built, v => project.about.built = v, true);
+      }
+      field(section, 'Technologies · one per line', project.stack.join('\n'), v => project.stack = v.split('\n').map(s => s.trim()).filter(Boolean), true);
+      const links = document.createElement('div'); section.append(links);
+      function renderLinks() {
+        links.replaceChildren();
+        project.links.forEach((link, index) => {
+          const row = document.createElement('div'); row.className = 'link';
+          field(row, 'Link label', link.label, v => link.label = v);
+          field(row, 'Link URL', link.href, v => link.href = v, false, 'url');
+          const remove = document.createElement('button');
+          remove.type = 'button'; remove.textContent = 'Remove';
+          remove.setAttribute('aria-label', 'Remove link ' + (index + 1) + ' from ' + project.name);
+          remove.onclick = () => { project.links.splice(index, 1); renderLinks(); changed(); };
+          row.append(remove); links.append(row);
+        });
+      }
+      renderLinks();
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'add'; add.textContent = 'Add link';
+      add.onclick = () => { project.links.push({ label: '', href: '' }); renderLinks(); links.lastElementChild.querySelector('input').focus(); changed(); };
+      section.append(add);
+      project.screenshots?.forEach((shot, index) => {
+        field(section, 'Screenshot ' + (index + 1) + ' · accessible description', shot.alt, v => shot.alt = v, true);
+        shot.albumFade?.covers.forEach((cover, i) => field(section, 'Album caption ' + (i + 1), cover.title, v => cover.title = v));
+      });
+      form.append(section);
+    });
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault(); save.disabled = true; status.textContent = 'Saving…';
+    // Lock fields during the save so later edits cannot be mistaken for saved changes.
+    form.querySelectorAll('input, textarea, button').forEach(el => el.disabled = true);
+    try {
+      const response = await fetch('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Editor-Token': token }, body: JSON.stringify({ projects, revision }) });
+      if (!response.ok) throw new Error(await response.text());
+      revision = (await response.json()).revision;
+      dirty = false; status.textContent = 'Saved to projects.json';
+    } catch (error) { status.textContent = error.message; }
+    finally { save.disabled = false; form.querySelectorAll('input, textarea, button').forEach(el => el.disabled = false); }
+  });
+  window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
+  (async () => {
+    try {
+      const response = await fetch('/projects');
+      if (!response.ok) throw new Error('Could not load projects.');
+      ({ projects, revision } = await response.json());
+      render(); save.disabled = false; status.textContent = 'All changes saved';
+    } catch (error) { status.textContent = error.message; }
+  })();
+</script>
+</html>

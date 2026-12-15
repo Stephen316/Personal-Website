@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { toggleLantern } from "./GardenLighting";
 
 function subscribe(notify: () => void) {
   const observer = new MutationObserver(notify);
@@ -11,17 +12,8 @@ function subscribe(notify: () => void) {
 export function Lantern() {
   const night = useSyncExternalStore(subscribe, () => document.documentElement.hasAttribute("data-night"), () => false);
 
-  function toggle() {
-    const next = document.documentElement.toggleAttribute("data-night");
-    try {
-      localStorage.setItem("garden-light", next ? "night" : "day");
-    } catch {
-      // The lantern still works when browser storage is disabled.
-    }
-  }
-
   return (
-    <button type="button" className="lantern" aria-label="Night mode" aria-pressed={night} onClick={toggle}>
+    <button type="button" className="lantern" aria-label="Night mode" aria-pressed={night} onClick={toggleLantern}>
       <span className="lantern-paper exposures" aria-hidden="true">
         <span className="sunlit" />
         <span className="moonlit" />

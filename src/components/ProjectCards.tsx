@@ -6,19 +6,17 @@ import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from 
 import { createPortal } from "react-dom";
 import { Arrow } from "./SiteFrame";
 import { GlassCard } from "@/components/GlassCard";
-import { handOff, takeReturn, takeWater } from "@/components/PondBackdrop";
+import { pinPond, takeReturn } from "@/components/PondBackdrop";
 import { ProjectInfo } from "@/components/ProjectInfo";
 import { ProjectScreenshots } from "@/components/ProjectScreenshots";
 import { ProjectView } from "@/components/ProjectView";
 import { projects, type Project } from "@/content/site";
-import { SCATTER_EVENT } from "@/lib/koi";
 
 const href = (p: Project) => `/projects/${p.slug}`;
 
 type Flight = {
   project: Project;
   card: HTMLElement;
-  point?: { x: number; y: number };
   returnFrom?: number;
 };
 
@@ -51,9 +49,7 @@ export function ProjectCards() {
     if (!card) return;
     e.preventDefault();
     if (flight) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const point = e.detail ? { x: e.clientX, y: e.clientY } : { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-    setFlight({ project, card, point });
+    setFlight({ project, card });
   };
 
   return (
@@ -91,13 +87,9 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
 
   useLayoutEffect(() => {
     const root = layer.current!;
-    const { card, point, project, returnFrom } = flight;
+    const { card, project, returnFrom } = flight;
     const back = returnFrom !== undefined;
-    const pond = root.querySelector<HTMLElement>(".flight-water")!;
-    const water = takeWater(point && { ...point, start: performance.now(), duration: DURATION });
-    pond.append(water.canvas);
-    if (!back) dispatchEvent(new Event(SCATTER_EVENT));
-
+    const unpin = back ? undefined : pinPond();
     const animations: Animation[] = [];
     let left = false;
     let live = true;
@@ -188,17 +180,13 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
         { opacity: 1, transform: "none" },
       ]);
 
-      // Expand a feathered window into the live pond from the tap. The
-      // canvas itself stays fixed, so the water never scales with the mask.
-      const x = point?.x ?? start.left + start.width / 2;
-      const y = point?.y ?? start.top + start.height / 2;
-      const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-      pond.style.maskPosition = `calc(50% + ${x - innerWidth / 2}px) calc(50% + ${y - innerHeight / 2}px)`;
-      run(pond, [
-        { maskSize: "0px 0px", opacity: 0 },
-        { opacity: 1, offset: 0.25 },
-        { maskSize: `${radius * 3}px ${radius * 3}px`, opacity: 1 },
-      ], 0, 610, "cubic-bezier(0.34,0.12,0.22,1)");
+      // Only the foreground changes. Leave the live pond in place.
+      const foreground = ".project-index > h2, :scope > footer, .hero, .garden-sand, .garden-bank";
+      card.closest(".garden")?.querySelectorAll(foreground).forEach((el) => {
+        const bounds = el.getBoundingClientRect();
+        if (bounds.bottom <= 0 || bounds.top >= innerHeight) return;
+        run(el, [{ opacity: 1 }, { opacity: 0 }], 0, 210, "ease-out");
+      });
       root.querySelectorAll("header, main > a, .album-caption, .project-about, footer").forEach((el, i) => {
         run(el, [{ opacity: 0, transform: move(0, i < 2 ? -10 : 24) }, { opacity: 1, transform: "none" }], 290 + i * 30, 320, "ease-out");
       });
@@ -209,7 +197,6 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
           close(name);
         } else {
           left = true;
-          handOff(water);
           router.push(href(project));
         }
       }, () => {});
@@ -227,17 +214,13 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
       animations.forEach((animation) => animation.cancel());
       removeEventListener("wheel", hold);
       removeEventListener("touchmove", hold);
+      unpin?.();
       if (left) close();
-      else {
-        water.stop();
-        water.canvas.remove();
-      }
     };
   }, [flight, close, router]);
 
   return (
     <div ref={layer} aria-hidden="true" className="project-flight fixed inset-0 z-50 overflow-hidden">
-      <div className="flight-water absolute inset-0 bg-water" />
       <div inert className="absolute inset-x-0 bottom-0 flex flex-col" style={{ top: -(flight.returnFrom ?? 0) }}>
         <ProjectView project={flight.project} />
       </div>

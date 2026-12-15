@@ -1,4 +1,4 @@
-import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, scatter, SCATTER_EVENT, schoolBounds, updateSchool, writeKoiMesh, type KoiKind } from "./koi";
+import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, schoolBounds, updateSchool, writeKoiMesh, type KoiKind } from "./koi";
 import bankProfile from "./koi-bank.json";
 import { pointer, trackPointer } from "./pointer";
 import { mulberry32 } from "./sand";
@@ -368,7 +368,6 @@ uniform vec4 uLight;     // caustic texel to light, ambient, sun, mean light
 uniform sampler2D uCaustics;
 uniform sampler2D uShallows; // aligned day, night and shadow tiles, 1440 × 256
 uniform float uDusk;
-uniform vec4 uPulse; // click in screen px, wave radius and remaining strength
 ${SURFACE}
 
 // The caustics live in a band-sized buffer; p is a page position.
@@ -383,15 +382,6 @@ void main() {
   // The floor offset (restOffset + waveOffset), split up so the glints can
   // use the slopes too.
   vec2 gSwell = swellSlope(w, t) + simSlope(w);
-  // A travelling wave packet bends the caustics and catches a glint on
-  // its facing slope. It dies away before the project takes over the canvas.
-  if (uPulse.w > 0.0) {
-    vec2 delta = w - uPulse.xy;
-    float r = length(delta);
-    float d = (r - uPulse.z) / 22.0;
-    float crest = sin(d * 2.7) * exp(-d * d * 0.32);
-    gSwell += delta / max(1.0, r) * crest * uPulse.w * 0.014;
-  }
   vec2 gLip = lipSlope(w);
   vec2 wave = waveOffset(w);
   vec2 grad = gSwell + gLip - wave / LENS;
@@ -612,7 +602,6 @@ const NO_SHORE: Shore = { base: () => -2e4, amp: () => 0, at: () => -2e4 };
 
 // How much of the pond moves: everything; only the light (no koi, and no
 // ripples, so nothing to touch); or nothing, for reduced motion.
-export type Pulse = { x: number; y: number; start: number; duration: number };
 export type Motion = "full" | "calm" | "still";
 
 const NOISE_SIZE = 512;
@@ -663,9 +652,9 @@ const WAVES: [number, number, number, number][] = (() => {
 const MARGIN = 0.35; // extra band above and below the screen, in viewport heights
 const MAX_CANVAS = 8192;
 
-// Without a shore the pond is open water pinned to the screen: it fills the
-// canvas's box and doesn't scroll.
-export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion: Motion, pulse?: Pulse) {
+// The garden follows the scroll. A project pins the last rendered band
+// so its own scroll position never moves the water underneath the card.
+export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion: Motion, view = { fixed: false, top: 0 }) {
   const shore = edge ?? NO_SHORE;
   trackPointer();
   const gl = canvas.getContext("webgl", {
@@ -892,7 +881,6 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   const muScale = mu("uScale");
   const muOrigin = mu("uOrigin");
   const muTime = mu("uTime");
-  const muPulse = mu("uPulse");
   const muShore = mu("uShore");
   const muDusk = mu("uDusk");
   const muBand = mu("uBand");
@@ -1015,11 +1003,16 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     vh = innerHeight;
     if (edge) {
       swimTop = koiBank(bankProfile, vw, shore.base());
-      top0 = Math.floor(shore.base() - shore.amp() * 1.3);
-      // Measure the page without this canvas, which would otherwise hold the
-      // document at its old height.
-      canvas.style.height = "0px";
-      pondH = Math.max(1, document.documentElement.scrollHeight - top0);
+      if (view.fixed) {
+        // The project document can be shorter than the garden. Keep the
+        // original water coordinates even on a resize or quality change.
+        top0 = Math.min(top0, Math.floor(view.top));
+        pondH = Math.max(pondH, Math.ceil(view.top + vh - top0));
+      } else {
+        top0 = Math.floor(shore.base() - shore.amp() * 1.3);
+        canvas.style.height = "0px";
+        pondH = Math.max(1, document.documentElement.scrollHeight - top0);
+      }
       canvas.style.top = `${top0}px`;
       canvas.style.height = `${pondH}px`;
     } else {
@@ -1131,7 +1124,9 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   layout();
   addEventListener("resize", onResize);
   // Content height changes (fonts, cards) move the bottom of the page.
-  const ro = new ResizeObserver(onResize);
+  const ro = new ResizeObserver(() => {
+    if (!view.fixed) onResize();
+  });
   ro.observe(document.body);
 
   // The pond only runs while it's being looked at: a hidden tab or another
@@ -1153,7 +1148,10 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     raf = live || fade < 1 ? requestAnimationFrame(frame) : 0;
     const dt = live ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
-    const top = edge ? scrollY : 0;
+    if (!view.fixed && edge) view.top = Math.max(0, scrollY);
+    const top = view.top;
+    if (view.fixed && (top < top0 || top + vh > top0 + pondH)) layout();
+    const waterline = view.fixed ? NO_SHORE : shore;
 
     // The band this frame: the screen plus a margin, clipped to the pond.
     const bandTop = Math.max(top0, Math.min(top0 + pondH - bandH, top - vh * MARGIN));
@@ -1334,7 +1332,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
       gl.uniform3f(guGrid, gridX, gridY, gridS);
       gl.uniform3f(guBand, vw, bandTop, bandH);
       gl.uniform1f(guTime, t);
-      gl.uniform3f(guShore, shore.base(), shore.amp(), vw);
+      gl.uniform3f(guShore, waterline.base(), waterline.amp(), vw);
       gl.uniform4f(guSimRect, 0, simY, simW * SIM_PX, simH * SIM_PX);
       gl.uniform1f(guSimGain, simGain);
       gl.uniform1f(guSimAlpha, simAlpha);
@@ -1382,13 +1380,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     }
     gl.uniform1f(muScale, scale);
     gl.uniform1f(muTime, t);
-    if (pulse) {
-      const phase = Math.min(1, Math.max(0, (now - pulse.start) / pulse.duration));
-      const radius = Math.hypot(vw, vh) * 0.63 * phase * (2 - phase);
-      gl.uniform4f(muPulse, pulse.x, pulse.y, radius, 1 - phase * phase);
-      if (phase === 1) pulse = undefined;
-    }
-    gl.uniform3f(muShore, shore.base(), shore.amp(), vw);
+    gl.uniform3f(muShore, waterline.base(), waterline.amp(), vw);
     gl.uniform3f(muBand, vw, bandTop, bandH);
     gl.uniform4f(muSimRect, 0, simY, simW * SIM_PX, simH * SIM_PX);
     gl.uniform1f(muSimGain, simGain);
@@ -1464,7 +1456,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     gl.uniform1f(klScale, scale);
     gl.uniform1f(klOrigin, top0);
     gl.uniform1f(klTime, t);
-    gl.uniform3f(klShore, shore.base(), shore.amp(), vw);
+    gl.uniform3f(klShore, waterline.base(), waterline.amp(), vw);
     gl.uniform3f(klBand, vw, bandTop, bandH);
     gl.uniform4f(klSimRect, 0, simY, simW * SIM_PX, simH * SIM_PX);
     gl.uniform1f(klSimGain, simGain);
@@ -1488,12 +1480,6 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   addEventListener("focus", wake);
   addEventListener("scroll", wake, { passive: true });
   document.addEventListener("visibilitychange", wake);
-  const scatterKoi = () => {
-    scatter(school, vw);
-    wake();
-  };
-  addEventListener(SCATTER_EVENT, scatterKoi);
-
   return () => {
     lighting.disconnect();
     shallows.onload = null;
@@ -1505,7 +1491,6 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     removeEventListener("focus", wake);
     removeEventListener("scroll", wake);
     document.removeEventListener("visibilitychange", wake);
-    removeEventListener(SCATTER_EVENT, scatterKoi);
   };
 }
 

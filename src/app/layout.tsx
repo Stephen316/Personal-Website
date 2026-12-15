@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { site } from "@/content/site";
+import { GardenLighting } from "@/components/GardenLighting";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -31,10 +32,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* Apply the saved lighting before the first paint, including direct project visits. */}
         <script dangerouslySetInnerHTML={{ __html:
-          'try { if (localStorage.getItem("garden-light") === "night") document.documentElement.dataset.night = "" } catch {}',
+          `(() => {
+            const hour = new Date().getHours();
+            let dark = hour < 6 || hour >= 18;
+            try {
+              const saved = JSON.parse(localStorage.getItem("garden-light-v2"));
+              if (saved && saved.until > Date.now() && saved.zone === Intl.DateTimeFormat().resolvedOptions().timeZone) dark = saved.dark;
+            } catch {}
+            document.documentElement.toggleAttribute("data-night", dark);
+          })()`,
         }} />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <GardenLighting />
+        {children}
+      </body>
     </html>
   );
 }

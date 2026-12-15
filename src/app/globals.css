@@ -31,7 +31,7 @@ body {
 }
 
 body:has(.pond-page) { background: var(--water); }
-.pond-floor, .pond-page > [aria-hidden], .flight-water { background: radial-gradient(ellipse at 75% 15%, #346150, var(--water) 75%); }
+.pond-floor, .pond-page > [aria-hidden] { background: radial-gradient(ellipse at 75% 15%, #346150, var(--water) 75%); }
 .still-shallows canvas { display: none; }
 .still-shallows::before, .still-shallows::after {
   content: "";
@@ -424,12 +424,6 @@ footer.site-frame {
   font-size: 14px;
 }
 .project-flight h1 { position: relative; z-index: 1; transform-origin: top left; }
-.flight-water {
-  mask-image: radial-gradient(closest-side, black 68%, transparent 100%);
-  mask-size: 300vmax 300vmax;
-  mask-repeat: no-repeat;
-  mask-position: center;
-}
 .flight-name:not([style]), .flight-copy:not([style]) { visibility: hidden; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -552,7 +546,7 @@ footer.site-frame {
 [data-night] .introduction p { color: #f0eee3; }
 [data-night] .rake-tools::before { background: #fff5df75; }
 [data-night] .scroll-cue { border-color: #fff5df99; }
-[data-night] :is(.pond-floor, .pond-page, .flight-water) canvas {
+[data-night] :is(.pond-floor, .pond-page) canvas {
   filter: brightness(.67) saturate(.78);
 }
 [data-night] .glass-panel { background: #172635e3; box-shadow: inset 0 0 0 1px #e1edf733; }
@@ -574,7 +568,7 @@ footer.site-frame {
   .still-shallows::before, .still-shallows::after { transition: opacity .9s ease-in-out; }
   body, .introduction p, .seal { transition: color .85s; }
   .sand-grain { transition: filter .9s ease-in-out; }
-  :is(.pond-floor, .pond-page, .flight-water) canvas { transition: filter .9s; }
+  :is(.pond-floor, .pond-page) canvas { transition: filter .9s; }
   .petal-daylight { transition: flood-opacity .9s ease-in-out; }
   /* Keep the light map for the return fade, then release both filters. */
   .petal-field { transition: filter 0s .9s allow-discrete; }

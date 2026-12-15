@@ -71,8 +71,6 @@ export function koiBank(profile: readonly number[], w: number, base: number) {
 // The cursor in page coordinates, with how fast it's moving (px/s).
 export type Cursor = P & { speed: number };
 
-// Sent when the page opens a project: every fish darts off the nearer side.
-export const SCATTER_EVENT = "koi:scatter";
 const EXIT_SPEED = 950; // px/s
 
 export function scatter(school: Koi[], w: number) {

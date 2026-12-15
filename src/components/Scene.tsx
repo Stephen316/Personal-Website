@@ -3,10 +3,10 @@
 import { useEffect, useRef } from "react";
 import { Blossoms } from "./Blossoms";
 import { startGarden } from "@/lib/garden";
-import { startPond } from "@/lib/pond";
+import { PondBackdrop } from "./PondBackdrop";
 import SHADOWS from "@/lib/garden-shadows.json";
 import SHORE_IMAGES from "@/lib/shore-images.json";
-import { gardenHeight, sandHeight, groovesTop, placePiece, WEB_SHORE, shoreAmplitude, shoreAt, shoreBase, type ShorePiece } from "@/lib/shoreline";
+import { bankOutline, gardenHeight, sandHeight, groovesTop, placePiece, WEB_SHORE, shoreAt, type ShorePiece } from "@/lib/shoreline";
 
 // The page background: the zen garden's sand on top of a koi pond. Both are
 // ordinary absolutely positioned layers in the page, so the browser scrolls
@@ -17,15 +17,13 @@ export function Scene() {
   const sandLayer = useRef<HTMLDivElement>(null);
   const sand = useRef<HTMLCanvasElement>(null);
   const stones = useRef<HTMLCanvasElement>(null);
-  const floor = useRef<HTMLCanvasElement>(null);
   const shoreLayer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!sandLayer.current || !sand.current || !stones.current || !floor.current || !shoreLayer.current) return;
+    if (!sandLayer.current || !sand.current || !stones.current || !shoreLayer.current) return;
     const layer = sandLayer.current;
     const sandCanvas = sand.current;
     const stoneCanvas = stones.current;
-    const pondCanvas = floor.current;
     const edge = shoreLayer.current;
 
     let w = 0;
@@ -55,11 +53,11 @@ export function Scene() {
       // shadows scale with them.
       let bottom = 0;
       WEB_SHORE.forEach((p, i) => (bottom = Math.max(bottom, place(edge.children[i] as HTMLElement, p))));
+      const bank = bankOutline(w, innerHeight).map(([x, y]) => `${x}px ${y}px`);
+      edge.style.clipPath = `polygon(${bank.join(",")}, 100% 100%, 0 100%)`;
       edge.style.height = `${Math.ceil(bottom + 80 * w / 1440)}px`;
     };
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let stopGarden = () => {};
-    let stopPond = () => {};
     let started = false;
     // A page loaded in a hidden tab or zero-size frame has no viewport yet;
     // nothing can be sized until it does, so start on the first real size.
@@ -73,11 +71,6 @@ export function Scene() {
         grooves: (x) => groovesTop(x, w, innerHeight),
         images: Array.from(edge.querySelectorAll<HTMLImageElement>("img.sunlit")),
       });
-      stopPond = startPond(pondCanvas, {
-        base: () => shoreBase(w, innerHeight),
-        amp: () => shoreAmplitude(w),
-        at: shore,
-      }, reduced ? "still" : "full");
     };
     start();
     if (!started) addEventListener("resize", start);
@@ -86,15 +79,12 @@ export function Scene() {
       removeEventListener("resize", start);
       removeEventListener("resize", layout);
       stopGarden();
-      stopPond();
     };
   }, []);
 
   return (
     <>
-      <div aria-hidden="true" className="pond-floor pointer-events-none absolute inset-0 -z-20 overflow-hidden bg-water">
-        <canvas ref={floor} className="absolute inset-x-0 top-0 w-full" />
-      </div>
+      <PondBackdrop garden />
       <div ref={sandLayer} aria-hidden="true" className="garden-sand pointer-events-none absolute inset-x-0 top-0 -z-10">
         <canvas ref={sand} className="sand-grain absolute inset-0 h-full w-full" />
         <div className="blue-hour" />
@@ -102,7 +92,7 @@ export function Scene() {
         <canvas ref={stones} className="garden-stones absolute inset-0 h-full w-full" />
         <Blossoms />
       </div>
-      <div ref={shoreLayer} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-[5] overflow-hidden">
+      <div ref={shoreLayer} aria-hidden="true" className="garden-bank pointer-events-none absolute inset-x-0 top-0 -z-[5] overflow-hidden">
         {WEB_SHORE.map((p, i) => (
           <div key={i} className="absolute">
             <ShoreImage piece={p} />
