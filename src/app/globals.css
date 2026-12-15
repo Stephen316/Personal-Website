@@ -10,6 +10,7 @@
   --paper: #fffcf0;
   --accent: #ad3824;
   --gutter: clamp(24px, 5vw, 104px);
+  --masthead-padding: clamp(22px, 4vh, 60px);
   --ease: cubic-bezier(.22, 1, .36, 1);
   color-scheme: light;
 }
@@ -63,7 +64,7 @@ button { cursor: pointer; }
 }
 .masthead {
   position: relative;
-  padding-block: clamp(22px, 4vh, 60px);
+  padding-block: var(--masthead-padding);
   font-size: 15px;
   font-weight: 500;
   z-index: 1;
@@ -109,6 +110,9 @@ button { cursor: pointer; }
   z-index: -1;
   pointer-events: none;
   background: url(/garden/canopy.webp) center / 100% 100% no-repeat;
+  /* Keep the shade under the trees and leave a sunlit path up to About. */
+  mask-image: radial-gradient(ellipse 50% 24% at 2% 2%, black 25%, transparent),
+    linear-gradient(transparent, black 24%);
   mix-blend-mode: multiply;
 }
 @media (max-aspect-ratio: 4/5) {
@@ -137,6 +141,7 @@ button { cursor: pointer; }
   line-height: .87;
   margin-left: -.035em;
 }
+.signature[tabindex="-1"]:focus { outline: none; }
 .signature a { display: block; width: fit-content; }
 .signature a > * { display: block; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
@@ -167,19 +172,35 @@ button { cursor: pointer; }
 .reset { order: 2; justify-content: center; padding-inline: 9px; margin-left: -9px; }
 .touch-tip { display: none; }
 .scroll-cue {
+  --cue-size: 46px;
   position: absolute;
   left: 50%;
   translate: -50% 0;
   display: grid;
   place-items: center;
-  border: 1px solid #362e2280;
-  border-radius: 50%;
-  width: 46px;
-  height: 46px;
+  grid-template-areas: "label" "icon";
+  gap: 5px;
+  white-space: nowrap;
   font-size: 20px;
 }
+.scroll-cue span {
+  grid-area: label;
+  font: italic 400 23px/1.05 var(--font-instrument-serif), Georgia, serif;
+  letter-spacing: -.01em;
+}
+.scroll-cue::before, .scroll-cue .arrow { grid-area: icon; }
+.scroll-cue::before {
+  content: "";
+  width: var(--cue-size);
+  aspect-ratio: 1;
+  border: 1px solid #362e2280;
+  border-radius: 50%;
+}
+/* Centre the arrows on their respective rows independently of the captions. */
+.garden-tools .scroll-cue { bottom: calc(50% - var(--cue-size) / 2); }
 .about-cue {
-  top: clamp(22px, 4vh, 60px);
+  top: calc(var(--masthead-padding) + 22px - var(--cue-size) / 2);
+  grid-template-areas: "icon" "label";
   z-index: 2;
 }
 .sound-wave { display: flex; gap: 2px; align-items: center; height: 24px; }
@@ -235,6 +256,7 @@ button { cursor: pointer; }
   .touch-tip { display: inline; }
 }
 @media (width < 760px) {
+  :root { --masthead-padding: max(env(safe-area-inset-top), 18px); }
   .garden {
     --garden-height: max(100dvh, 680px);
     --branch: min(55vw, 30vh);
@@ -243,7 +265,7 @@ button { cursor: pointer; }
 
     --light-y: calc(var(--garden-height) * .222);
   }
-  .masthead { font-size: 13px; padding-block: 18px; }
+  .masthead { font-size: 13px; }
   .masthead nav { gap: 19px; }
   .introduction { align-self: start; margin: max(124px, calc(var(--garden-height) * .17)) 0 0 9vw; }
   .signature { font-size: min(21vw, calc(var(--garden-height) * .117)); line-height: .91; }
@@ -257,13 +279,27 @@ button { cursor: pointer; }
   .garden-tools { font-size: 13px; bottom: 19px; }
   .rake-tools { gap: 11px; }
   .garden-tools button { gap: 7px; }
-  .scroll-cue { width: 39px; height: 39px; font-size: 16px; left: 55%; }
-  .scroll-cue.about-cue { top: clamp(68px, 8.5dvh, 94px); left: 50%; }
+  .scroll-cue { --cue-size: 39px; font-size: 16px; }
+  .scroll-cue span { font-size: 20px; }
+}
+@media (width < 540px) {
+  /* Keep the About link on the same line as the navigation, above the branch. */
+  .about-cue {
+    inset: var(--masthead-padding) var(--gutter) auto auto;
+    translate: none;
+    grid-template-areas: "label icon";
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .about-cue::before { display: none; }
+  .scroll-cue span { font: 500 13px/1.5 var(--font-geist-sans), sans-serif; letter-spacing: normal; }
+  .garden-tools .scroll-cue { left: 55%; }
 }
 @media (width < 370px) {
   :root { --gutter: 16px; }
+  .garden .masthead nav { gap: 12px; }
   .rake-tools::before { display: none; }
-  .scroll-cue { left: 56%; width: 32px; height: 32px; }
+  .garden-tools .scroll-cue { left: 56%; --cue-size: 32px; }
 }
 
 /* Projects */
@@ -429,10 +465,12 @@ footer.site-frame {
   .signature, .introduction p, .garden-tools { animation: settle 950ms var(--ease) backwards; }
   .introduction p { animation-delay: 130ms; }
   .garden-tools { animation-delay: 260ms; }
-  .masthead nav a::after, .reset svg, .scroll-cue, .project-card, .open-project { transition: translate .45s var(--ease), scale .45s var(--ease), rotate .45s var(--ease), background-color .45s; }
+  .masthead nav a::after, .reset svg, .scroll-cue, .scroll-cue::before, .project-card, .open-project { transition: translate .45s var(--ease), scale .45s var(--ease), rotate .45s var(--ease), background-color .45s; }
   .reset:hover svg { rotate: -50deg; }
-  .scroll-cue:hover { background: #fff4; translate: -50% 4px; }
-  .about-cue:hover { translate: -50% -4px; }
+  .scroll-cue:hover::before { background: #fff4; }
+  .garden-tools .scroll-cue:hover { translate: -50% 4px; }
+  @media (width >= 540px) { .about-cue:hover { translate: -50% -4px; } }
+  @media (width < 540px) { .about-cue:hover { color: var(--accent); } }
   .bough { animation: breeze 10s ease-in-out infinite alternate; }
   .falling-petals { display: block; }
   .fall { animation: drift linear infinite; }
@@ -591,7 +629,7 @@ footer.site-frame {
 [data-night] .shade { opacity: .055; }
 [data-night] .introduction p { color: #f0eee3; }
 [data-night] .rake-tools::before { background: #fff5df75; }
-[data-night] .scroll-cue { border-color: #fff5df99; }
+[data-night] .scroll-cue::before { border-color: #fff5df99; }
 [data-night] :is(.pond-floor, .pond-page) canvas {
   filter: brightness(.67) saturate(.78);
 }

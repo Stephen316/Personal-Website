@@ -16,8 +16,12 @@ test("the name and up arrow link to About and the down arrow still links to Proj
   assert.equal(heading(about), signature.replace(/<\/?a\b[^>]*>/g, ""));
   assert.doesNotMatch(signature, /<svg/);
   const cues = [...home.matchAll(/<a\b[^>]*class="[^"]*\bscroll-cue\b[^"]*"[^>]*>.*?<\/a>/gs)].map(([a]) => a);
-  assert.ok(cues.some(a => a.includes('href="/about"') && a.includes('class="arrow up"')));
-  assert.ok(cues.some(a => a.includes('href="#projects"') && a.includes('class="arrow down"')));
+  const up = cues.find(a => a.includes('href="/about"'));
+  assert.ok(up);
+  assert.match(up, /class="arrow up".*<\/svg>\s*<span>About me<\/span>/s);
+  const down = cues.find(a => a.includes('href="#projects"'));
+  assert.ok(down);
+  assert.match(down, /<span>Projects<\/span>\s*<svg[^>]*class="arrow down"/);
   assert.match(about, /<a\b[^>]*href="\/#garden"/);
   assert.match(about, /<a\b[^>]*href="\/#projects"/);
 });

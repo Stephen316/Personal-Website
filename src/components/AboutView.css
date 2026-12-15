@@ -79,14 +79,19 @@
   inset: 0;
   pointer-events: none;
 }
-/* Overscan the shadow as well as the grain. The bottom of this layer
-   overlaps the top of the original garden and stays outside the final view. */
+/* Carry the shade on the right farther into the garden. The sand stays
+   opaque across the join, then fades along the curve of the canopy. */
 .about-sand {
-  --overlap: clamp(110px, 22vh, 260px);
+  --overlap: clamp(180px, 35dvh, 480px);
+  --join: calc(100% - var(--overlap));
   z-index: -1;
   isolation: isolate;
   bottom: calc(-1 * var(--overlap));
-  mask-image: linear-gradient(black calc(100% - var(--overlap)), transparent);
+  mask-image:
+    radial-gradient(ellipse 75% var(--overlap) at 84% var(--join),
+      black 14%, #000e 32%, #0006 62%, transparent 98%),
+    linear-gradient(black var(--join), #000d calc(100% - .84 * var(--overlap)),
+      #0003 calc(100% - .54 * var(--overlap)), transparent calc(100% - .36 * var(--overlap)));
 }
 .about-surface { bottom: var(--overlap); }
 .garden-pan {
@@ -100,12 +105,14 @@
 .about-quartz { background: #e0d7c4; filter: contrast(.69) brightness(1.195) sepia(.06); }
 .about-quartz::before {
   content: "";
-  background: url(/sand.webp) -720px calc(100dvh - 450px);
+  /* Match Sand.setTile's (720, 450) origin, even when the bio is taller
+     than the viewport. The garden starts one overlap above the bottom. */
+  background: url(/sand.webp) left 720px bottom calc(var(--overlap) - 450px);
   opacity: .64;
 }
 .about-sand::after {
   content: "";
-  background: url(/garden/canopy.webp) center / 100% 115% no-repeat;
+  background: url(/garden/canopy.webp) center / 100% 106% no-repeat;
   transform: scaleX(-1);
   mix-blend-mode: multiply;
 }
@@ -184,7 +191,7 @@
 [data-night] .about-quartz { filter: none; background: #001f45; }
 [data-night] .about-quartz::before { opacity: .36; }
 [data-night] .about-sand::after {
-  background: radial-gradient(ellipse at 42% 28%, white 10%, #a6aec2 53%, #516078 96%);
+  background: radial-gradient(ellipse at 38% 36%, white 8%, #a6aec2 62%, #536781 100%);
 }
 [data-night] .about-stone::after { background-position: center, bottom, bottom; }
 [data-night] .about-rock { --rock: url(/stones/stone-2-moon.webp); }

@@ -19,7 +19,9 @@ export function GardenName() {
   const router = useRouter();
   const layer = useRef<HTMLDivElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const onMount = useCallback((heading: HTMLHeadingElement | null) => {
+    title.current = heading;
     if (!heading) return;
     const returnFrom = takeGardenReturn();
     if (returnFrom !== undefined) setPan({ returnFrom });
@@ -40,9 +42,9 @@ export function GardenName() {
         }
         return;
       }
-      // Unmount the copy and restore the real heading before focusing it.
+      // Return to the heading. Tab then focuses the link with its usual outline.
       flushSync(() => setPan(null));
-      link.current?.focus({ preventScroll: true });
+      title.current?.focus({ preventScroll: true });
     };
     return panGarden(garden, layer.current, pan.returnFrom, finish);
   }, [pan, router]);
@@ -60,11 +62,11 @@ export function GardenName() {
         prefetch={false}
         onNavigate={open}
         className="scroll-cue about-cue"
-        aria-label="Scroll up to About me"
       >
         <Arrow direction="up" />
+        <span>About me</span>
       </Link>
-      <h1 className="signature" ref={onMount}>
+      <h1 className="signature" ref={onMount} tabIndex={-1}>
         <Link
           ref={link}
           href="/about"

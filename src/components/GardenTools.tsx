@@ -46,7 +46,8 @@ export function GardenTools() {
           </svg>
         </button>
       </div>
-      <a href="#projects" className="scroll-cue" aria-label="Scroll to projects">
+      <a href="#projects" className="scroll-cue">
+        <span>Projects</span>
         <Arrow direction="down" />
       </a>
       <button type="button" className="sound" onClick={toggleSound} aria-label="Garden sounds" aria-pressed={sound}>
