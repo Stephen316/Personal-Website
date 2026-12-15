@@ -288,6 +288,7 @@ if '--mobile-cherry' in sys.argv:
 
 layers=json.loads((src/'layers.json').read_text())
 study='--study' in sys.argv
+stones_only='--stones' in sys.argv
 hero=['stone-1','stone-2','pebble']
 manifest={'source':'Kless Gyzen / Poly Haven, Rock Moss Set 01, CC0',
           'url':'https://polyhaven.com/a/rock_moss_set_01',
@@ -298,6 +299,7 @@ shadows={}
 water=np.array(json.loads((src/'water.json').read_text()))
 
 for name,item in layers.items():
+    if stones_only and name not in hero: continue
     folder='stones' if name.startswith('stone-') else 'garden' if name in ['pebble','lantern','cherry','beam'] else 'shore'
     public=Path('public')/folder
     common=Image.open(src/(name+'-day.png')).getchannel('A')
@@ -346,6 +348,72 @@ for name,item in layers.items():
     if name not in hero:
         shadows[name]=dict(zip(['left','top','width','height'],[f'{100*t:.4f}%' for t in
             [(.5+(sx-x-sw/2)/w),(.5+(sy-y-sh/2)/h),sw/w,sh/h]]))
+
+# Derive two independent layers from the same three Cycles exposures.
+# Raised / flat contains slope lighting. Cast / raised isolates the stone.
+for name in hero:
+    modes = ['day', 'night', 'moon']
+    tiles, relief = [], []
+    # Hide the relief beneath opaque faces, including during crossfades.
+    exposed = Image.open(masters/(name+'-day.png')).getchannel('A')
+    for mode in modes:
+        def luminance(suffix):
+            path = src/f'{name}-{mode}-{suffix}.png'
+            return np.asarray(Image.open(path).convert('L'), dtype=np.float32)
+        clear, raised, cast = map(luminance, ('clear','raised','cast'))
+        h, w = clear.shape
+        y, x = np.ogrid[:h, :w]
+        edge = np.minimum(np.minimum(x, w-1-x)/w, np.minimum(y, h-1-y)/h)
+        fade = smooth(0, .16, edge)
+        loss = gaussian_filter(1 - cast / np.maximum(1, raised), .85)
+        opacity = np.clip(loss - .012, 0, .86)
+        opacity = 1 - (1-opacity)**(1.36 if mode == 'day' else 1.2)
+        tiles.append(np.rint(255 * opacity * fade).astype('uint8'))
+
+        # Transparent midtones preserve the interactive quartz. Taper sampling
+        # noise below one display level and keep the two polarities distinct.
+        delta = gaussian_filter(raised - clear, .9)
+        amount = np.maximum(0, np.abs(delta) - 1.25)
+        headroom = np.where(delta > 0, 255-clear, clear)
+        strength = np.minimum(.46, amount / np.maximum(35,headroom)) * fade
+        center = (slice(h//4,h//4+h//2),slice(w//4,w//4+w//2))
+        strength[center] *= 1 - np.asarray(exposed.resize((w//2,h//2)))/255
+        tint = np.where((delta > 0) & (strength > .5/255), 255, 0).astype('uint8')
+        relief.append(np.stack((tint,tint,tint,np.rint(255*strength).astype('uint8')),axis=-1))
+    # The live bed already casts the amber shadow from the height scans.
+    # Only attenuate the sky here. On the lit face the lamp replaces most
+    # of that sky, measured by the red gain between the two night passes.
+    def red(mode):
+        return np.asarray(Image.open(src/f'{name}-{mode}-cast.png').getchannel('R'), dtype=np.float32)
+    amber = gaussian_filter(smooth(10, 105, red('night') - red('moon')), 1.2)
+    tiles[1] = np.rint(tiles[2] * (1 - .88 * amber)).astype('uint8')
+    shadow = Image.new('RGBA', (w, 3*h))
+    # The day receiver keeps the blue skylight left in the sun's shadow.
+    shadow.paste((12,31,48,0),(0,0,w,h))
+    shadow.putalpha(Image.fromarray(np.vstack(tiles)))
+    folder = 'garden' if name == 'pebble' else 'stones'
+    for kind,sheet in [('receiver',shadow), ('relief',Image.fromarray(np.vstack(relief)))]:
+        base = name+'-'+kind
+        layers[name][kind] = dict(**save(sheet,base,Path('public')/folder/(base+'.webp')),
+            tiles=modes,tileSize=[w,h],anchor=[w/2,h/2],size=[2*d for d in layers[name]['size']])
+
+atlas=np.vstack([np.load(src/(n+'.npy')) for n in hero])
+height=Image.fromarray(np.uint8(np.rint(atlas.clip(0,1)*255)))
+publish(height,masters/'heights.png')
+publish(height,Path('public/stones/heights.webp'),lossless=True,method=6)
+manifest['heights']=dict(png='masters/heights.png',webp='/stones/heights.webp',dimensions=height.size,
+                         tiles=hero,unit='255 = one crop width above ground')
+assert np.array_equal(height,Image.open('public/stones/heights.webp').convert('L'))
+
+if stones_only:
+    # Preserve the rest of the last full export, including the shoreline.
+    path = masters.parent / 'manifest.json'
+    previous = json.loads(path.read_text())
+    for name in hero:
+        previous['layers'][name] = layers[name]
+    previous['heights'] = manifest['heights']
+    path.write_text(json.dumps(previous, indent=2)+'\n')
+    raise SystemExit
 
 # Use the camera exposure for the full-width bank and the underwater
 # fragments. Resize once so both halves share the same antialiased edge.
@@ -425,62 +493,6 @@ publish(atlas,Path('public/garden/shallows.webp'),quality=88,method=5,exact=True
 wet_info['atlas']={'webp':'/garden/shallows.webp','dimensions':atlas.size,'topLeft':[0,crop['base']-80],
                    'tiles':['day','night','shadow'],'tileSize':[1440,256]}
 manifest['shallows']=wet_info
-
-# Derive two independent layers from the same three Cycles exposures.
-# Raised / flat contains slope lighting. Cast / raised isolates the stone.
-for name in hero:
-    modes = ['day', 'night', 'moon']
-    tiles, relief = [], []
-    # Hide the relief beneath opaque faces, including during crossfades.
-    exposed = Image.open(masters/(name+'-day.png')).getchannel('A')
-    for mode in modes:
-        def luminance(suffix):
-            path = src/f'{name}-{mode}-{suffix}.png'
-            return np.asarray(Image.open(path).convert('L'), dtype=np.float32)
-        clear, raised, cast = map(luminance, ('clear','raised','cast'))
-        h, w = clear.shape
-        y, x = np.ogrid[:h, :w]
-        edge = np.minimum(np.minimum(x, w-1-x)/w, np.minimum(y, h-1-y)/h)
-        fade = smooth(0, .16, edge)
-        loss = gaussian_filter(1 - cast / np.maximum(1, raised), .85)
-        opacity = np.clip(loss - .012, 0, .86)
-        opacity = 1 - (1-opacity)**(1.36 if mode == 'day' else 1.2)
-        tiles.append(np.rint(255 * opacity * fade).astype('uint8'))
-
-        # Transparent midtones preserve the interactive quartz. Taper sampling
-        # noise below one display level and keep the two polarities distinct.
-        delta = gaussian_filter(raised - clear, .9)
-        amount = np.maximum(0, np.abs(delta) - 1.25)
-        headroom = np.where(delta > 0, 255-clear, clear)
-        strength = np.minimum(.46, amount / np.maximum(35,headroom)) * fade
-        center = (slice(h//4,h//4+h//2),slice(w//4,w//4+w//2))
-        strength[center] *= 1 - np.asarray(exposed.resize((w//2,h//2)))/255
-        tint = np.where((delta > 0) & (strength > .5/255), 255, 0).astype('uint8')
-        relief.append(np.stack((tint,tint,tint,np.rint(255*strength).astype('uint8')),axis=-1))
-    # The live bed already casts the amber shadow from the height scans.
-    # Only attenuate the sky here. On the lit face the lamp replaces most
-    # of that sky, measured by the red gain between the two night passes.
-    def red(mode):
-        return np.asarray(Image.open(src/f'{name}-{mode}-cast.png').getchannel('R'), dtype=np.float32)
-    amber = gaussian_filter(smooth(10, 105, red('night') - red('moon')), 1.2)
-    tiles[1] = np.rint(tiles[2] * (1 - .88 * amber)).astype('uint8')
-    shadow = Image.new('RGBA', (w, 3*h))
-    # The day receiver keeps the blue skylight left in the sun's shadow.
-    shadow.paste((12,31,48,0),(0,0,w,h))
-    shadow.putalpha(Image.fromarray(np.vstack(tiles)))
-    folder = 'garden' if name == 'pebble' else 'stones'
-    for kind,sheet in [('receiver',shadow), ('relief',Image.fromarray(np.vstack(relief)))]:
-        base = name+'-'+kind
-        layers[name][kind] = dict(**save(sheet,base,Path('public')/folder/(base+'.webp')),
-            tiles=modes,tileSize=[w,h],anchor=[w/2,h/2],size=[2*d for d in layers[name]['size']])
-
-atlas=np.vstack([np.load(src/(n+'.npy')) for n in hero])
-height=Image.fromarray(np.uint8(np.rint(atlas.clip(0,1)*255)))
-publish(height,masters/'heights.png')
-publish(height,Path('public/stones/heights.webp'),lossless=True,method=6)
-manifest['heights']=dict(png='masters/heights.png',webp='/stones/heights.webp',dimensions=height.size,
-                         tiles=hero,unit='255 = one crop width above ground')
-assert np.array_equal(height,Image.open('public/stones/heights.webp').convert('L'))
 
 # Recover lamp-only radiance from the reduced-exposure diffuse receiver.
 light=np.array(Image.open(src/'spill.png'),dtype=float)[:,:,0]*16/255

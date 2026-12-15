@@ -2,6 +2,7 @@
 from pathlib import Path
 from runpy import run_path
 import json
+import sys
 import bpy
 
 scene = bpy.context.scene
@@ -41,7 +42,7 @@ scene.cycles.transparent_max_bounces = 16
 # removes only the sunlight left by the bough and arm at that point.
 scene.frame_set(1)
 r.film_transparent = False
-overhead = ('cherry', 'beam', 'lantern')
+overhead = () if '--stones' in sys.argv else ('cherry', 'beam', 'lantern')
 for name in overhead:
     x, y, w, h = layers[name]['shadowBox']
     camera.location = ((x-720)/100, (450-y)/100, 16)

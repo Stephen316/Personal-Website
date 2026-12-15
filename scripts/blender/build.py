@@ -157,29 +157,8 @@ for x in range(-480,1921,8):
 ground = mesh("Quartz sand \u2022 Z = 0",bed,receiver,quads,[quartz],smooth=False)
 clay=material("Study | unglazed grey",(.36,.36,.36))
 clay.use_fake_user=True
-rock=material("Schist | lichen, granite, scanned relief",(.21,.23,.25))
+rock=material("Schist",(.067,.082,.092))
 src=root/'build/rock'
-def texture(path,label,y,data=False):
-    n=node(rock,'TexImage',label,-730,y)
-    n.image=bpy.data.images.load(str(path),check_existing=True)
-    if data: n.image.colorspace_settings.name='Non-Color'
-    return n.outputs[0]
-
-link(rock,texture(src/'Schist.jpg',"Cool mineral • CC0",400),bsdf(rock)['Base Color'])
-nm=node(rock,'NormalMap','OpenGL relief',-310,-320)
-nm.inputs['Strength'].default_value=.83
-link(rock,texture(next(src.glob("textures/*nor_gl_8k*")),"Fine fissures",-340,True),nm.inputs["Color"])
-speck=node(rock,'TexNoise','Quartz inclusions',-1030,-630)
-speck.inputs['Scale'].default_value=138
-speck.inputs['Detail'].default_value=6
-speck.inputs['Roughness'].default_value=.69
-micro=node(rock,'Bump','Crystalline grain',-249,-604)
-micro.inputs['Strength'].default_value=.42
-micro.inputs['Distance'].default_value=.007
-link(rock,nm.outputs[0],micro.inputs['Normal'])
-link(rock,speck.outputs[0],micro.inputs['Height'])
-link(rock,micro.outputs[0],bsdf(rock)['Normal'])
-link(rock,texture(next(src.glob("textures/*rough_8k*")),"Weathered roughness",30,True),bsdf(rock)['Roughness'])
 mossmap=np.load(src/'moss.npy')
 bpy.ops.import_scene.gltf(filepath=str(next(src.glob('*8k.gltf'))))
 scans=sorted(bpy.context.selected_objects,key=lambda o:o.name)
@@ -243,6 +222,8 @@ def stone(name,idx,turn,x,y,w,px,group):
 stone('stone-1',3,144,1071,472,271,800,garden)
 stone('stone-2',0,106,847,526,166,520,garden)
 stone('pebble',2,-105,942,643,71,280,garden)
+stone_shader=run_path(str(Path(__file__).with_name('stone_shader.py')))
+stone_shader['install']()
 # Suhama, Kyoto Sento Imperial Palace. The beach slopes away from
 # the quartz, with two clipped shoulders and a shorter returning tongue.
 rng=Random(471)
@@ -774,7 +755,7 @@ for area in bpy.context.screen.areas:
     if area.type=='VIEW_3D':
         area.spaces.active.region_3d.view_perspective='CAMERA'
         area.spaces.active.overlay.show_overlays=False
-bpy.ops.object.select_all(action='DESELECT')
+stone_shader['prepare_editor']()
 bpy.ops.outliner.orphans_purge(do_recursive=True)
 bpy.ops.file.pack_all()
 bpy.context.preferences.filepaths.save_version=0

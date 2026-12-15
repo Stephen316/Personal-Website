@@ -308,15 +308,16 @@ button { cursor: pointer; }
   .introduction { align-self: start; margin: max(124px, calc(var(--garden-height) * .17)) 0 0 9vw; }
   .signature { font-size: min(21vw, calc(var(--garden-height) * .117)); line-height: .91; }
   .introduction p { max-width: min(79vw, 23em); font-size: 15px; margin-top: 21px; }
-  /* The portrait render grows down around the lantern. Keep its tip
-     clear of the name and swing the longer shadow fully past the edge. */
+  /* Let the wood cross both edges of the top-right corner. The longer
+     shadow needs a pivot a little farther out for the About turn. */
   .bough-pivot {
-    --branch: min(44vw, var(--garden-height) * .24);
-    top: max(6.5%, 56px, env(safe-area-inset-top) + 47px);
+    --branch: min(47vw, var(--garden-height) * .26);
+    top: calc(var(--branch) * -.17);
     aspect-ratio: 25 / 29;
     transform-origin: 130% 150%;
   }
-  .bough { left: calc(var(--branch) * .06); }
+  /* The compact navigation ends at 196px on the narrowest phones. */
+  .bough { left: max(12%, var(--branch) + 200px - 100cqw); }
   .shade { width: 60vw; aspect-ratio: 25 / 29; bottom: -12%; left: -20%; }
   .bough .sunlit, .shade { background-image: url(/garden/cherry-mobile.webp); }
   .bough .moonlit { background-image: url(/garden/cherry-mobile-night.webp); }
@@ -331,11 +332,10 @@ button { cursor: pointer; }
   .scroll-cue span { font-size: 20px; }
 }
 @media (width < 540px) {
-  /* Keep the stacked cue clear of the links and the cherry branch. */
+  /* Centre the up arrow below the links, clear of the cherry branch. */
   .about-cue {
     --cue-size: 32px;
-    inset: max(env(safe-area-inset-top), 9px) var(--gutter) auto auto;
-    translate: none;
+    top: max(var(--masthead-padding) + 44px, 8%);
     gap: 3px;
   }
   .scroll-cue span { font: 500 13px/1.5 var(--font-geist-sans), sans-serif; letter-spacing: normal; }
@@ -424,6 +424,7 @@ html:has(.shot-dialog[open]) { overflow: hidden; }
 }
 .next-cover { opacity: 0; }
 .project-shot[data-second] .next-cover { opacity: 1; }
+.project-card .next-cover:not([data-loaded]) { opacity: 0; }
 .album-caption, .album-caption button {
   display: flex;
   align-items: center;

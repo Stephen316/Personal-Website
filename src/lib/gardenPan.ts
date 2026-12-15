@@ -119,7 +119,7 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
 
     // The old rake marks, stones, shadows and the new patch of quartz all
     // travel the same distance. Feather their join once the pan starts.
-    const sand = about.querySelector(".about-sand")!;
+    const sand = about.querySelector<HTMLElement>(".about-sand")!;
     run(sand, [{ opacity: 0 }, { opacity: 1 }], 0, swing.pan.delay);
     // Use translate for the pan so Harcourt can slide horizontally with
     // its own easing while staying level with the sand in both directions.
@@ -127,10 +127,13 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
       { translate: `0 ${from}px` }, { translate: `0 ${to}px` },
     ], swing.pan.delay, DURATION - swing.pan.delay);
     const camera = pan(garden, 0, distance);
-    // Keep the pivot and About frame fixed as their parent moves down.
+    // Place the new bed directly above the old one. Both now move with
+    // the garden, with no animated clip or opposing transforms at the seam.
+    sand.style.translate = `0 ${-distance}px`;
+    // Keep the pivot and About text fixed as their parent moves down.
     pan(branch, 0, -distance);
-    pan(layer, 0, -distance);
-    pan(sand, -distance, 0);
+    pan(about.querySelector(".about-profile")!, 0, -distance);
+    pan(about.querySelector(".back-to-garden")!, 0, -distance);
     pan(last, -distance, 0);
 
     // Stephen rises with the camera. On phones arc around the lower pebble,

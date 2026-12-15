@@ -32,7 +32,7 @@ function CardImage({ src, alt, className }: Props) {
       setOriginal(true);
       return;
     }
-    image.style.background = "";
+    image.dataset.loaded = "";
     if (image.currentSrc && image.currentSrc !== image.src) previews.set(image.src, image.currentSrc);
   }, []);
   const { file, width } = projectPreview(src);
@@ -50,10 +50,7 @@ function CardImage({ src, alt, className }: Props) {
       alt={alt}
       width={src.width}
       height={src.height}
-      style={{
-        aspectRatio: `${src.width} / ${src.height}`,
-        background: src.blurDataURL ? `url("${src.blurDataURL}") center / 100% 100% no-repeat` : undefined,
-      }}
+      style={{ aspectRatio: `${src.width} / ${src.height}` }}
       fetchPriority="low"
       decoding="async"
       sizes={sizes}

@@ -6,6 +6,8 @@ import sharp from "sharp";
 import { WEB_BANK } from "../src/lib/shoreline.ts";
 
 const home = readFileSync("out/index.html", "utf8");
+const styles = [...home.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/g)]
+  .map(([, href]) => readFileSync("out" + href, "utf8")).join("");
 
 test("the name and up arrow link to About and the down arrow still links to Projects without JavaScript", () => {
   const about = readFileSync("out/about.html", "utf8");
@@ -44,7 +46,7 @@ test("the About shadows extend both canopies without changing any garden pixels"
   }
 });
 
-test("the mobile cherry fills the portrait frame and keeps one silhouette in both lights", async () => {
+test("the mobile cherry crosses the top corner and keeps one silhouette in both lights", async () => {
   const alpha = file => sharp(file).extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
   const day = await alpha("out/garden/cherry-mobile.webp");
   const night = await alpha("out/garden/cherry-mobile-night.webp");
@@ -52,11 +54,14 @@ test("the mobile cherry fills the portrait frame and keeps one silhouette in bot
   assert.equal(width * 29, height * 25);
   assert.deepEqual([night.info.width, night.info.height], [width, height]);
   assert.ok(day.data.equals(night.data));
-  // The cut end of the branch sits 6% beyond the right edge of the phone.
-  const visible = (a, i) => a > 127 && i % width < .94 * width;
-  const top = Math.floor(day.data.findIndex(visible) / width);
+  // Both offsets in the mobile layout are relative to the branch width.
+  const top = Math.round(.17 * width);
+  const right = Math.round(.88 * width);
+  const edge = day.data.subarray(top * width, top * width + right);
+  assert.ok(edge.subarray(-10).some(a => a > 127), "missing wood at top-right");
+  const visible = (a, i) => a > 127 && i % width < right;
   const bottom = Math.floor(day.data.findLastIndex(visible) / width);
-  assert.ok(top > 0 && bottom < height - 1 && bottom - top > height * .9);
+  assert.ok(bottom < height - 1 && bottom - top > width * .9);
   const shadow = await alpha("out/garden/cherry-mobile-shadow.webp");
   assert.ok(shadow.data.some(Boolean));
   assert.ok(shadow.data.equals((await alpha("design/garden/masters/cherry-mobile-shadow.png")).data));
@@ -74,9 +79,16 @@ test("the opening garden preloads sand and selects the full shoreline after meas
   assert.doesNotMatch(home, /<link[^>]+href="\/(shore|koi|previews)\//);
 });
 
+test("the first upward scroll keeps the garden covered before and during the About pan", () => {
+  assert.match(styles, /html:has\([^)]*\.garden-viewport[^)]*\)\s*\{[^}]*overscroll-behavior(?:-y)?:\s*none/);
+  // An external mask hides the whole sand bed until its request finishes,
+  // even when a gradient is also present in the mask.
+  const pan = styles.match(/\.garden-pan \.about-sand\s*\{[^}]*\}/g);
+  assert.ok(pan?.length);
+  for (const rule of pan) assert.doesNotMatch(rule, /mask(?:-image)?:[^;}]*url\(/);
+});
+
 test("a cold scroll has a small water background and real project images before hydration", async () => {
-  const styles = [...home.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/g)]
-    .map(([, href]) => readFileSync("out" + href, "utf8")).join("");
   for (const asset of ["/garden/pond-still.webp", "/shore/bank-309.webp", "/shore/bank-night-309.webp"]) {
     assert.ok(styles.includes(asset), asset + " must be available from the initial CSS");
     assert.ok(statSync("out" + asset).size > 0);
@@ -88,10 +100,17 @@ test("a cold scroll has a small water background and real project images before 
   const cards = home.match(/<img [^>]*srcset="\/previews\/[^>]*>/gi);
   assert.ok(cards?.length);
   assert.doesNotMatch(home, /<source [^>]*srcset="data:image\/gif/i);
+  const stills = new Map([...home.matchAll(/\.project-card img\[src="([^"]+)"\]:not\(\[data-loaded\]\)\{[^}]*url\(data:image\/webp;base64,([^)]+)\)/g)]
+    .map(([, src, data]) => [src, data]));
   for (const card of cards) {
     assert.doesNotMatch(card, /loading="lazy"/);
     assert.match(card, /fetchpriority="low"/i);
-    assert.match(card, /background:[^"]*data:image\//);
+    // The alternate album cover is hidden on first paint.
+    if (card.includes('class="next-cover"')) continue;
+    const src = card.match(/ src="([^"]+)"/)?.[1];
+    assert.ok(stills.has(src), `Missing first-frame image for ${src}`);
+    const still = await sharp(Buffer.from(stills.get(src), "base64")).metadata();
+    assert.equal(still.format, "webp");
   }
 });
 

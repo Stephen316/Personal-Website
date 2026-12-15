@@ -1,6 +1,11 @@
-/* Keep the same width when the short bio replaces the long garden. Clip
-   the moving garden without changing the document's scroll range. */
-html:has(.garden-viewport, .about-page) { scrollbar-gutter: stable; }
+/* Keep the same width on both sides of the pan. Give the browser's
+   overscroll surface the sand colour instead of the pond below it. */
+html:has(.garden-viewport, .about-page) {
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: none;
+  background-color: var(--sand);
+}
+html[data-night]:has(.garden-viewport, .about-page) { background-color: #435367; }
 html:has(.garden-pan) { overflow: hidden; overflow-anchor: none; overscroll-behavior: none; }
 .garden-viewport { overflow: clip; }
 .garden-viewport[inert] {

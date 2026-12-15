@@ -87,10 +87,14 @@
   isolation: isolate;
   bottom: calc(-1 * var(--overlap));
 }
-/* The standing page clips the overlap. Only the moving camera needs to
-   blend it. Both fades come from scripts/render-about-masks.mjs. */
+/* A pending mask image hides the entire bed as the garden moves down.
+   Keep the join local and limit the lantern's wider fade to the overlap. */
 .garden-pan .about-sand {
-  mask: url(/garden/sand-join.webp) center bottom / 100% max(100%, 8 * var(--overlap)) no-repeat;
+  mask:
+    radial-gradient(ellipse 75% 100% at 84% 0, black 14%, #000e 32%, #0006 62%, transparent 98%)
+      bottom / 100% var(--overlap) no-repeat,
+    linear-gradient(to top, transparent calc(.36 * var(--overlap)), #0003 calc(.54 * var(--overlap)),
+      #000d calc(.84 * var(--overlap)), black var(--overlap));
 }
 .about-surface { bottom: var(--overlap); }
 /* The new rows span half a sand bed. Below them, repeat the original
@@ -106,13 +110,13 @@
     var(--canopy) 0 var(--north) / 100% var(--sand-height) no-repeat;
   mix-blend-mode: multiply;
 }
-/* Keep the incoming sand below the cherry bough and lantern. */
+/* The sand extends above Home. Only the stationary garden viewport
+   should clip it as the two surfaces move together. */
 .garden-pan {
   position: absolute;
   inset: 0 0 auto;
   height: 100dvh;
   z-index: 3;
-  overflow: hidden;
   pointer-events: none;
 }
 .garden-pan .about-page { overflow: visible; }

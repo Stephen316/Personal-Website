@@ -1,12 +1,24 @@
 # Stephen Harcourt’s garden
 
-Open [Harcourt.blend](Harcourt.blend) in Blender 5.2. All eleven texture files are packed. Frame 1 shows a gold sun in daylight. Frame 2 shows a crescent in lantern light. Use rendered viewport shading or F12 to see the materials. Use the Outliner to select a stone, pebble, flower mesh, bamboo spiral, chain link or light. The linked shoreline pebbles share 48 worn forms. Make a mesh single-user before sculpting an individual copy.
+Open [Harcourt.blend](Harcourt.blend) in Blender 5.2. All 18 texture files are packed. Frame 1 shows a gold sun in daylight. Frame 2 shows a crescent in lantern light. Use rendered viewport shading or F12 to see the materials. Use the Outliner to select a stone, pebble, flower mesh, bamboo spiral, chain link or light. The linked shoreline pebbles share 48 worn forms. Make a mesh single-user before sculpting an individual copy.
 
 The locked Hero camera looks along −Z, with +Y up, an orthographic width of 14.4 m and a 1440 × 900 frame. The Bank camera has the same orientation and scale. The quartz bed is the Z = 0 receiver. The waterline curve is a viewport guide. A still surface gives the Bank camera a depth reference and is disabled during layer export. Sand grooves, loose petals, water, fish, interface and sound remain live on the page.
 
+## Tide stone and moss
+
+See the three stones in [daylight](proofs/tide-day.png), [lantern light](proofs/tide-night.png) and the [homepage thumbnail](proofs/tide-homepage.png). The [close-up](proofs/tide-moss.png) shows a moss bed on the main boulder.
+
+Open **Shading** with `stone-1` selected. Press Home over the [Shader Editor](proofs/tide-shader.png) to frame the nodes. The three stones share one [material](../../scripts/blender/stone_shader.py).
+
+- **Moss on ledges** controls the moss independently. `Moss height (m)` starts at 0.020 and scales the raised bed. `Moss normal` starts at 0.68 and sets how strongly the scanned leaves catch light. Set either to zero to isolate its contribution. `Spread` changes the coverage on all three stones. Weight paint `Moss beds` to move patches on just one stone.
+- **Weathered stone** blends the 8K tangent normal with the mineral grain. `Grain normal` adjusts the fine slopes and `Relief (m)` scales the 16-bit rock height. Both scans project from the original mesh so lifting the moss keeps its maps aligned.
+- **Physical displacement** adds the two heights in metres. Cycles uses Displacement and Bump on subdivided meshes. The `Relief limit` weights protect the outline and sand contact. F12 uses finer subdivision than the viewport.
+
+After saving the scene, run `python scripts/blender/render.py --stones` with `ffmpeg` and `ffprobe` on the path. This refreshes the three stones, sand contacts, shadows, height atlas and moving lantern reflection. The page uses the rendered layers, so it never downloads the source maps.
+
 ## Review
 
-The full camera renders and page proofs below predate the current daylight, lantern and arm. See the current [sun](masters/lantern-day.png), [crescent](masters/lantern-night.png) and [rosewood arm](masters/beam-day.png) in the transparent masters.
+The full camera renders and page proofs below predate Tide, the current daylight, lantern and arm. See the current [sun](masters/lantern-day.png), [crescent](masters/lantern-night.png) and [rosewood arm](masters/beam-day.png) in the transparent masters.
 
 ### Denoised Cycles renders
 
@@ -51,13 +63,13 @@ At night [the renderer](../../src/lib/lanternSwing.ts) decodes the clip in one p
 
 The rake saves the moonlit sand under the resting lamp as each stroke changes it. During the swing the renderer projects the moving light onto those grains and traces the shadow against the current stone positions. The broad highlight eases back to moonlight over the [whole arc](../../src/lib/lanternArc.ts). The warm spill stays at full strength until the centre of the lamp crosses the right edge and fades out as the arm finishes turning. Only the changing reflection covers the original rock texture. If the clip is still loading or unavailable, the fitted disk follows the same path and the boulder fades to its moonlit exposure.
 
-At night the [Home vignette](../../src/app/globals.css) fades into a continuation of About's moonlight. The two surfaces share the same light across the join, including the lighter shade on phones.
+The [sand overlap](../../src/components/AboutView.css) uses CSS gradients so the first upward scroll can reveal the sand immediately. At night the [Home vignette](../../src/app/globals.css) fades into a continuation of About's moonlight. The two surfaces share the same light across the join, including the lighter shade on phones. Run `node scripts/render-about-masks.mjs` to rebuild the daylight canopy fade. The two About stones share their rendered rake marks across the pan and the landing. [A worker](../../src/lib/aboutRake.worker.ts) draws them at the current layout size and exits when both are ready.
 
 ### Daylight
 
 The sun shines from the upper left with a 6.4° spread. Cooler skylight fills the shadows. The page uses the same direction for the rake grooves, with separate shadow passes for the suspended lantern, cherry bough, rocks and bank. The paper transmits more light than the solid arm.
 
-The site keeps its warm daylight sand and the original high-resolution daylight scans of the three rocks. For the other colour layers, [export.py](../../scripts/blender/export.py) hides neighbouring objects only from camera rays. The blossom shadows on the paper, reflected light on the arm and contacts among the moss and pebbles are baked into the visible surfaces. The bank’s projected shadows sit underneath all the coloured layers so they reach only exposed sand.
+The site pairs warm daylight sand with the three cool grey Tide renders. For the other colour layers, [export.py](../../scripts/blender/export.py) hides neighbouring objects only from camera rays. The blossom shadows on the paper, reflected light on the arm and contacts among the moss and pebbles are baked into the visible surfaces. The bank’s projected shadows sit underneath all the coloured layers so they reach only exposed sand.
 
 [receivers.py](../../scripts/blender/receivers.py) adds the bough, beam and lantern to uniform quartz in order. Each pair of exposures records the extra shade from one object, including overlaps. [pack.py](../../scripts/blender/pack.py) converts these differences into translucent colour. The asset check composites the WebPs over the clear receivers and compares the shaded pixels with Cycles. Run the full export once to populate these passes before using `--pack-only` with an older cache.
 
@@ -125,16 +137,17 @@ The PNG and WebP colours are straight sRGB. Grey, daylight, night and the phone'
 
 For each stone, `receivers.py` uses the bank as a Cycles holdout to measure the exposed silhouette. It also renders three aligned exposures of flat quartz, banked quartz, and banked quartz with the stone casting a shadow. `pack.py` isolates the slope lighting in `-relief.webp` and the contact and cast shadow in `-receiver.webp`. Both files contain daylight, lantern and cool-sky tiles stacked vertically. Each tile covers twice the width and height of the stone crop with the same centre. The desktop boulder uses the lantern tile, which attenuates the sky less where amber light reaches the raised rim. Its two sheltered companions and the phone layout use the cool-sky tiles. The live sand handles the long shadow cast across the lantern light.
 
-The height atlas is raw 8-bit data. Each vertical 256 × 256 tile represents the full rectangular crop. The order is main, companion and pebble. A downwards ray samples the highest surface above the sand. The encoded value is round(255 × height / crop width). Collision coverage comes from the full-size image alpha. If crop sizes change, update the corresponding aspect ratios in the garden layout. The packed scene stores the export bounds as the scene property `web_layers`. Keep edits inside these bounds or adjust the bounds and matching page placements.
+The height atlas is raw 8-bit data. Each vertical 256 × 256 tile represents the full rectangular crop. The order is main, companion and pebble. The Cycles Position pass records the highest visible surface after stone and moss displacement in a temporary 32-bit float EXR. The encoded value is round(255 × height / crop width). Collision coverage comes from the full-size image alpha. If crop sizes change, update the corresponding aspect ratios in the garden layout. The packed scene stores the export bounds as the scene property `web_layers`. Keep edits inside these bounds or adjust the bounds and matching page placements.
 
 ## Sources
 
-All five Poly Haven assets are CC0.
+The [Poly Haven](https://polyhaven.com/license) and [ambientCG](https://docs.ambientcg.com/license/) assets are CC0.
 
-- [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) by Kless Gyzen supplies the meshes, lichen distribution, roughness and normal maps.
+- [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) by Kless Gyzen supplies the meshes, stone colour, lichen distribution and 8K tangent normal.
+- [Rock 050](https://ambientcg.com/view?id=Rock050) and [Moss 001](https://ambientcg.com/view?id=Moss001) by Lennart Demes supply separate colour, roughness, OpenGL normal and 16-bit displacement maps for the mineral grain and moss.
 - [Sand 02](https://polyhaven.com/a/sand_02) by Charlotte Baglioni supplies the quartz grain, normals and ambient occlusion.
 - [Sakura Bark](https://polyhaven.com/a/sakura_bark) by Charlotte Baglioni supplies bark maps.
 - [Rosewood Veneer 02](https://polyhaven.com/a/rosewood_veneer_02) by Jenelle van Heerden supplies the arm's colour, roughness and normal maps.
 - [Studio Garden](https://polyhaven.com/a/studio_garden) by Sergej Majboroda supplies the foliage for the daylight maps. The colour layers use the same world as the locked cameras.
 
-The paper, ribs, brass fittings, carved support, bloom geometry, petal pigment, moss mats and fibres are procedural. The repository's earlier stone renderer records the original scan indices and angles. Running that legacy renderer will overwrite the new stone outputs.
+The paper, ribs, brass fittings, carved support, bloom geometry, petal pigment, shoreline moss mats and fibres are procedural. The repository's earlier stone renderer records the original scan indices and angles. Running that legacy renderer will overwrite the new stone outputs.

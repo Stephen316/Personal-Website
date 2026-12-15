@@ -165,9 +165,10 @@ for root, tips in sprays:
     for x, y, size in tips:
         plant(point(*root), point(x, y, uniform(278, 299)), size)
 
-# Match the phone's light centre to the narrower framing. The paper and
-# arm still contribute to the lighting, but the site draws them separately.
+# At 390 × 844 the 47vw bough extends 12% of its width past the right edge
+# and 17% past the top. Place the paper at the site's (89%, 22.2%) centre.
 layers = json.loads(scene['web_layers'])
+lamp_shift = point(1194, 536) - point(*layers['lantern']['center'])
 for name in layers:
     if name == 'cherry':
         continue
@@ -176,10 +177,10 @@ for name in layers:
     if not group.hide_render:
         for obj in group.objects:
             obj.visible_camera = False
-            obj.location += Vector((-.78, .14, 0))
+            obj.location += lamp_shift
 for obj in scene.objects:
     if obj.type == 'LIGHT' and obj.name.startswith('Night |'):
-        obj.location += Vector((-.78, .14, 0))
+        obj.location += lamp_shift
 plane = bpy.data.objects['Quartz sand • Z = 0']
 plane.visible_camera = False
 bpy.data.objects['Still water | review only'].hide_render = True

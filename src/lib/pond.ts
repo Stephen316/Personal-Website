@@ -5,8 +5,8 @@ import { mulberry32 } from "./sand";
 import { lakebedFrame, shoreAt, shoreFrame, SOURCE_SHORE } from "./shoreline";
 
 // The pond is a canvas that is part of the page: absolutely positioned from
-// just above the shoreline to the bottom of the document, so the browser
-// scrolls it exactly like the sand and the content, with no lag. Fill the
+// just above the shoreline to the bottom of the document. It scrolls with
+// the sand until the bank leaves the viewport, then slows down. Fill the
 // preserved drawing buffer once, then animate just the band around the screen.
 //
 // GL passes, cheapest first:
@@ -1054,7 +1054,8 @@ export async function startPond(
 
   let vw = 0;
   let vh = 0;
-  let top0 = 0; // page y of the canvas's top edge
+  let top0 = 0; // unshifted page y of the canvas's top edge
+  let parallax = 0;
   let pondH = 1;
   let swimTop: (x: number) => number = () => NO_SHORE.base;
   let scale = 1;
@@ -1072,7 +1073,11 @@ export async function startPond(
   const layout = () => {
     needsLayout = false;
     fillPond = true;
-    vw = pageWidth();
+    const width = pageWidth();
+    // Mobile browser controls resize the viewport while scrolling. Keep the
+    // school swimming through height changes and only reseed for a new width.
+    if (width !== vw) seeded = false;
+    vw = width;
     vh = innerHeight;
     if (edge) {
       shore = shoreFrame(vw, vh);
@@ -1080,8 +1085,9 @@ export async function startPond(
       if (view.fixed) {
         // Opening the first card can expose a few rows above the canvas.
         // Extend it upwards without moving the bottom that scales the bed.
-        const bottom = Math.max(top0 + pondH, Math.ceil(view.top + vh));
-        top0 = Math.min(top0, Math.floor(view.top));
+        const pinnedTop = view.top - parallax;
+        const bottom = Math.max(top0 + pondH, Math.ceil(pinnedTop + vh));
+        top0 = Math.min(top0, Math.floor(pinnedTop));
         pondH = bottom - top0;
       } else {
         top0 = Math.floor(shore.base - shore.amp * 1.3);
@@ -1193,7 +1199,6 @@ export async function startPond(
     clearTimeout(relayout);
     relayout = window.setTimeout(() => {
       needsLayout = true;
-      seeded = false;
       wake(); // Resize and repaint together, even while paused.
     }, 120);
   };
@@ -1207,7 +1212,7 @@ export async function startPond(
 
   // Only keep scheduling while visible and moving. A scroll, resize or
   // change of lighting can still wake the pond for one frozen frame.
-  const looking = () => !document.hidden && document.hasFocus();
+  // Wheel scrolling can reach a visible page without giving it keyboard focus.
   let raf = 0;
   let last = performance.now();
   let clock = 0; // pond time, s: advances only while running
@@ -1218,14 +1223,24 @@ export async function startPond(
   const frame = (now: number) => {
     raf = 0;
     if (needsLayout) layout();
-    if (!view.fixed && edge) view.top = Math.max(0, scrollY);
-    const top = view.top;
+    if (!view.fixed && edge) {
+      view.top = Math.max(0, scrollY);
+      // Keep the bank aligned with the sand. Freeze the same offset when
+      // opening a project, whose host already compensates for view.top.
+      const shift = motion === "still" ? 0 : Math.max(0, view.top - shore.base - shore.amp) * 0.35;
+      if (shift !== parallax) {
+        parallax = shift;
+        canvas.style.translate = shift ? `0 ${shift}px` : "";
+      }
+    }
+    // Render and hit-test ripples and koi in the translated canvas's space.
+    const top = view.top - parallax;
     if (view.fixed && (top < top0 || top + vh > top0 + pondH)) layout();
     const inView = top + vh > top0 && top < top0 + pondH;
-    const live = inView && motion !== "still" && looking();
+    const live = inView && motion !== "still" && !document.hidden;
     const fade = !inView || motion === "still" ? 1 : Math.min(1, Math.max(0, (now - duskStart) / 900));
     dusk = duskFrom + (duskTo - duskFrom) * fade * fade * (3 - 2 * fade);
-    const dt = live ? Math.min(0.05, (now - last) / 1000) : 0;
+    const dt = live ? Math.max(0, Math.min(0.05, (now - last) / 1000)) : 0;
     last = now;
     if (live || fade < 1) raf = requestAnimationFrame(frame);
 
@@ -1586,7 +1601,6 @@ export async function startPond(
   };
   view.wake = wake;
   wake();
-  addEventListener("focus", wake);
   addEventListener("scroll", onScroll, { passive: true });
   document.addEventListener("visibilitychange", wake);
   return () => {
@@ -1601,7 +1615,6 @@ export async function startPond(
     clearTimeout(relayout);
     ro.disconnect();
     removeEventListener("resize", onResize);
-    removeEventListener("focus", wake);
     removeEventListener("scroll", onScroll);
     document.removeEventListener("visibilitychange", wake);
   };

@@ -63,24 +63,43 @@ def render(file,samples):
     scene.cycles.samples=samples
     bpy.ops.render.render(write_still=True)
 
-def heights(c,name):
-    # Ray intersections are in metres, independent of display transforms, AA
-    # coverage, materials and exposure. Resample the entire rectangular crop.
-    tree=[]
-    for o in c.objects:
-        verts=[o.matrix_world @ v.co for v in o.data.vertices]
-        tree.append(BVHTree.FromPolygons(verts,[p.vertices[:] for p in o.data.polygons]))
-    width=camera.data.ortho_scale
-    height=width*scene.render.resolution_y/scene.render.resolution_x
-    x,y,_=camera.location
-    pixels=np.zeros((256,256),dtype=np.float32)
-    for row in range(256):
-        for col in range(256):
-            start=(x+width*((col+.5)/256-.5),y+height*(.5-(row+.5)/256),16)
-            for bvh in tree:
-                hit=bvh.ray_cast(start,(0,0,-1))[0]
-                if hit: pixels[row,col]=max(pixels[row,col],hit.z/width)
-    np.save(out/(name+'.npy'),pixels)
+def heights(name):
+    """Sample the first hit after Cycles subdivision and shader displacement."""
+    # A BVH of mesh vertices misses render-time relief. Send world positions
+    # directly to a float EXR. Non-square pixels retain the precise colour crop.
+    r = scene.render
+    aspect = r.resolution_y / r.resolution_x
+    tree = bpy.data.node_groups.new('Stone elevations', 'CompositorNodeTree')
+    settings = [
+        (scene, dict(compositing_node_group=tree)),
+        (view, dict(use_pass_position=True)),
+        (view.cycles, dict(use_denoising=False)),
+        (scene.cycles, dict(samples=1, use_denoising=False, use_adaptive_sampling=False,
+                            max_bounces=0, filter_width=.01)),
+        (r, dict(resolution_x=256, resolution_y=256, pixel_aspect_x=max(1., 1/aspect),
+                 pixel_aspect_y=max(1., aspect), filepath=str(out/(name+'-position.exr')))),
+        (r.image_settings, dict(file_format='OPEN_EXR', color_depth='32', color_mode='RGBA')),
+    ]
+    saved = [(owner, {key: getattr(owner, key) for key in changes}) for owner, changes in settings]
+    try:
+        for owner, changes in settings:
+            for key, value in changes.items(): setattr(owner, key, value)
+        tree.interface.new_socket(name='Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+        passes = tree.nodes.new('CompositorNodeRLayers')
+        result = tree.nodes.new('NodeGroupOutput')
+        tree.links.new(passes.outputs['Position'], result.inputs[0])
+        bpy.ops.render.render(write_still=True)
+        image = bpy.data.images.load(r.filepath)
+        pixels = np.empty((256, 256, 4), dtype=np.float32)
+        image.pixels.foreach_get(pixels.ravel())
+        bpy.data.images.remove(image)
+        z = pixels[::-1, :, 2] / camera.data.ortho_scale
+        assert np.isfinite(z).all() and 0 < z.max() < 1 and not (z < -1e-5).any(), name
+        np.save(out/(name+'.npy'), z.clip(0, 1))
+    finally:
+        for owner, original in saved:
+            for key, value in original.items(): setattr(owner, key, value)
+        bpy.data.node_groups.remove(tree)
 
 def visible_stones(c,name,info):
     # Stacked stones can overlap in projection. Record the first mesh
@@ -110,6 +129,20 @@ def visible_stones(c,name,info):
 courses=[c for name,c in groups.items() if name.startswith('shore-pebbles-')]
 stones=('stone-1','stone-2','pebble')
 
+def clay_stone():
+    # A plain view-layer override discards displacement as well as colour.
+    # Replace just the surface shader on a copy of the stone material.
+    clay = bpy.data.materials['Study | unglazed grey'].node_tree.nodes['Principled BSDF']
+    material = bpy.data.objects['stone-1'].active_material.copy()
+    tree = material.node_tree
+    shader = tree.nodes.new('ShaderNodeBsdfPrincipled')
+    for key in ('Base Color', 'Roughness'):
+        shader.inputs[key].default_value = clay.inputs[key].default_value
+    tree.links.new(shader.outputs[0], tree.get_output_node('CYCLES').inputs['Surface'])
+    return material
+
+stone_study = clay_stone()
+
 @contextmanager
 def surroundings():
     """Keep the other meshes in the camera render's light paths.
@@ -136,8 +169,7 @@ def surroundings():
         for c in hidden: c.hide_render=True
 
 def colours(name):
-    # Keep the original cool fill and crisp scan detail on the three
-    # daylight stones. Their raised sand and contacts have separate passes.
+    # Render daylight stone independently of the raised sand and contacts.
     if name in stones:
         render(name+'-day',192)
     with surroundings():
@@ -180,12 +212,12 @@ for name,c in groups.items():
     if selected and name not in selected: continue
     c.hide_render=False
     crop(*info['center'],*info['size'],info['pixels'])
-    if name in stones: heights(c,name)
+    scene.frame_set(1)
+    if name in stones: heights(name)
     if c in courses:
         visible_stones(c,name,info)
         cut_buried_parts(True)
-    scene.frame_set(1)
-    view.material_override=bpy.data.materials['Study | unglazed grey']
+    view.material_override=stone_study if name in stones else bpy.data.materials['Study | unglazed grey']
     render(name+'-grey',64)
     view.material_override=None
     colours(name)
@@ -225,6 +257,7 @@ nodes=mat.node_tree.nodes
 diffuse=nodes.new('ShaderNodeBsdfDiffuse')
 diffuse.inputs['Color'].default_value=(1,1,1,1)
 mat.node_tree.links.new(diffuse.outputs[0],nodes['Material Output'].inputs[0])
+plane.data.materials[0]=mat
 view.material_override=mat
 sun=bpy.data.objects['Day | broad sun'].data
 sun.animation_data_clear()
@@ -260,7 +293,11 @@ for name,c in groups.items():
         if name.startswith('shore-pebbles-'):
             # Project onto the graded gravel directly beneath each stone.
             o.location.z=o['bed_offset']
+    # Keep Cycles displacement on the shadow caster. Only the plane needs
+    # the white receiver shader in these three passes.
+    if name in stones: view.material_override=None
     render(name+'-shadow',128)
+    view.material_override=mat
     c.hide_render=True
 
 if bank_selected:
