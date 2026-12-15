@@ -416,7 +416,13 @@ void main() {
   vec3 water = mix(vec3(0.055, 0.106, 0.095), vec3(0.135, 0.205, 0.175), smoothstep(0.26, 0.76, n2.a));
   water = mix(water, vec3(0.255, 0.256, 0.163), shallows * (0.32 + grain * 0.58));
   float light = texture2D(uCaustics, band(fw)).r * uLight.x;
-  vec3 col = albedo * (water * uLight.y + vec3(0.82, 0.82, 0.68) * min(light, 2.0) * uLight.z * (0.4 + shallows));
+  // Carry the sunlit opening between the trees into the shallows. The
+  // existing floor noise breaks up its edges, and depth absorbs the light.
+  float across = w.x / uShore.z;
+  float opening = smoothstep(0.01, 0.38, min(across, 1.0 - across) + (n2.r - 0.5) * 0.38);
+  float sunlight = (1.0 - uDusk) * shallows * (0.24 + 0.76 * opening);
+  vec3 direct = vec3(0.82, 0.82, 0.68) * uLight.z + vec3(0.096, 0.082, 0.049) * sunlight;
+  vec3 col = albedo * (water * uLight.y + direct * min(light, 2.0) * (0.4 + shallows));
 
   // Filmic response: highlights roll off instead of clipping flat.
   col = vec3(1.0) - exp(-col * 1.3);

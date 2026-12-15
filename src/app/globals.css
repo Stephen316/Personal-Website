@@ -98,6 +98,22 @@ button { cursor: pointer; }
   isolation: isolate;
 }
 .garden-sand { height: var(--sand-height); background: var(--sand); }
+/* The open centre and cool tree shade span the same bed as the rake.
+   Multiply after the bank and stones, below the text and controls. */
+.garden::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--sand-height);
+  z-index: -1;
+  pointer-events: none;
+  background: url(/garden/canopy.webp) center / 100% 100% no-repeat;
+  mix-blend-mode: multiply;
+}
+@media (max-aspect-ratio: 4/5) {
+  .garden::before { background-image: url(/garden/canopy-portrait.webp); }
+}
+.sand-grain { filter: contrast(.69) brightness(1.195) sepia(.06); }
 .hero {
   position: relative;
   display: grid;
@@ -170,13 +186,11 @@ button { cursor: pointer; }
 .sound-wave i:nth-child(5) { height: 8px; animation-delay: -.45s; }
 .sound[aria-pressed=true] .sound-wave { color: var(--seal); }
 
-/* Light, the overhead cherry bough, and the petals lie above both canvases. */
+/* The overhead cherry bough and petals lie above both canvases. */
 .blossoms {
   position: absolute;
   inset: 0 0 auto;
   height: var(--garden-height);
-  background: radial-gradient(ellipse at 38% 36%, #fff8df36, transparent 62%),
-    radial-gradient(ellipse at 99% 8%, #41280b21, transparent 39%);
 }
 .shade, .bough {
   position: absolute;
@@ -195,7 +209,7 @@ button { cursor: pointer; }
   left: -21%;
   bottom: -7%;
   rotate: 172deg;
-  opacity: .16;
+  opacity: 0;
   filter: brightness(.18) blur(6px);
 }
 .petal {
@@ -530,10 +544,10 @@ footer.site-frame {
 }
 [data-night] body { background: var(--water); }
 [data-night] :is(.blue-hour, .light-pool, .moonlit) { opacity: 1; }
-[data-night] .sunlit, [data-night] .sun-shadow { opacity: 0; }
+[data-night] .sunlit, [data-night] .sun-shadow, [data-night] .garden::before { opacity: 0; }
+[data-night] .sand-grain { filter: none; }
 [data-night] .petal-field { filter: var(--petal-filter); }
 [data-night] .petal-daylight { flood-opacity: 0; }
-[data-night] .blossoms { background: none; }
 [data-night] .shade { opacity: .055; }
 [data-night] .introduction p { color: #f0eee3; }
 [data-night] .rake-tools::before { background: #fff5df75; }
@@ -556,9 +570,10 @@ footer.site-frame {
   .lantern:active .lantern-paper { scale: .96; transition-duration: .15s; }
   .lantern-hint { transition: opacity .25s; }
   .glass-panel { transition: background-color .9s, box-shadow .9s; }
-  .sunlit, .moonlit, .light-pool, .sun-shadow, .blue-hour,
+  .garden::before, .shade, .sunlit, .moonlit, .light-pool, .sun-shadow, .blue-hour,
   .still-shallows::before, .still-shallows::after { transition: opacity .9s ease-in-out; }
   body, .introduction p, .seal { transition: color .85s; }
+  .sand-grain { transition: filter .9s ease-in-out; }
   :is(.pond-floor, .pond-page, .flight-water) canvas { transition: filter .9s; }
   .petal-daylight { transition: flood-opacity .9s ease-in-out; }
   /* Keep the light map for the return fade, then release both filters. */

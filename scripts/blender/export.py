@@ -25,6 +25,16 @@ for im in bpy.data.images:
     if im.source=='FILE' and im.users:
         print(im.name, 'packed',bool(im.packed_file))
         assert im.packed_file
+
+# The blue channel separates open sky from leaves in the packed panorama.
+# Keep scene-linear values and flip Blender's bottom-up rows to page order.
+environment=bpy.data.images['studio_garden.hdr']
+width,height=environment.size
+pixels=np.empty(width*height*4,dtype=np.float32)
+environment.pixels.foreach_get(pixels)
+np.save(out/'canopy-sky.npy',pixels.reshape(height,width,4)[::-1,:,2])
+del pixels
+
 camera=scene.camera.copy()
 camera.data=scene.camera.data.copy()
 scene.collection.objects.link(camera)
@@ -124,14 +134,24 @@ for name,c in groups.items():
     # the shade and the glowing paper reflect in the metal at night.
     partner = {'beam': 'lantern', 'lantern': 'beam'}.get(name)
     if partner:
+        sky = scene.world
+        scene.world = scene.get('lantern_world', sky)
         groups[partner].hide_render=False
-        for o in groups[partner].objects: o.visible_camera=False
+        actors = [o for o in groups[partner].objects if o.visible_camera]
+        for o in actors:
+            o.visible_camera=False
+        # Links through the finial would leave black pinholes in the
+        # separate hover layer. Keep the two keyed inlays free to switch.
+        links = [o for o in actors if o.name.startswith('Closed chain link') and not o.hide_render]
+        for o in links: o.hide_render=True
     render(name+'-day',192)
     scene.frame_set(2)
     render(name+'-night',256)
     if partner:
+        scene.world = sky
         groups[partner].hide_render=True
-        for o in groups[partner].objects: o.visible_camera=True
+        for o in actors: o.visible_camera=True
+        for o in links: o.hide_render=False
     if name in ['stone-1','stone-2','pebble']:
         light=bpy.data.objects['Night | amber through paper']
         light.hide_render=True

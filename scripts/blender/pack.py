@@ -8,7 +8,7 @@ import time
 import zipfile
 import numpy as np
 from PIL import Image, ImageFilter
-from scipy.ndimage import distance_transform_edt, find_objects, gaussian_filter, maximum_filter
+from scipy.ndimage import distance_transform_edt, find_objects, gaussian_filter, map_coordinates, maximum_filter
 
 src=Path('build/garden')
 masters=Path('design/garden/masters')
@@ -38,6 +38,39 @@ def submerged(alpha,box):
 def smooth(a,b,values):
     t=np.clip((values-a)/(b-a),0,1)
     return t*t*(3-2*t)
+
+def canopy(sky,portrait):
+    """Project foliage from Studio Garden onto the full sand bed, down to the bank."""
+    w,h=(576,1200) if portrait else (1024,928)
+    sx,sy=(.49,1.26) if portrait else (1,1)
+    y,x=np.ogrid[:h,:w]
+    x,y=x*1440/w,y*1309/h
+
+    def patch(cx,cy,rx,ry):
+        return 1-smooth(0,1,((x-cx)/rx)**2+((y-cy)/ry)**2)
+
+    def leaves(u,v):
+        # Sample in 1024 x 512 panorama coordinates. Exclude the roof and
+        # horizon, then soften the bright edges of gaps between the leaves.
+        u,v=np.broadcast_arrays(u,v)
+        blue=map_coordinates(sky,(v*sky.shape[0]/512,u*sky.shape[1]/1024),order=1,mode='nearest')
+        crown=(1-smooth(133,176,v))*(1-smooth(539,577,u)*smooth(90,113,v))
+        return crown*(1-smooth(.023,.293,blue))
+
+    # Frame the open centre with three parts of the canopy. Narrow screens
+    # use a smaller horizontal field of view to keep the leaves in proportion.
+    west=leaves(441+.257*(x-300)*sx+.07*(y-917)*sy,98-.179*(y-917)*sy+.026*(x-300)*sx)
+    north=leaves(470+.28*(x-230)*sx,66+.211*y*sy-.02*(x-230)*sx)
+    east=leaves(461-.212*(x-1260)*sx,103-.135*(y-912)*sy-.15*(x-1260)*sx)
+    shade=np.minimum(1,west*patch(-10,925,990,561)+.83*north*patch(244,-98,1104,472)
+                     +.88*east*patch(1538,948,860,707))
+    # Mix two penumbras over cool indirect light. White leaves the page
+    # untouched, including the last row where the pond takes over.
+    shadows=.71*gaussian_filter(shade,2.35,mode='nearest')+.29*gaussian_filter(shade,15,mode='nearest')
+    ambient=np.minimum(1,.95*patch(-138,908,932,1020)+.96*patch(1543,1144,905,988)
+                       +.624*patch(384,-226,1137,734))
+    strength=(.84*shadows+.335*ambient)*(1-smooth(.88,1,y/1309))
+    return Image.fromarray(np.uint8(np.rint(255-strength[:,:,None]*[78,66,49])))
 
 def surface_depth(box,target,level):
     """Reassemble the nearest stone surface, resolving group overlaps in Z."""
@@ -154,14 +187,16 @@ for name,item in layers.items():
             item[mode]={'png':'masters/'+base+'.png','dimensions':im.size}
             if study: publish(im,public/(name+'.webp'),quality=87,method=4)
         else:
-            item[mode]=save(im,base,path,90 if name in hero or name in ('lantern','cherry') else 84)
+            item[mode]=save(im,base,path,90 if name in hero or name in ('lantern','beam','cherry') else 84)
 
     # Keep direct sunlight available separately for editing.
     shadow=Image.open(src/(name+'-shadow.png')).convert('L')
-    alpha=shadow.point(lambda x:max(0,249-x)*.47).filter(ImageFilter.GaussianBlur(1.7))
+    # The paper transmits some sun even when the lamp is off.
+    density=.388 if name=='lantern' else .47
+    alpha=shadow.point(lambda x:max(0,249-x)*density).filter(ImageFilter.GaussianBlur(1.7))
     if beach:
         alpha=submerged(alpha,item['shadowBox'])
-    im=Image.new('RGBA',alpha.size,(31,29,36,0))
+    im=Image.new('RGBA',alpha.size,(18,35,53,0))
     im.putalpha(alpha)
     base=name+'-shadow'
     item['shadow']=save(im,base,public/(base+'.webp'),74)
@@ -189,7 +224,7 @@ for mode in ('day','night','grey','shadow'):
     source=Image.open(src/(base+'.png'))
     if mode=='shadow':
         alpha=source.convert('L').point(lambda x:max(0,249-x)*.47).filter(ImageFilter.GaussianBlur(1.15))
-        canvas=Image.new('RGBA',target,(26,24,21,0))
+        canvas=Image.new('RGBA',target,(18,35,53,0))
         # A separate shadow tile follows the submerged stones through refraction.
         wet_shadow=smooth(2,20,distance)
         wet[mode]=Image.new('RGBA',target,(20,26,24,0))
@@ -279,6 +314,8 @@ for name in hero:
         tint = np.where((delta > 0) & (strength > .5/255), 255, 0).astype('uint8')
         relief.append(np.stack((tint,tint,tint,np.rint(255*strength).astype('uint8')),axis=-1))
     shadow = Image.new('RGBA', (w, 3*h))
+    # The day receiver keeps the blue skylight left in the sun's shadow.
+    shadow.paste((12,31,48,0),(0,0,w,h))
     shadow.putalpha(Image.fromarray(np.vstack(tiles)))
     folder = 'garden' if name == 'pebble' else 'stones'
     for kind,sheet in [('receiver',shadow), ('relief',Image.fromarray(np.vstack(relief)))]:
@@ -303,6 +340,11 @@ spill=Image.new('RGBA',light.shape,(255,151,56,0))
 spill.putalpha(Image.fromarray(np.uint8(224*a*edge)).filter(ImageFilter.GaussianBlur(5)))
 manifest['spill']=dict(**save(spill,'spill',Path('public/garden/spill.webp')),center=[1296,302],anchor=[470,470],size=[940,940])
 manifest['sand']=dict(png='masters/quartz.png',webp='/sand.webp',dimensions=[1024,1024],anchor=[0,0])
+sky=np.load(src/'canopy-sky.npy')
+manifest['canopy']={}
+for layout,base in [('landscape','canopy'),('portrait','canopy-portrait')]:
+    image=canopy(sky,layout=='portrait')
+    manifest['canopy'][layout]=save(image,base,Path('public/garden')/(base+'.webp'),91)
 manifest['pebbleArchive']='pebbles.zip'
 with zipfile.ZipFile(masters.parent/'pebbles.zip','w',zipfile.ZIP_DEFLATED) as archive:
     parts={name:individual_pebbles(name,item,archive) for name,item in layers.items() if 'pebblesXYDiameter' in item}

@@ -95,8 +95,8 @@ def light(name,kind,p,color,day,night,ray):
     o.rotation_euler = Vector(ray).to_track_quat('-Z','Y').to_euler()
     return d
 
-sun = light("Day | broad sun","SUN",(-4,5,8),(1,.932,.815),3.7,0,(.288,-.526,-.8))
-sun.angle = radians(16)
+sun = light("Day | broad sun","SUN",(-4,5,8),(1,.894,.736),5,0,(.288,-.526,-.8))
+sun.angle = radians(6.4)
 lamp = light("Night | amber through paper","AREA",xy(1296,302,.87),(1,.414,.115),0,100,(-.58,.08,-.85))
 lamp.shape, lamp.size = 'DISK',.76
 uplight=light("Night | light through crown","AREA",xy(1296,302,1.26),(1,.355,.105),0,58,(0,0,1))
@@ -104,8 +104,8 @@ uplight.shape, uplight.size='DISK',.67
 world = scene.world = bpy.data.worlds.new("Sky | soft daylight to blue hour")
 world.use_nodes = True
 sky = world.node_tree.nodes.get('Background')
-keys(sky.inputs[0],"default_value",(.69,.81,1,1),(.35,.52,.86,1))
-keys(sky.inputs[1],"default_value",.64,.36)
+keys(sky.inputs[0],"default_value",(.56,.74,1,1),(.35,.52,.86,1))
+keys(sky.inputs[1],"default_value",.45,.36)
 
 def material(name,col,rough=.8,metal=0):
     m = bpy.data.materials.new(name)
@@ -412,11 +412,11 @@ rng=Random(1071)
 rng.getrandbits(32*5316918)
 uni=rng.uniform
 
-def tube(c,name,points,radii,m,res=10):
+def tube(c,name,points,radii,m,res=10,guide=(0,0,1)):
     v,f=[],[]
     for i,p in enumerate(points):
         tangent=(points[min(i+1,len(points)-1)]-points[max(0,i-1)]).normalized()
-        axis=tangent.cross(Vector((0,0,1)))
+        axis=tangent.cross(Vector(guide))
         if axis.length<.01: axis=Vector((1,0,0))
         axis.normalize()
         other=tangent.cross(axis)
@@ -428,54 +428,48 @@ def tube(c,name,points,radii,m,res=10):
             if i:f.append((k-res,l-res,l,k))
     return mesh(name,c,v,f,[m])
 
-def lathe(name,profile,m):
+def lathe(name,profile,m,group=None,centre=None,segments=192):
     v,f=[],[]
+    if centre is None: centre=origin
     for i,(r,z) in enumerate(profile):
-        for a in range(192):
-            t=tau*a/192
-            v.append(origin+Vector((r*cos(t),r*sin(t),z)))
-            k=i*192+a
-            l=i*192+(a+1)%192
-            if i: f.append((k-192,l-192,l,k))
-    return mesh(name,lantern,v,f,[m])
+        for a in range(segments):
+            t=tau*a/segments
+            v.append(centre+Vector((r*cos(t),r*sin(t),z)))
+            k=i*segments+a
+            l=i*segments+(a+1)%segments
+            if i: f.append((k-segments,l-segments,l,k))
+    return mesh(name,group or lantern,v,f,[m])
+
+def rivet(group,centre,rise,radius):
+    profile=[(radius*r,rise*z) for r,z in [(1,-.2),(1,0),(.93,.36),(.75,.72),(.45,.94),(.01,1)]]
+    lathe('Peened brass pin',profile,brass,group,centre,32)
 
 lantern=layer('lantern',spring,1296,302,135,135,468)
 origin=xy(1296,302)
+finishes=run_path(str(Path(__file__).with_name('lantern.py')))
+brass,iron,black,gold,cane=finishes['fittings'](material,keys)
 paper=material("Washi | mulberry paper",(.93,.8,.58))
-brass=material("Brass | rubbed edges",(.51,.28,.095),.32,.82)
-black=material("Urushi | black lacquer",(.017,.011,.008),.25)
-cane=material("Split bamboo",(.34,.181,.076))
-gold=material("Moon | inlaid gold",(.99,.74,.34),.35,.72)
-bsdf(gold)['Emission Color'].default_value=(1,.67,.24,1)
-keys(bsdf(gold)['Emission Strength'],'default_value',.12,3.4)
-def shell(t):
-    return .663*cos(t),.628+.607*sin(t)
-angles=[-1.26+i*.025 for i in range(101)]
-hoops=[.14,.33,.51,.69,.87,1.05,-.14,-.33,-.51,-.69,-.87,-1.05]
-ribs=48
-skin=lathe("Ivory shade",[shell(t) for t in angles],paper)
+skin=finishes['globe'](lantern,origin,mesh,tube,paper,cane,keys)
 skin.keyframe_insert(data_path="visible_shadow",frame=1)
 skin.visible_shadow=False
 skin.keyframe_insert(data_path="visible_shadow",frame=2)
-for t in hoops:
-    r,z=shell(t)
-    lathe("Binding",[(r+.005*cos(a*.1*pi),z+.005*sin(a*.1*pi)) for a in range(21)],cane)
-for i in range(ribs):
-    angle=tau*i/ribs
-    pts=[origin+Vector((r*cos(angle),r*sin(angle),z)) for r,z in [shell(.025*j) for j in range(-50,50)]]
-    tube(lantern,"Bamboo rib",pts,[.0045]*len(pts),cane,6)
-for r,z,d in [(.661,.626,.008),(.253,1.214,.015),(.213,1.25,.007)]:
-    lathe("Brass bezel",[(r+d*cos(a*.1*pi),z+d*sin(a*.1*pi)) for a in range(21)],brass)
-lathe("Cap",[(.25,1.14),(.258,1.21),(.25,1.23),(.22,1.248),(.192,1.25),(.001,1.25)],black)
+lathe("Crown | bronze seat",[(.21,1.161),(.235,1.185),(.244,1.199),(.244,1.205),
+      (.239,1.211),(.218,1.22),(.205,1.215)],iron)
+lathe("Cap | turned urushi",[(.219,1.19),(.226,1.212),(.225,1.221),(.217,1.232),
+      (.205,1.241),(.197,1.243),(.18,1.243),(.172,1.239),(.166,1.243),
+      (.154,1.246),(.14,1.246),(.001,1.246)],black)
+for r,z,d in [(.23,1.217,.006),(.172,1.241,.0024)]:
+    lathe("Rolled brass lip",[(r+d*cos(a*.1*pi),z+d*sin(a*.1*pi)) for a in range(21)],brass)
+for i in range(3):
+    t=tau*i/3+.21
+    rivet(lantern,origin+Vector((.194*cos(t),.194*sin(t),1.242)),.005,.009)
 lathe("Foot | lacquer",[(.001,.014),(.196,.014),(.22,.03),(.22,.07),(.184,.088)],black)
 lathe("Foot | brass",[(.22,.024),(.225,.03),(.225,.046),(.22,.05)],brass)
-# Two arcs sharing the same tips, turned slightly toward the blossom.
-crescent=[]
-for i in range(65):
-    a=1.09+(tau-2.18)*i/64
-    for px,py in [(.146*cos(a),.146*sin(a)),(.137-.069*cos((i/64-.5)*pi)-.069,.146*sin(1.09)*cos(pi*i/64))]:
-        crescent.append(origin+Vector((px*cos(.34)+py*sin(.34)-.032,py*cos(.34)-px*sin(.34),1.252)))
-mesh("Waxing moon",lantern,crescent,[(i,i+2,i+3,i+1) for i in range(0,128,2)],[gold])
+day_mark=finishes['sunburst'](lantern,origin,mesh,gold)
+night_mark=finishes['crescent'](lantern,origin,mesh,gold)
+for prop in ('hide_render','hide_viewport'):
+    keys(day_mark,prop,False,True)
+    keys(night_mark,prop,True,False)
 
 branch=layer('cherry',spring,1177,168,612,408,1392)
 bark=material("Cherry | striated wood",(.11,.04,.019))
@@ -600,8 +594,13 @@ for m in blush[2:5]:
 
 # Tapered carved arm, pinned brass shoes and a suspended bail.
 beam=layer('beam',spring,1475,258,404,136,1010)
+# The return from the paper just catches the raised metal and the end grain.
+return_light=light('Night | reflected amber','AREA',xy(1321,260,2.74),
+                   (1,.55,.265),0,3.7,(.25,-.3,-.62))
+return_light.shape,return_light.size='DISK',1.25
+bpy.data.objects[return_light.name].light_linking.receiver_collection=beam
+scene['lantern_world']=finishes['reflections'](world,keys)
 heartwood=material('Rosewood | oiled heartwood',(.21,.068,.018),.51)
-iron=material('Forged bronze | hanger',(.056,.026,.015),.39,.68)
 def arm(s,t,z):
     return xy(1296+s+.212*t,302-.212*s+t,z)
 def carved(name,profile,z,height,m,radius=.014):
@@ -618,36 +617,48 @@ def carved(name,profile,z,height,m,radius=.014):
     o.scale.x=o.scale.y=sqrt(1+.212**2)
     bevel=o.modifiers.new('Hand eased edges','BEVEL')
     bevel.width,bevel.segments=radius,3
+    bevel.harden_normals=True
     return o
 
-def sleeve(s,half,width,z,thick,m):
-    carved('Ferrule',[(s-half,-width),(s+half,-width),(s+half,width),(s-half,width)],z,thick,m,.008)
-profile=[(75,-8),(81,-13),(89,-13),(94,-10),(99,-10),(104,-14),(360,-14),(360,14),(104,14),(99,10),(94,10),(89,13),(81,13),(75,8)]
-bracket=carved('Carved rosewood • bracket',profile,1.98,.232,heartwood,.023)
-for s in (84,110,164,244,312):
-    sleeve(s,4,15,1.975,.245,iron)
-    for ds in (-3.5,3.5):
-        sleeve(s+ds,.85,15.4,1.968,.263,brass)
-    sleeve(s,.63,15.25,2.218,.008,brass)
-for side in [-1,1]:
-    carved('Gilt stringing',[(114,side*10-.44),(355,side*10-.44),(355,side*10+.44),(114,side*10+.44)],2.212,.005,brass,.002)
-for s in (136,200,270,338):
-    for radius,m,z in [(10,brass,2.213),(7.7,black,2.221),(3.8,brass,2.228)]:
-        carved('Lozenge inlay',[(s-radius*1.35,0),(s,-radius*.79),(s+radius*1.35,0),(s,radius*.79)],z,.008,m,.003)
-# A rigid double scroll anchored in the end grain carries a vertical chain.
-# Alternate the planes of the chain links. The load axis goes through the
-# centre of the shade and the threaded button on the lacquer cap.
-for side in [-1,1]:
-    path=[]
-    for j in range(49):
-        u=j/48
-        path.append(arm(84*(1-u),side*(4*(1-u)+3.6*sin(pi*u)**2),2.09+.085*sin(pi*u)-.015*u))
-    tube(beam,'Forged arch',path,[.025]*49,iron,14)
-for s in (76,48,20):
-    u=1-s/84
-    z=2.09+.085*sin(pi*u)-.015*u
-    radius=4*(1-u)+3.6*sin(pi*u)**2
-    tube(beam,'Riveted spacer',[arm(s,t,z) for t in [-radius,0,radius]],[.018]*3,brass,12)
+def sleeve(s,half,width,top,m,bevel):
+    outline=[(s-half,-width),(s+half,-width),(s+half,width),(s-half,width)]
+    carved('Ferrule',outline,1.968,top-1.968,m,bevel)
+
+edge=[(72,10.6),(81,11.6),(97,11.65),(110,12.34),(129,13.43),(147,13.8),(360,13.8)]
+profile=[(s,-w) for s,w in edge]+edge[::-1]
+bracket=carved('Carved rosewood • bracket',profile,1.98,.232,heartwood,.031)
+finishes['wood'](bracket)
+
+# A cast shoe closes the end grain. The darker bronze straps stand proud
+# of the timber, with a thin rolled lip and two pins through each strap.
+for s,half,width in [(76,6,12.25),(143,3.8,14.4),(224,3.8,14.4),(307,3.8,14.4)]:
+    sleeve(s,half,width,2.222,iron,.015)
+    for side in (-1,1):
+        sleeve(s+side*(half-.6),.54,width+.3,2.226,brass,.005)
+        p=arm(s,side*width*.54,2.221)
+        lathe('Pin seat',[(.025,-.002),(.025,.002),(.02,.005),(.005,.005)],iron,beam,p,32)
+        rivet(beam,p+Vector((0,0,.003)),.012,.017)
+
+# Both tines taper towards a common clevis above the chain.
+def fork(s):
+    u=s/74
+    return 6.6*sin(pi*u/2)**.82+1.32*sin(tau*u), 2.075+.074*sin(pi*u)+.015*u
+
+for side in (-1,1):
+    path,radii=[],[]
+    for j in range(65):
+        u=j/64
+        w,z=fork(74*u)
+        path.append(arm(74*u,side*w,z))
+        radii.append(.014+.007*u+.005*(1-u)**9)
+    tube(beam,'Forged arch',path,radii,iron,16)
+    for s in (65,66.3,67.6):
+        w,z=fork(s)
+        angles=[tau*j/32 for j in range(33)]
+        ring=[arm(s,side*w+2.06*cos(a),z+.021*sin(a)) for a in angles]
+        tube(beam,'Socket wire',ring,[.0058]*len(ring),brass,8,(1,.212,0))
+lathe('Clevis',[(.029,2.042),(.038,2.058),(.039,2.093),(.033,2.101),(.001,2.101)],iron,beam)
+rivet(beam,arm(0,0,2.10),.011,.023)
 for j in range(4):
     z=2.018-.106*j
     points=[]
@@ -655,9 +666,10 @@ for j in range(4):
         a=tau*n/64
         r=4.05*cos(a)
         points.append(arm(r if j%2 else 0,0 if j%2 else r,z+.067*sin(a)))
-    tube(beam,'Closed chain link',points,[.014]*65,brass if j%2 else iron,14)
+    guide=(-.212,1,0) if j%2 else (1,.212,0)
+    tube(beam,'Closed chain link',points,[.014]*65,brass if j%2 else iron,14,guide)
 # The collar rises from the centre of the cap into the bottom eye.
-lathe("Load bearing brass finial",[(.056,1.241),(.056,1.26),(.038,1.281),(.031,1.291),(.003,1.291)],brass)
+lathe("Load bearing brass finial",[(.047,1.243),(.046,1.254),(.033,1.26),(.022,1.275),(.008,1.291)],brass)
 for o in lantern.objects: o.location.z+=.37
 for o in branch.objects: o.location.z+=.78
 bpy.data.objects['Night | amber through paper'].location.z+=.37
@@ -698,8 +710,6 @@ def timber(m,filename,scale,gain):
     link(m,m.node_tree.nodes.get('Bump').outputs[0],bump.inputs['Normal'])
     link(m,bump.outputs[0],bsdf(m)['Normal'])
 
-run_path(str(Path(__file__).with_name('lantern.py')))['finish'](
-    skin,angles,hoops,ribs,bracket,cane,brass,iron,black,gold,keys)
 timber(bark,'sakura_bark',(.92,.92,.92),(.49,.345,.27))
 run_path(str(Path(__file__).with_name('cherry.py')))['finish'](branch,blooms,flowers,bark)
 tex=node(quartz,'TexImage','Sand 02 | graded quartz',-680,410)
@@ -748,12 +758,14 @@ bpy.context.view_layer.update()
 run_path(str(Path(__file__).with_name('banks.py')))
 notes=bpy.data.texts.new("READ ME • lighting and credits")
 notes.write("""Stephen Harcourt • Garden
-Frame 1 daylight, frame 2 lantern. Hero camera looks along -Z. Sand at 0 m.
+Frame 1 daylight with sun inlay, frame 2 lantern light with crescent inlay.
+Hero camera looks along -Z. Sand at 0 m.
 Second orthographic camera looks down on the shore. 100 px = 1 m.
 Kless Gyzen / Poly Haven • Rock Moss Set 01 • CC0
 https://polyhaven.com/a/rock_moss_set_01
 Sand 02 and Sakura Bark by Charlotte Baglioni / Poly Haven, CC0
 Rosewood Veneer 02 by Jenelle van Heerden / Poly Haven, CC0
+Studio Garden by Sergej Majboroda / Poly Haven, CC0
 Suhama study / https://kyoto-gosho.kunaicho.go.jp/en/garden-detail/4D47
 Original procedural cherry, lantern, bank and fibres. Page owns loose petals,
 raking, typography, pond and animation. See scripts/blender for export.

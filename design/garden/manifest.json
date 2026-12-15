@@ -5431,7 +5431,7 @@
       ],
       "pixels": 1010,
       "zMetres": [
-        1.6194,
+        1.619,
         2.236
       ],
       "shadowBox": [
@@ -5634,6 +5634,24 @@
       0,
       0
     ]
+  },
+  "canopy": {
+    "landscape": {
+      "png": "masters/canopy.png",
+      "webp": "/garden/canopy.webp",
+      "dimensions": [
+        1024,
+        928
+      ]
+    },
+    "portrait": {
+      "png": "masters/canopy-portrait.png",
+      "webp": "/garden/canopy-portrait.webp",
+      "dimensions": [
+        576,
+        1200
+      ]
+    }
   },
   "pebbleArchive": "pebbles.zip"
 }

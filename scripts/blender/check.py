@@ -11,6 +11,17 @@ from scipy.ndimage import distance_transform_edt
 root=Path('design/garden')
 manifest=json.loads((root/'manifest.json').read_text())
 layers=manifest['layers']
+for layout in ('landscape','portrait'):
+    entry=manifest['canopy'][layout]
+    for image in (Image.open(root/entry['png']),Image.open('public'+entry['webp'])):
+        width,height=image.size
+        assert [width,height]==entry['dimensions'] and (width<height)==(layout=='portrait')
+        # Multiplication must ease back to neutral before the edge of the
+        # map, with a sunlit opening over the rock and the introduction.
+        light=np.asarray(image.convert('RGB'))
+        assert light[-1].min()>=250, (layout,'canopy seam over pond')
+        assert light[height//3,width//2].min()>=250, (layout,'lost sunlit centre')
+        assert light[:,:,0].min()<210, (layout,'missing foliage')
 for name,layer in {**layers,'suhama':manifest['shoreStrip'],'shallows':manifest['shallows']}.items():
     ref=None
     for mode in ('day','night','moon','grey','shadow'):

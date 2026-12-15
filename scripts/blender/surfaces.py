@@ -14,15 +14,21 @@ def fetch(url):
     with urlopen(Request(url,headers={'User-Agent':'PersonalWebsiteGarden/1.0'})) as f:
         return f.read()
 
+def download(path,record):
+    if not path.exists():
+        path.write_bytes(fetch(record['url']))
+    if hashlib.md5(path.read_bytes()).hexdigest()!=record['md5']:
+        raise ValueError(f'Check {path}')
+
 for name in ['sand_02','sakura_bark','rosewood_veneer_02']:
     files=json.loads(fetch('https://api.polyhaven.com/files/'+name))
     for channel in (['Diffuse','nor_gl','AO'] if name=='sand_02' else ['Diffuse','Rough','nor_gl']):
         f=files[channel]['1k']['jpg']
         path=folder/(name+'-'+channel+'.jpg')
-        if not path.exists():
-            path.write_bytes(fetch(f['url']))
-        if hashlib.md5(path.read_bytes()).hexdigest()!=f['md5']:
-            raise ValueError(f'Check {path}')
+        download(path,f)
+
+garden=json.loads(fetch('https://api.polyhaven.com/files/studio_garden'))
+download(folder/'studio_garden.hdr',garden['hdri']['1k']['hdr'])
 
 def sample(kind,mode):
     return np.asarray(Image.open(folder/('sand_02-'+kind+'.jpg')).convert(mode),dtype=np.float32)

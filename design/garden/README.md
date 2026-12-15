@@ -1,10 +1,12 @@
 # Stephen Harcourt’s garden
 
-Open [Harcourt.blend](Harcourt.blend) in Blender 5.2. The ten texture files are packed. The timeline has two lighting states. Frame 1 is daylight and frame 2 is lantern light. Use rendered viewport shading or F12 to see the materials. Use the Outliner to select a stone, pebble, flower mesh, rib, chain link or light. The linked shoreline pebbles share 48 worn forms. Make a mesh single-user before sculpting an individual copy.
+Open [Harcourt.blend](Harcourt.blend) in Blender 5.2. All eleven texture files are packed. Frame 1 shows a gold sun in daylight. Frame 2 shows a crescent in lantern light. Use rendered viewport shading or F12 to see the materials. Use the Outliner to select a stone, pebble, flower mesh, bamboo spiral, chain link or light. The linked shoreline pebbles share 48 worn forms. Make a mesh single-user before sculpting an individual copy.
 
 The locked Hero camera looks along −Z, with +Y up, an orthographic width of 14.4 m and a 1440 × 900 frame. The Bank camera has the same orientation and scale. The quartz bed is the Z = 0 receiver. The waterline curve is a viewport guide. A still surface gives the Bank camera a depth reference and is disabled during layer export. Sand grooves, loose petals, water, fish, interface and sound remain live on the page.
 
 ## Review
+
+The full camera renders and page proofs below predate the current daylight, lantern and arm. See the current [sun](masters/lantern-day.png), [crescent](masters/lantern-night.png) and [rosewood arm](masters/beam-day.png) in the transparent masters.
 
 ### Denoised Cycles renders
 
@@ -23,7 +25,15 @@ The render scripts apply OpenImageDenoise at high quality with accurate prefilte
 
 [Compare the page proofs](Proofs.html) at 1440 × 900 and 390 × 844. The grey study overrides the rendered models and keeps the live page elements. The [moss detail](proofs/moss-detail.png) shows a 4.8 m crop on quartz. [Construction](proofs/construction.png) and [wireframe](proofs/wireframe.png) use a temporary inspection angle to show the suspension and mesh topology. That angle is never used for site assets.
 
-The companion sits 6 cm farther left than the first study to reveal the sand between the outlines. The lantern hangs from a forged arm and four alternating links. Its lowest point is 38 cm above the receiver. The six shoreline collections hold 866 individually editable stones. The site draws one continuous crop per lighting state so a stack can cross an editing boundary. A shared waterline reference preserves registration when the viewport changes.
+The companion sits 6 cm farther left than the first study to reveal the sand between the outlines. The lantern hangs from a rosewood arm, a bronze fork and four alternating links. Its lowest point is 38 cm above the receiver. The six shoreline collections hold 866 individually editable stones. The site draws one continuous crop per lighting state so a stack can cross an editing boundary. A shared waterline reference preserves registration when the viewport changes.
+
+The [folded washi](../../scripts/blender/lantern.py) follows a single bamboo spiral. The mesh attribute `Paper backing` marks the strip and overlapping paper seams so they filter the warm light. Two keyed meshes switch the cap inlay between a disc with eight triangular rays and a crescent. The website fades between the rendered images. During colour export the arm casts a shadow on the paper and catches its glow. Each remains a separate transparent layer so the shade can move on hover.
+
+### Daylight
+
+The sun shines from the upper left with a 6.4° spread. Cooler skylight fills the shadows. The page uses the same direction for the rake grooves, with separate shadow passes for the suspended lantern, cherry bough, rocks and bank. The paper transmits more light than the solid arm.
+
+The [landscape](masters/canopy.png) and [portrait](masters/canopy-portrait.png) maps add soft tree shade across the full sand bed and bank. The export reads the blue channel of the packed garden panorama to separate leaves from sky. The `canopy` function in [pack.py](../../scripts/blender/pack.py) frames the foliage, softens the shadows and fades the map to white at the pond. The page multiplies this map over the garden beneath the controls. Warm, refracted sunlight continues into the shallow water and fades out with depth and at dusk.
 
 ## Suhama
 
@@ -53,7 +63,7 @@ Pass `--blender "path/to/blender.exe"` to override discovery. The default export
 - `python scripts/blender/render.py --pack-only --study` temporarily substitutes the grey renders for daylight using the existing render cache. Use `python scripts/blender/render.py --pack-only` to restore colour before building.
 - `blender -b design/garden/Harcourt.blend -P scripts/blender/inspect_scene.py` regenerates the close-up and geometry checks. The page proofs are browser captures.
 - `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/check_contacts.py` checks the camera locks, crop bounds and contacts against the bed and lower stones on a 1 cm grid. It reports gaps over 2 mm. Run it after moving stones.
-- `python scripts/blender/check.py` verifies day, night and grey coverage, WebP alpha, linear heights, the pebble archive, stone spacing, the submerged tiles, koi clearance and responsive image widths.
+- `python scripts/blender/check.py` verifies day, night and grey coverage, canopy maps, WebP alpha, linear heights, the pebble archive, stone spacing, the submerged tiles, koi clearance and responsive image widths.
 - `node --test scripts/check-garden.mjs` exercises the moving koi against the bank on four viewport sizes. It also checks the rake at different speeds and pressures, closed loops, reversals, rock contacts and reset.
 
 ## Live interactions
@@ -77,11 +87,12 @@ The height atlas is raw 8-bit data. Each vertical 256 × 256 tile represents the
 
 ## Sources
 
-All four Poly Haven assets are CC0.
+All five Poly Haven assets are CC0.
 
 - [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) by Kless Gyzen supplies the meshes, lichen distribution, roughness and normal maps.
 - [Sand 02](https://polyhaven.com/a/sand_02) by Charlotte Baglioni supplies the quartz grain, normals and ambient occlusion.
 - [Sakura Bark](https://polyhaven.com/a/sakura_bark) by Charlotte Baglioni supplies bark maps.
-- [Lacquered Cherry Wood](https://polyhaven.com/a/lacquered_cherry_wood) by Jenelle van Heerden and Rico Cilliers supplies the beam maps.
+- [Rosewood Veneer 02](https://polyhaven.com/a/rosewood_veneer_02) by Jenelle van Heerden supplies the arm's colour, roughness and normal maps.
+- [Studio Garden](https://polyhaven.com/a/studio_garden) by Sergej Majboroda supplies the foliage for the daylight maps and reflections for the arm and lantern during colour export.
 
 The paper, ribs, brass fittings, carved support, bloom geometry, petal pigment, moss mats and fibres are procedural. The repository's earlier stone renderer records the original scan indices and angles. Running that legacy renderer will overwrite the new stone outputs.
