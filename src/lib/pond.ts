@@ -2,7 +2,7 @@ import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, s
 import bankProfile from "./koi-bank.json";
 import { pointer, trackPointer } from "./pointer";
 import { mulberry32 } from "./sand";
-import { shoreAt, shoreFrame, SOURCE_SHORE } from "./shoreline";
+import { lakebedFrame, shoreAt, shoreFrame, SOURCE_SHORE } from "./shoreline";
 
 // The pond is a canvas that is part of the page: absolutely positioned from
 // just above the shoreline to the bottom of the document, so the browser
@@ -10,9 +10,8 @@ import { shoreAt, shoreFrame, SOURCE_SHORE } from "./shoreline";
 // preserved drawing buffer once, then animate just the band around the screen.
 //
 // GL passes, cheapest first:
-//   1. bake (once): a tileable four-channel noise texture. Every static or
-//      slowly drifting pattern (plaster, grain, algae, colour patches) is a
-//      lookup into it instead of per-pixel fbm.
+//   1. bake (once): four channels of noise for silt, algae and reflections.
+//      The pebbles have their own continuous map from the bank to the footer.
 //   2. ripples (per frame, if float textures render): Evan Wallace's height-
 //      field wave sim from WebGL Water, over the band, fed by the cursor and
 //      the koi. It scrolls with the band; rows entering it start flat.
@@ -368,6 +367,8 @@ uniform vec3 uBand;      // page width, page y and height of the band buffers
 uniform vec4 uLight;     // caustic texel to light, ambient, sun, mean light
 uniform sampler2D uCaustics;
 uniform sampler2D uShallows; // aligned day, night and shadow tiles, 1440 × 256
+uniform sampler2D uLakebed;
+uniform vec4 uBedRect;   // page x, y, width and height, independent of the animated band
 uniform float uDusk;
 ${SURFACE}
 
@@ -443,6 +444,25 @@ void main() {
   // Filmic response: highlights roll off instead of clipping flat.
   col = vec3(1.0) - exp(-col * 1.3);
 
+  // The stones sit above the deepest silt, so the water bends their outlines
+  // less. The map stores relief and mineral colour around a neutral mid-grey.
+  // Before it loads, its transparent texel leaves the silt visible.
+  vec2 bedPos = mix(w, fw, mix(0.36, 0.085, shallows));
+  vec2 uvBed = (bedPos - uBedRect.xy) / uBedRect.zw;
+  vec4 bed = texture2D(uLakebed, uvBed);
+  float showBed = smoothstep(13.0, 117.0, depth);
+  vec3 deep = mix(col, vec3(0.177, 0.256, 0.231), 0.66 * showBed);
+  vec3 pigment = (bed.rgb - 0.5) * vec3(0.41, 0.48, 0.437);
+  vec3 bottom = deep + pigment * mix(0.52, 1.0, showBed) * (0.90 + 0.10 * light);
+  bottom = max(bottom, vec3(0.028, 0.069, 0.064));
+  float reach = smoothstep(0.33, 0.75, n1.r * 0.26 + n2.a * 0.47 + n2.r * 0.27);
+  float sunPool = clamp(0.25 + reach * 0.57 + (bed.g - 0.46) * 1.6 + shallows * 0.4, 0.04, 1.0);
+  float lens = (light - 0.83) * smoothstep(6.0, 98.0, depth) * sunPool;
+  bottom += vec3(0.039, 0.046, 0.039) * lens * (1.0 - uDusk);
+  // Pinning the first project can reveal water above the former shoreline.
+  float coverage = bed.a * smoothstep(4.0, 74.0, depth) * smoothstep(0.0, 0.07 * uBedRect.z, bedPos.y - uBedRect.y);
+  col = mix(col, bottom, coverage);
+
   // The emergent crowns stay in the page layer. Only the part below the
   // surface sees refraction, increasing gently with distance from the lip.
   float cm = waterline * 1440.0 / uShore.z;
@@ -466,15 +486,19 @@ void main() {
   // direction so both a koi wake and a fingertip distort the same canopy.
   vec2 ripple = texture2D(uNoise, w / vec2(355.0, 144.0) + vec2(0.017, -0.009) * t).rg - 0.5;
   vec2 reflected = w + grad * 4300.0 + ripple * vec2(17.0, 28.0);
-  vec4 canopy = texture2D(uNoise, reflected / 810.0);
-  float leaves = texture2D(uNoise, reflected / 157.0).r;
+  // Break up the canopy's repeat over the unique shoals.
+  vec2 turnedSky = mat2(0.815, 0.579, -0.579, 0.815) * reflected;
+  vec2 sway = 300.0 * (texture2D(uNoise, turnedSky / 1341.0 + 0.31).ra - 0.5);
+  vec4 canopy = 0.5 + (texture2D(uNoise, (reflected + sway) / 895.0) - 0.5) * 0.81
+                    + (texture2D(uNoise, (turnedSky - sway * 0.52) / 1391.0 + 0.14) - 0.5) * 0.575;
+  float leaves = texture2D(uNoise, (reflected + sway * 0.3) / 173.0).r;
   float sky = smoothstep(0.38, 0.65, canopy.b * 0.68 + canopy.r * 0.17 + leaves * 0.15);
   vec3 reflection = mix(vec3(0.079, 0.123, 0.085), vec3(0.57, 0.695, 0.76), sky);
-  col = mix(col, reflection, 0.29 - 0.13 * shallows);
+  col = mix(col, reflection, 0.226 - 0.066 * shallows);
   vec3 n = normalize(vec3(-grad * 12.0, 1.0));
   vec3 hlf = normalize(vec3(-0.288, -0.526, 1.8));
   float spec = pow(max(dot(n, hlf), 0.0), 310.0);
-  col += vec3(0.39, 0.38, 0.34) * spec;
+  col += vec3(0.29, 0.29, 0.26) * spec;
   col *= 1.0 - 0.33 * exp(-depth / 12.0);
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -697,6 +721,12 @@ export async function startPond(
     powerPreference: "high-performance",
   });
   if (!gl) return;
+  // Start the selected crop alongside shader compilation, after the garden
+  // has asked for water. A slow image must not hold up the first frame.
+  const pageWidth = () => canvas.clientWidth || innerWidth;
+  const bedUrl = (width: number) => width < 760 ? "/garden/lakebed-narrow.webp" : "/garden/lakebed.webp";
+  const lakebed = new Image();
+  lakebed.src = bedUrl(pageWidth());
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
   const link = (fs: string, vs = VERT) => program(gl, fs, vs, parallel, signal);
   const vertexTextures = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 2;
@@ -815,6 +845,8 @@ export async function startPond(
   let farH = 1;
   const fishTex = texture(gl.CLAMP_TO_EDGE);
   let fishFb: WebGLFramebuffer | null = null;
+  const lakebedTex = texture(gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   const shallowsTex = texture(gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   const atlasTex = texture(gl.CLAMP_TO_EDGE);
@@ -907,6 +939,7 @@ export async function startPond(
   const muOrigin = mu("uOrigin");
   const muTime = mu("uTime");
   const muShore = mu("uShore");
+  const muBedRect = mu("uBedRect");
   const muDusk = mu("uDusk");
   const muBand = mu("uBand");
   const muSimRect = mu("uSimRect");
@@ -979,6 +1012,7 @@ export async function startPond(
   gl.uniform1i(mu("uNoise"), 0);
   gl.uniform1i(mu("uCaustics"), 1);
   gl.uniform1i(mu("uShallows"), 5);
+  gl.uniform1i(mu("uLakebed"), 6);
   gl.uniform1i(mu("uSim"), 4);
   gl.uniform4fv(mu("uLight"), lightMap);
   gl.uniform1i(mu("uField"), 3);
@@ -1031,19 +1065,24 @@ export async function startPond(
   let needsLayout = true;
   let fillPond = true;
 
+  let bedPending = true;
+  let bedAspect = 0.5;
+  lakebed.onload = wake;
+
   const layout = () => {
     needsLayout = false;
     fillPond = true;
-    vw = edge ? canvas.clientWidth || innerWidth : innerWidth;
+    vw = pageWidth();
     vh = innerHeight;
     if (edge) {
       shore = shoreFrame(vw, vh);
       swimTop = koiBank(bankProfile, shore);
       if (view.fixed) {
-        // The project document can be shorter than the garden. Keep the
-        // original water coordinates even on a resize or quality change.
+        // Opening the first card can expose a few rows above the canvas.
+        // Extend it upwards without moving the bottom that scales the bed.
+        const bottom = Math.max(top0 + pondH, Math.ceil(view.top + vh));
         top0 = Math.min(top0, Math.floor(view.top));
-        pondH = Math.max(pondH, Math.ceil(view.top + vh - top0));
+        pondH = bottom - top0;
       } else {
         top0 = Math.floor(shore.base - shore.amp * 1.3);
         canvas.style.height = "0px";
@@ -1054,6 +1093,11 @@ export async function startPond(
     } else {
       top0 = 0;
       pondH = vh;
+    }
+    const src = bedUrl(vw);
+    if (lakebed.getAttribute("src") !== src) {
+      bedPending = true;
+      lakebed.src = src;
     }
     // Rendered a little under full resolution: the browser's smooth upscale is
     // the slight softness wanted over the whole pond, and it's cheaper.
@@ -1322,10 +1366,26 @@ export async function startPond(
     }
     gl.bindTexture(gl.TEXTURE_2D, sim ? slopeTex : null);
 
+    // The image may already be ready by the time the shaders link, or
+    // arrive later and wake a paused pond. Keep the last crop until then.
+    if (bedPending && lakebed.complete && lakebed.naturalWidth) {
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, lakebedTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lakebed);
+      bedAspect = lakebed.naturalWidth / lakebed.naturalHeight;
+      bedPending = false;
+      fillPond = true;
+    }
+
     // A scroll can expose distant rows before the next animation frame.
     // Reuse the same band buffers to paint the rest of a fresh canvas once.
     // Draw the live band last so only it has fish and the simulation steps once.
     if (fillPond) {
+      // Pin the stones to the garden when a project hides the shoreline.
+      // Only a direct project visit starts without a bank.
+      const bed = lakebedFrame(vw, vh, top0 + pondH, edge ? shore.base : null, bedAspect);
+      gl.useProgram(composite);
+      gl.uniform4f(muBedRect, bed.left, bed.top, bed.width, bed.height);
       for (let y = top0; y < bandTop; y += bandH) paintBand(y, t);
       for (let y = top0 + pondH - bandH; y > bandTop; y -= bandH) paintBand(y, t);
     }
@@ -1407,6 +1467,9 @@ export async function startPond(
     // Unit 5 is reused by the ripple and bloom passes on either side.
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, shallowsTex);
+    // Bloom reuses unit 6 for its near glow after this pass.
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, lakebedTex);
     gl.uniform1f(muDusk, dusk);
     const rowTop = Math.max(0, Math.floor((bandTop - top0) * scale));
     const rowBottom = Math.min(canvas.height, Math.ceil((bandTop + bandH - top0) * scale), rowTop + sceneH);
@@ -1530,6 +1593,8 @@ export async function startPond(
     stopped = true;
     delete view.wake;
     lighting.disconnect();
+    lakebed.onload = null;
+    gl.deleteTexture(lakebedTex);
     shallows.onload = null;
     gl.deleteTexture(shallowsTex);
     cancelAnimationFrame(raf);

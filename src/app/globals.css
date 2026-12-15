@@ -31,6 +31,8 @@ body {
   font-family: var(--font-geist-sans), sans-serif;
 }
 
+/* Keep the pinned pond the same width as the garden during navigation. */
+html:has(.pond-page) { scrollbar-gutter: stable; }
 body:has(.pond-page) { background: var(--water); }
 /* A small still from the open-water shader covers a cold scroll while WebGL
    starts up. Keep it as the background if the renderer is unavailable. */
@@ -39,6 +41,13 @@ body:has(.pond-page) { background: var(--water); }
   position: absolute;
   inset: var(--garden-height, 0px) 0 0;
   background: url(/garden/pond-still.webp) center / cover no-repeat;
+}
+@media (width < 760px) {
+  /* The stacked cards need a taller view of the same shoals. */
+  .pond-floor:not(:has(canvas[data-painted]))::before {
+    background-image: url(/garden/pond-still-narrow.webp);
+    background-position: center top;
+  }
 }
 .pond-backdrop canvas:not([data-painted]) { visibility: hidden; }
 .still-shallows canvas { display: none; }

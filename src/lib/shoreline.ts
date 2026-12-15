@@ -7,9 +7,11 @@ export function gardenHeight(w: number, vh: number) {
   return Math.max(vh, w < 760 ? 680 : 480);
 }
 
+const bankWidth = (w: number, vh: number) => Math.max(w, Math.min(vh, 600));
+
 export function sandHeight(w: number, vh: number) {
   // The highest pebbles rise 15% of the visible bank width above its base.
-  const bank = Math.max(w, Math.min(vh, 600));
+  const bank = bankWidth(w, vh);
   return Math.round(gardenHeight(w, vh) + bank * 0.15 + grooveDepth(w / DESIGN_W) + shoreInset(w, vh));
 }
 
@@ -23,7 +25,7 @@ const shoreInset = (w: number, vh: number) =>
 // Zoom the dry and submerged bank together. On phones use up to 600 px
 // of the longer side, so the stones stay legible in portrait and clear
 // the controls in a short window. The waterline datum stays on the page.
-export function shoreFrame(w: number, vh: number, width = 1.6 * Math.max(w, Math.min(vh, 600))) {
+export function shoreFrame(w: number, vh: number, width = 1.6 * bankWidth(w, vh)) {
   const scale = width / DESIGN_W;
   const pageScale = w / DESIGN_W;
   const base = sandHeight(w, vh) - shoreInset(w, vh);
@@ -31,6 +33,21 @@ export function shoreFrame(w: number, vh: number, width = 1.6 * Math.max(w, Math
 }
 
 export type ShoreFrame = ReturnType<typeof shoreFrame>;
+
+// Both lakebed crops start at the same place in the 1536-wide artwork.
+// The waterline runs through row 186. Leave 48 units of bleed for refraction
+// and zoom uniformly if the project list gets taller than the painted bed.
+// Direct project visits start farther down, in open water.
+export function lakebedFrame(w: number, vh: number, bottom: number, base: number | null, aspect: number) {
+  const bleed = 48;
+  const width = DESIGN_W + 2 * bleed;
+  const height = width / aspect;
+  const row = base === null ? 1120 : 186;
+  const y = base ?? 0;
+  const scale = Math.max(bankWidth(w, vh) / DESIGN_W, (bottom - y) / (height - row - bleed));
+  return { left: (w - width * scale) / 2, top: y - row * scale, width: width * scale, height: height * scale };
+}
+
 // Keep the original 1309 px sand height for Blender, masks and the koi profile.
 export const SOURCE_SHORE = { ...shoreFrame(DESIGN_W, 900, DESIGN_W), base: 1309 - BEND * 1.15 };
 
