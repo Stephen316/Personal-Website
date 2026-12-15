@@ -124,7 +124,7 @@
     "screenshots": [
       {
         "image": "./screenshots/equilibrium.webp",
-        "alt": "Equilibrium’s website illustrating how a local optimiser predicts demand across floors of a building."
+        "alt": "Equilibrium’s building diagram shows how room sensors inform a local optimiser that works with the existing heating and cooling controls."
       }
     ],
     "about": {

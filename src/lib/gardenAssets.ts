@@ -1,0 +1,104 @@
+// The home page may be mounted again while Next is changing routes. Keep
+// each lantern tied to its own canvases and pending image decodes.
+const preparations = new WeakMap<Element, () => Promise<void>>();
+
+export function prepareLantern(button: Element) {
+  return preparations.get(button)?.();
+}
+
+export const isNight = () => document.documentElement.hasAttribute("data-night");
+
+function loadBank(bank: HTMLElement, night: boolean) {
+  const images = Array.from(bank.querySelectorAll<HTMLImageElement>(
+    night ? "img.moonlit" : "img.sunlit, img.sun-shadow",
+  ));
+  for (const image of images) {
+    if (image.hasAttribute("src")) continue;
+    // Let the browser select the responsive candidate before setting the fallback.
+    if (image.dataset.srcset) image.srcset = image.dataset.srcset;
+    image.src = image.dataset.src!;
+  }
+  return images;
+}
+
+// Keep both CSS exposures available once the visitor approaches the lantern.
+// The daytime branch is also the faint reflected canopy at night.
+function oppositeArtwork(night: boolean) {
+  const canopy = matchMedia("(max-aspect-ratio: 4/5)").matches ? "canopy-portrait" : "canopy";
+  const names = night
+    ? ["lantern-night", "beam-night", "cherry-night"]
+    : ["lantern", "beam", "lantern-shadow", "beam-shadow", "cherry-shadow", canopy];
+  return names.map((name) => {
+    const image = new Image();
+    image.src = `/garden/${name}.webp`;
+    return image;
+  });
+}
+
+export function scheduleGarden(
+  bank: HTMLElement,
+  startWater: () => void,
+  opening: HTMLImageElement[],
+  loadStones: (night: boolean) => HTMLImageElement[],
+) {
+  const garden = bank.parentElement!;
+  const lantern = garden.querySelector(".lantern")!;
+  const links = garden.querySelectorAll('a[href$="#projects"]');
+  const controller = new AbortController();
+  const options = { signal: controller.signal, passive: true };
+  let frame = 0;
+  let started = false;
+  const start = () => {
+    if (started || controller.signal.aborted) return;
+    started = true;
+    controller.abort();
+    cancelAnimationFrame(frame);
+    loadBank(bank, isNight());
+    startWater();
+  };
+
+  // Give the quartz and rocks a paint before compiling shaders. A direct
+  // jump, scroll or return to the project list gets the water immediately.
+  if (scrollY > 0 || location.hash === "#projects") start();
+  else {
+    for (const event of ["scroll", "wheel", "touchstart", "hashchange"]) {
+      window.addEventListener(event, start, options);
+    }
+    for (const link of links) {
+      for (const event of ["pointerenter", "focus", "click"]) link.addEventListener(event, start, options);
+    }
+    Promise.allSettled(opening.map((image) => image.decode())).then(() => {
+      if (!controller.signal.aborted) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(start); });
+    });
+  }
+
+  let warming: Promise<void> | undefined;
+  const prepare = () => {
+    if (warming) return warming;
+    const night = !isNight();
+    const art = [...oppositeArtwork(night), ...loadStones(night)];
+    garden.setAttribute("data-both-lights", "");
+    if (started) {
+      const shore = loadBank(bank, night);
+      if (scrollY > 0) art.push(...shore);
+    }
+    // A missing decoration must never make the lamp unresponsive.
+    warming = Promise.allSettled(art.map((image) => image.decode())).then(() => {});
+    return warming;
+  };
+  preparations.set(lantern, prepare);
+  const lighting = new MutationObserver(() => {
+    // Daylight can also change automatically, without a button press.
+    garden.setAttribute("data-both-lights", "");
+    loadStones(isNight());
+    if (started) loadBank(bank, isNight());
+  });
+  lighting.observe(document.documentElement, { attributeFilter: ["data-night"] });
+
+  return () => {
+    controller.abort();
+    cancelAnimationFrame(frame);
+    preparations.delete(lantern);
+    lighting.disconnect();
+  };
+}

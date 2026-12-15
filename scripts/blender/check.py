@@ -6,7 +6,7 @@ import zipfile
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, label
 
 root=Path('design/garden')
 manifest=json.loads((root/'manifest.json').read_text())
@@ -38,6 +38,24 @@ for name,layer in {**layers,'suhama':manifest['shoreStrip'],'shallows':manifest[
             if ref is None: ref=alpha
             assert np.array_equal(alpha,ref), (name,mode)
 
+# Check the *delivered* translucent shadows against the paired Cycles
+# receivers, including the places where branch and lantern overlap.
+for name in ('cherry','lantern','beam'):
+    def receiver(kind):
+        image=Image.open(f'build/garden/{name}-day-{kind}.png')
+        return np.asarray(image.convert('RGB'),dtype=np.float32)
+    clear,cast=receiver('clear'),receiver('cast')
+    web=Image.open('public'+layers[name]['shadow']['webp'])
+    shadow=np.asarray(web.convert('RGBA'),dtype=np.float32)
+    alpha=shadow[:,:,3:]
+    assert not alpha[[0,-1]].any() and not alpha[:,[0,-1]].any(), (name,'visible crop boundary')
+    shaded=(clear-cast).max(axis=2)>12
+    assert shaded.any(), (name,'missing projected shadow')
+    composite=clear+(shadow[:,:,:3]-clear)*(alpha/255)
+    error=np.abs(composite[shaded]-cast[shaded]).mean()
+    print(name,'mean absolute shadow error',round(float(error),3),'/ 255')
+    assert error<1.5, (name,'incorrect colour or coverage',error)
+
 # The pond shader samples three vertically stacked tiles, sharing the
 # full-width bank's datum at every viewport size.
 wet=manifest['shallows']
@@ -67,6 +85,17 @@ profile=np.array(json.loads(Path('build/garden/water.json').read_text()))[120:15
 distance=sheet['topLeft'][1]+np.arange(256)[:,None]-profile
 left=round(2*(sheet['topLeft'][0]-wet['center'][0]+wet['size'][0]/2))
 top=round(2*(sheet['topLeft'][1]-wet['center'][1]+wet['size'][1]/2))
+# Check the two delivered layers together. Count isolated stones past the
+# bank with a small exposed crown and a larger, refracted footprint.
+tips=crowns.crop((left,top,left+2880,top+512)).resize((1440,256),Image.Resampling.LANCZOS)
+exposed=np.asarray(tips)>127
+underwater=np.asarray(shallow.getchannel('A'))[:256]>80
+stones,count=label(exposed | underwater)
+area=np.bincount(stones.ravel())
+caps=np.bincount(stones[exposed],minlength=count+1)
+centres=np.bincount(stones.ravel(),weights=distance.ravel())/area
+partial=(centres>20)&(area>=64)&(caps>.1*area)&(caps<.5*area)
+assert partial.sum()>=3, 'Missing partly submerged stones beyond the bank'
 # Check every covered column independently of the web asset builder.
 # The animated rig uses the slope bound even between mesh vertices.
 bank=np.array(json.loads(Path('src/lib/koi-bank.json').read_text()))
@@ -109,6 +138,8 @@ for i,name in enumerate(manifest['heights']['tiles']):
     sheet = np.asarray(Image.open('public'+receiver['webp']).getchannel('A'))
     assert sheet.shape == (3*rh, rw)
     assert np.array_equal(sheet, Image.open(root/receiver['png']).getchannel('A'))
+    _,lit,sky=np.split(sheet,3)
+    assert (lit<=sky).all() and (lit<sky).any(), (name,'lantern blocked twice')
     relief = layers[name]['relief']
     for key in ('tiles','tileSize','size','anchor','dimensions'):
         assert relief[key] == receiver[key]

@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
+import { prepareLantern } from "@/lib/gardenAssets";
 import { toggleLantern } from "./GardenLighting";
 
 function subscribe(notify: () => void) {
@@ -11,9 +12,23 @@ function subscribe(notify: () => void) {
 
 export function Lantern() {
   const night = useSyncExternalStore(subscribe, () => document.documentElement.hasAttribute("data-night"), () => false);
+  const pending = useRef(false);
+
+  async function toggle(button: HTMLButtonElement) {
+    // Two taps during a cold download cancel one another.
+    pending.current = !pending.current;
+    await prepareLantern(button);
+    if (!pending.current || !button.isConnected) return;
+    pending.current = false;
+    toggleLantern();
+  }
 
   return (
-    <button type="button" className="lantern" aria-label="Night mode" aria-pressed={night} onClick={toggleLantern}>
+    <button type="button" className="lantern" aria-label="Night mode" aria-pressed={night}
+      onPointerEnter={(event) => prepareLantern(event.currentTarget)}
+      onFocus={(event) => prepareLantern(event.currentTarget)}
+      onPointerDown={(event) => prepareLantern(event.currentTarget)}
+      onClick={(event) => toggle(event.currentTarget)}>
       <span className="lantern-paper exposures" aria-hidden="true">
         <span className="sunlit" />
         <span className="moonlit" />

@@ -11,7 +11,9 @@ export function GlassCard({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const el = slot.current;
-    if (!el) return;
+    // The flight animates the panel independently of the copy. Let the CSS
+    // backdrop follow its changing bounds until the destination mounts.
+    if (!el || el.closest(".project-flight")) return;
     const ro = new ResizeObserver(([{ contentRect: { width, height } }]) => {
       setSize({ width, height });
     });
@@ -40,7 +42,8 @@ export function GlassCard({ children }: { children: ReactNode }) {
           </LiquidGlass>
         </div>
       )}
-      <div className={`glass-panel relative panel-copy ${size?.width ? "with-lens" : ""}`}>{children}</div>
+      <div aria-hidden="true" className={`glass-panel pointer-events-none absolute inset-0 ${size?.width ? "with-lens" : ""}`} />
+      <div className="relative panel-copy">{children}</div>
     </div>
   );
 }

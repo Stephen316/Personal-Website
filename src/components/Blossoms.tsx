@@ -15,22 +15,14 @@ const petals = [
   [5, 62, 1, 17, 15], [8, 24, 0, 17, -42], [58, 95, 4, 16, 60],
 ];
 
-// The moonlight follows the same farthest-corner ellipse as .blue-hour on
-// the full sand bed. Its slightly lighter tint keeps the pink veins legible.
-// The lamp then warms just the part of that field inside the spill.
-function petalLightMap(field: DOMRect, sandHeight: number, pool: DOMRect) {
+// Match the even blue skylight on the quartz. The moving petals pick up
+// the warm light only as they cross the lantern's pool.
+function petalLightMap(field: DOMRect, pool: DOMRect) {
   const { width, height } = field;
-  const skyX = width * 0.68, skyY = sandHeight * 0.28;
   const cx = pool.left + pool.width / 2 - field.left;
   const cy = pool.top + pool.height / 2 - field.top;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <defs>
-      <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1"
-        gradientTransform="translate(${skyX} ${skyY}) scale(${skyX * Math.SQRT2} ${(sandHeight - skyY) * Math.SQRT2})">
-        <stop stop-color="#7a92b0"/>
-        <stop offset=".47" stop-color="#54628a"/>
-        <stop offset=".9" stop-color="#2b3850"/>
-      </radialGradient>
       <radialGradient id="lamp" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${pool.width / 2}">
         <stop stop-color="#ffe4ac"/>
         <stop offset=".18" stop-color="#ffdeb6" stop-opacity=".92"/>
@@ -39,7 +31,7 @@ function petalLightMap(field: DOMRect, sandHeight: number, pool: DOMRect) {
         <stop offset="1" stop-color="#ffc0af" stop-opacity="0"/>
       </radialGradient>
     </defs>
-    <rect width="100%" height="100%" fill="url(#sky)"/>
+    <rect width="100%" height="100%" fill="#5c7191"/>
     <rect width="100%" height="100%" fill="url(#lamp)"/>
   </svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -61,11 +53,10 @@ export function Blossoms() {
       const bounds = el.getBoundingClientRect();
       const pool = light.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
-      grade.current?.setAttribute("href", petalLightMap(bounds, sand.getBoundingClientRect().height, pool));
+      grade.current?.setAttribute("href", petalLightMap(bounds, pool));
     };
     const observer = new ResizeObserver(layout);
     observer.observe(el);
-    observer.observe(sand);
     observer.observe(light);
     return () => observer.disconnect();
   }, []);

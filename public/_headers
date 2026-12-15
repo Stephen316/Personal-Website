@@ -7,6 +7,8 @@
 
 # Kept at a fixed URL, so a changed image can take a day to reach a
 # returning visitor; after that it's re-checked in the background.
+/garden/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /shore/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /stones/*

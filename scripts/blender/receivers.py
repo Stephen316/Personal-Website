@@ -1,4 +1,4 @@
-"""Paired Cycles receiver passes. Only camera visibility changes for the scans."""
+"""Paired Cycles passes on uniform quartz, with the same AgX look as the cameras."""
 from pathlib import Path
 from runpy import run_path
 import json
@@ -8,7 +8,7 @@ scene = bpy.context.scene
 run_path(str(Path(__file__).with_name('quality.py')))['configure'](scene)
 out = Path('build/garden')
 out.mkdir(parents=True, exist_ok=True)
-layers = json.loads(scene['web_layers'])
+layers = json.loads((out / 'layers.json').read_text())
 for name in layers:
     bpy.data.collections[name].hide_render = True
 bpy.data.objects['Still water | review only'].hide_render = True
@@ -34,6 +34,31 @@ r.image_settings.color_depth = '16'
 r.image_settings.color_mode = 'RGB'
 scene.cycles.max_bounces = 6
 scene.cycles.diffuse_bounces = 3
+scene.cycles.glossy_bounces = 3
+scene.cycles.transparent_max_bounces = 16
+
+# Add the bough, paper and hanger in page stacking order. The second
+# exposure for each crop measures only the *additional* shadow. An arm
+# overlapping the lamp cannot take the same sunlight out of the sand twice.
+scene.frame_set(1)
+r.film_transparent = False
+overhead = ('cherry', 'lantern', 'beam')
+for name in overhead:
+    x, y, w, h = layers[name]['shadowBox']
+    camera.location = ((x-720)/100, (450-y)/100, 16)
+    camera.data.ortho_scale = w/100
+    r.resolution_x, r.resolution_y = w, h
+    group = bpy.data.collections[name]
+    for obj in group.objects:
+        obj.visible_camera = False
+    for exposure in ('clear', 'cast'):
+        group.hide_render = exposure == 'clear'
+        scene.cycles.samples = 256
+        r.filepath = str((out / f'{name}-day-{exposure}.png').resolve())
+        bpy.ops.render.render(write_still=True)
+for name in overhead:
+    bpy.data.collections[name].hide_render = True
+
 for name in ('stone-1', 'stone-2', 'pebble'):
     group = bpy.data.collections[name]
     bank = banks.objects['Sand rise | '+name]

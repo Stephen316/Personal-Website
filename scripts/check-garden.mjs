@@ -32,6 +32,24 @@ function rake(points, bed = flat(), batch = 1, spacing = 14.04) {
   return bed;
 }
 
+test("the cream day bed and the tilted lantern keep their calibrated colours", () => {
+  const bed = flat();
+  const img = pixels(bed);
+  const sample = (x, y) => {
+    const offset = (y * bed.w + x) * 4;
+    return Array.from(img.data.slice(offset, offset + 3));
+  };
+  bed.shade(img, full(bed));
+  assert.deepEqual(sample(350, 160), [224, 215, 196]);
+  // Hero camera medians from the open sky, then one lamp height left
+  // and below the emitter. Allow a few levels for the quartz grain.
+  const lamp = createSandLamp({ x: 540, y: 160, height: 80 }, [], null);
+  bed.shade(img, full(bed), lamp);
+  for (const [x, y, rgb] of [[10, 160, [80, 97, 114]], [460, 160, [230, 187, 159]], [540, 240, [212, 168, 140]]]) {
+    assert.ok(sample(x, y).every((v, i) => Math.abs(v - rgb[i]) <= 3), `colour at ${x}, ${y}`);
+  }
+});
+
 test("the sun favours the same wall across the bed, the lantern reverses it", () => {
   const bed = flat();
   const img = pixels(bed);
@@ -66,11 +84,13 @@ test("a tall stone blocks the amber spill without blocking the sky or the rake",
     return [260, 465].map(x => img.data[(160 * bed.w + x) * 4]);
   };
   const clear = red(createSandLamp(source, [], null));
-  const cast = red(createSandLamp(source, [stone], atlas));
+  const lamp = createSandLamp(source, [stone], atlas);
+  const cast = red(lamp);
   assert.ok(cast[0] > 70 && cast[0] < clear[0] - 40);
   assert.equal(cast[1], clear[1]);
   rake([[80, 160, 0], [300, 160, 500]], bed);
   assert.ok(at(bed, 260) < -.5);
+  assert.ok(red(lamp)[0] < cast[0] - 10);
 });
 
 test("outside the lantern pool, opposite sides of a stone face different open sky", () => {
@@ -86,6 +106,24 @@ test("outside the lantern pool, opposite sides of a stone face different open sk
   bed.shade(img, full(bed), light);
   const blue = x => img.data[4 * (200 * bed.w + x) + 2];
   assert.ok(blue(150) > blue(270) + 7);
+});
+
+test("quick rake passes stay visible in shadow without changing the lantern pool", () => {
+  const lamp = createSandLamp({ x: 650, y: 160, height: 60 }, [], null);
+  for (const pitch of [10, 14.04]) {
+    const bed = rake([[40, 160, 0], [680, 160, 180]], flat(pitch), 1, pitch);
+    const img = pixels(bed);
+    bed.shade(img, { x: 160, y: 160, w: 1, h: 10 }, lamp);
+    const green = (x, y) => img.data[4 * (y * bed.w + x) + 1];
+    const ridge = 160 + Math.round(pitch / 2);
+    // The quartz grain varies by about four levels in the night exposure.
+    assert.ok(green(160, ridge) - green(160, 160) >= 16);
+    const pool = { x: 590, y: 120, w: 60, h: 80 };
+    const lit = pixels(bed), reference = pixels(bed);
+    bed.shade(lit, pool, lamp);
+    bed.shade(reference, pool, { ...lamp, shadowContrast: 0 });
+    assert.deepEqual(lit.data, reference.data);
+  }
 });
 
 test("a night patch includes cast shadows and relighting preserves the whole stroke", () => {

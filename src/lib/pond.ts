@@ -28,6 +28,7 @@ import { mulberry32 } from "./sand";
 //   5. bloom (per frame): the design's Bloom effect on the pond, glow added
 //      back over the composited band.
 
+const QUAD_POSITION = 0;
 const VERT = `
 attribute vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
@@ -373,6 +374,30 @@ ${SURFACE}
 // The caustics live in a band-sized buffer; p is a page position.
 vec2 band(vec2 p) { return vec2(p.x / uBand.x, (p.y - uBand.y) / uBand.z); }
 
+float caustic(vec2 uv) {
+  // Cap each highlight before blurring so a bright fold doesn't light up the bank.
+  return min(texture2D(uCaustics, uv).r * uLight.x, 2.0);
+}
+
+// The rising bed catches sunlight before it comes into focus. Blur only the
+// light, from a single sample in deep water to a 4 page px Gaussian at the lip.
+float floorLight(vec2 p, float rise) {
+  vec2 uv = band(p);
+  if (rise <= 0.0) return caustic(uv);
+  vec2 sigma = 4.0 * rise / uBand.xz;
+  // Equal-weight Gaussian samples in opposite pairs keep the blur centred.
+  // Rotate each pair by half the golden angle to avoid repeating the lines.
+  const int pairs = 10;
+  float light = 0.0;
+  for (int i = 0; i < pairs; i++) {
+    float t = (float(i) + 0.5) / float(pairs);
+    float a = float(i) * 1.1999816;
+    vec2 d = sigma * sqrt(-2.0 * log(t)) * vec2(cos(a), sin(a));
+    light += caustic(uv + d) + caustic(uv - d);
+  }
+  return light / (2.0 * float(pairs));
+}
+
 // The pond layer alone, as in the design: floor, light and the glass. The
 // koi are a layer of their own over it, after the bloom and the blur.
 void main() {
@@ -402,20 +427,26 @@ void main() {
   albedo = mix(albedo, vec3(0.36, 0.5, 0.28), algae * 0.75);
   float waterline = w.y - shoreY(w.x);
   float depth = max(0.0, waterline);
-  float shallows = exp(-depth / (uShore.z * 0.034 + 11.0));
+  float shelfDepth = depth / (uShore.z * 0.034 + 11.0);
+  float shallows = exp(-shelfDepth);
   vec3 water = mix(vec3(0.055, 0.106, 0.095), vec3(0.135, 0.205, 0.175), smoothstep(0.26, 0.76, n2.a));
   water = mix(water, vec3(0.255, 0.256, 0.163), shallows * (0.32 + grain * 0.58));
-  float light = texture2D(uCaustics, band(fw)).r * uLight.x;
+  float light = floorLight(fw, 1.0 - smoothstep(0.0, 2.5, shelfDepth));
   // Carry the sunlit opening between the trees into the shallows. The
   // existing floor noise breaks up its edges, and depth absorbs the light.
   float across = w.x / uShore.z;
   float opening = smoothstep(0.01, 0.38, min(across, 1.0 - across) + (n2.r - 0.5) * 0.38);
   float sunlight = (1.0 - uDusk) * shallows * (0.24 + 0.76 * opening);
   vec3 direct = vec3(0.82, 0.82, 0.68) * uLight.z + vec3(0.096, 0.082, 0.049) * sunlight;
-  vec3 col = albedo * (water * uLight.y + direct * min(light, 2.0) * (0.4 + shallows));
+  vec3 col = albedo * (water * uLight.y + direct * light * (0.4 + shallows));
 
   // Filmic response: highlights roll off instead of clipping flat.
   col = vec3(1.0) - exp(-col * 1.3);
+
+  // Match open water in the Bank camera. The night sky is much bluer
+  // than the sunlit floor. Submerged stones have their own two exposures.
+  vec3 skyLight = mix(vec3(1.0), vec3(0.055, 0.42, 0.72), uDusk);
+  col = col * skyLight + vec3(0.088, 0.079, 0.067) * (1.0 - uDusk);
 
   // The emergent crowns stay in the page layer. Only the part below the
   // surface sees refraction, increasing gently with distance from the lip.
@@ -432,7 +463,7 @@ void main() {
     // global brightness filter, so compensate before that last step.
     vec4 stone = mix(day, vec4(night.rgb / 0.67, night.a), uDusk);
     vec3 tint = mix(vec3(0.92, 0.98, 0.96), vec3(0.57, 0.83, 0.78), smoothstep(0.0, 63.0, cm));
-    float sun = 1.0 + (clamp(light, 0.0, 2.0) - 1.0) * (1.0 - uDusk) * 0.12;
+    float sun = 1.0 + (light - 1.0) * (1.0 - uDusk) * 0.12;
     col = col * (1.0 - stone.a) + stone.rgb * tint * sun;
   }
 
@@ -444,11 +475,11 @@ void main() {
   float leaves = texture2D(uNoise, reflected / 157.0).r;
   float sky = smoothstep(0.38, 0.65, canopy.b * 0.68 + canopy.r * 0.17 + leaves * 0.15);
   vec3 reflection = mix(vec3(0.079, 0.123, 0.085), vec3(0.57, 0.695, 0.76), sky);
-  col = mix(col, reflection, 0.29 - 0.13 * shallows);
+  col = mix(col, reflection * skyLight, 0.29 - 0.13 * shallows);
   vec3 n = normalize(vec3(-grad * 12.0, 1.0));
   vec3 hlf = normalize(vec3(-0.288, -0.526, 1.8));
   float spec = pow(max(dot(n, hlf), 0.0), 310.0);
-  col += vec3(0.39, 0.38, 0.34) * spec;
+  col += vec3(0.39, 0.38, 0.34) * spec * skyLight;
   col *= 1.0 - 0.33 * exp(-depth / 12.0);
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -654,7 +685,8 @@ const MAX_CANVAS = 8192;
 
 // The garden follows the scroll. A project pins the last rendered band
 // so its own scroll position never moves the water underneath the card.
-export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion: Motion, view = { fixed: false, top: 0 }) {
+export type PondView = { fixed: boolean; top: number; wake?: () => void };
+export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion: Motion, view: PondView = { fixed: false, top: 0 }) {
   const shore = edge ?? NO_SHORE;
   trackPointer();
   const gl = canvas.getContext("webgl", {
@@ -712,9 +744,8 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   const bindProgram = (p: WebGLProgram) => {
     gl.useProgram(p);
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    const loc = gl.getAttribLocation(p, "aPos");
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(QUAD_POSITION);
+    gl.vertexAttribPointer(QUAD_POSITION, 2, gl.FLOAT, false, 0, 0);
   };
   const uni = (p: WebGLProgram) => (name: string) => gl.getUniformLocation(p, name);
 
@@ -809,15 +840,19 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   // smaller than their parts, which shimmers without mips.
   let kinds: KoiKind[] = [];
   let atlasReady = false;
+  let stopped = false;
   void (async () => {
     if (motion !== "full") return;
     try {
       type Rect = [number, number, number, number];
       type Meta = { width: number; height: number; fish: { body: Rect; tail: Rect; pec: Rect; pelvic: Rect }[] };
-      const meta: Meta = await (await fetch("/koi/atlas.json")).json();
       const img = new Image();
       img.src = "/koi/atlas.webp";
-      await img.decode();
+      const [meta] = await Promise.all([
+        fetch("/koi/atlas.json").then((response): Promise<Meta> => response.json()),
+        img.decode(),
+      ]);
+      if (stopped) return;
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, atlasTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
@@ -887,6 +922,8 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   const muSimRect = mu("uSimRect");
   const muSimGain = mu("uSimGain");
   const muSimAlpha = mu("uSimAlpha");
+  const beSize = bloom && gl.getUniformLocation(bloom.extract, "uSize");
+  const buSize = bloom && gl.getUniformLocation(bloom.blur, "uSize");
   const beMap = bloom && gl.getUniformLocation(bloom.extract, "uMap");
   const bePond = bloom && gl.getUniformLocation(bloom.extract, "uPond");
   const buStep = bloom && gl.getUniformLocation(bloom.blur, "uStep");
@@ -904,6 +941,10 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   const klSimGain = kl("uSimGain");
   const klSimAlpha = kl("uSimAlpha");
   if (bloom) {
+    gl.useProgram(bloom.extract);
+    gl.uniform1i(gl.getUniformLocation(bloom.extract, "uScene"), 5);
+    gl.useProgram(bloom.blur);
+    gl.uniform1i(gl.getUniformLocation(bloom.blur, "uSrc"), 5);
     gl.useProgram(bloom.final);
     gl.uniform1i(gl.getUniformLocation(bloom.final, "uScene"), 5);
     gl.uniform1i(gl.getUniformLocation(bloom.final, "uNear"), 6);
@@ -975,9 +1016,9 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     duskStart = performance.now();
     wake();
   });
+  lighting.observe(document.documentElement, { attributeFilter: ["data-night"] });
   const shallows = new Image();
   if (edge) {
-    lighting.observe(document.documentElement, { attributeFilter: ["data-night"] });
     shallows.onload = () => {
       gl.activeTexture(gl.TEXTURE5);
       gl.bindTexture(gl.TEXTURE_2D, shallowsTex);
@@ -1129,10 +1170,8 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   });
   ro.observe(document.body);
 
-  // The pond only runs while it's being looked at: a hidden tab or another
-  // window in front pauses it (its clock, ripples and koi with it), and it
-  // picks up where it stopped. While paused, a scroll or resize still draws
-  // one frozen frame, so newly revealed rows aren't left blank.
+  // Only keep scheduling while visible and moving. A scroll, resize or
+  // change of lighting can still wake the pond for one frozen frame.
   const looking = () => !document.hidden && document.hasFocus();
   let raf = 0;
   let last = performance.now();
@@ -1142,10 +1181,10 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
   let slow = 0;
   let fishShown = true;
   const frame = (now: number) => {
-    const live = looking();
+    const live = motion !== "still" && looking();
     const fade = motion === "still" ? 1 : Math.min(1, Math.max(0, (now - duskStart) / 900));
     dusk = duskFrom + (duskTo - duskFrom) * fade * fade * (3 - 2 * fade);
-    raf = live || fade < 1 ? requestAnimationFrame(frame) : 0;
+    raf = 0;
     const dt = live ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
     if (!view.fixed && edge) view.top = Math.max(0, scrollY);
@@ -1158,6 +1197,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     const visTop = Math.max(top0, top);
     const visBottom = Math.min(top0 + pondH, top + vh);
     if (visBottom <= visTop) return;
+    if (live || fade < 1) raf = requestAnimationFrame(frame);
 
     // Dynamic resolution: a sustained run of long frames steps the scale down.
     if (dt > 0.022) slow++;
@@ -1400,8 +1440,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
         gl.viewport(0, 0, w, h);
         gl.activeTexture(gl.TEXTURE5);
         gl.bindTexture(gl.TEXTURE_2D, src);
-        gl.uniform1i(gl.getUniformLocation(p, p === bloom.extract ? "uScene" : "uSrc"), 5);
-        gl.uniform2f(gl.getUniformLocation(p, "uSize"), w, h);
+        gl.uniform2f(p === bloom.extract ? beSize : buSize, w, h);
       };
       const blur = (fb: WebGLFramebuffer | null, w: number, h: number, src: WebGLTexture | null, sx: number, sy: number, sigma: number) => {
         pass(bloom.blur, fb, w, h, src);
@@ -1476,11 +1515,14 @@ export function startPond(canvas: HTMLCanvasElement, edge: Shore | null, motion:
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }
+  view.wake = wake;
   wake();
   addEventListener("focus", wake);
   addEventListener("scroll", wake, { passive: true });
   document.addEventListener("visibilitychange", wake);
   return () => {
+    stopped = true;
+    delete view.wake;
     lighting.disconnect();
     shallows.onload = null;
     gl.deleteTexture(shallowsTex);
@@ -1543,6 +1585,8 @@ function program(gl: WebGLRenderingContext, fs: string, vs = VERT) {
   if (!v || !f || !p) return null;
   gl.attachShader(p, v);
   gl.attachShader(p, f);
+  // All full-screen passes share the same quad and vertex attribute.
+  if (vs === VERT) gl.bindAttribLocation(p, QUAD_POSITION, "aPos");
   gl.linkProgram(p);
   return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
 }

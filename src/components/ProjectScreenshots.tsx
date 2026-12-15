@@ -3,6 +3,8 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { Screenshot } from "@/content/site";
+import equilibrium from "@/content/screenshots/equilibrium.webp";
+import { EquilibriumStory } from "./EquilibriumStory";
 
 export function ProjectScreenshots({ shots, preview = false }: { shots?: Screenshot[]; preview?: boolean }) {
   if (!shots?.length) return null;
@@ -19,6 +21,7 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [second, setSecond] = useState(false);
   const cover = albumFade?.covers[second ? 1 : 0];
+  const isEquilibrium = image.src === equilibrium.src;
 
   // Change tracks once per crossing. Keep a manual choice until the next
   // crossing and let the CSS fade finish even if scrolling stops.
@@ -44,7 +47,7 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
     };
   }, [albumFade, preview]);
 
-  const pictures = (
+  const pictures = isEquilibrium ? <EquilibriumStory shot={shot} preview={preview} /> : (
     <>
       <Image src={image} alt={alt} unoptimized />
       {albumFade && <Image className="next-cover" src={albumFade.nextImage} alt="" unoptimized />}
@@ -56,7 +59,7 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
       {preview ? pictures : (
         <>
           <button type="button" className="expand-shot" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-            <span className="sr-only">Enlarge screenshot. </span>
+            <span className="sr-only">{isEquilibrium ? "Enlarge preview. " : "Enlarge screenshot. "}</span>
             {pictures}
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
               <path d="M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6" />
@@ -74,8 +77,10 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
               </button>
             </div>
           )}
-          <dialog ref={dialog} className="shot-dialog" aria-label="Enlarged screenshot" onClick={() => dialog.current?.close()}>
-            <Image src={albumFade && second ? albumFade.nextImage : image} alt={alt} unoptimized />
+          <dialog ref={dialog} className="shot-dialog" aria-label={isEquilibrium ? "Enlarged Equilibrium preview" : "Enlarged screenshot"} onClick={() => dialog.current?.close()}>
+            {isEquilibrium ? <EquilibriumStory shot={shot} enlarged /> : (
+              <Image src={albumFade && second ? albumFade.nextImage : image} alt={alt} unoptimized />
+            )}
             <button type="button" aria-label="Close screenshot">×</button>
           </dialog>
         </>

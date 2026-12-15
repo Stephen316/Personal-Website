@@ -11,6 +11,8 @@ assert.equal(pitch, PITCH);
 const light = createSandLamp({
   x: w / 2 + lamp[0] - .5, y: h / 2 + lamp[1] - .5, height: lamp[2],
 }, [], null);
+// Compare the physical response before the display contrast used on textured sand.
+light.shadowContrast = 0;
 const sand = new Sand(w, h, { w: 1, h: 1, data: new Uint8ClampedArray([224, 215, 196, 255]) });
 const region = { x: 0, y: 0, w, h };
 const frame = () => ({ data: new Uint8ClampedArray(w * h * 4) });

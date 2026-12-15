@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { projects, type Project } from "@/content/site";
+import { GlassCard } from "@/components/GlassCard";
 import { ProjectInfo } from "@/components/ProjectInfo";
 import { ProjectScreenshots } from "@/components/ProjectScreenshots";
 import { Arrow, Footer, Header } from "@/components/SiteFrame";
@@ -16,23 +17,22 @@ export function ProjectView({ project }: { project: Project }) {
         <h1 className="project-title mt-4 mb-7 font-signature leading-none font-normal italic">
           {project.name}
         </h1>
-        <section className="project-info relative">
-          <div className="glass-panel absolute inset-0" />
-          <div className="relative panel-copy">
+        <section className="project-info">
+          <GlassCard>
             <ProjectInfo project={project} />
-          </div>
+          </GlassCard>
         </section>
         <ProjectScreenshots shots={project.screenshots} />
 
         {project.about && (
           <section className="project-about mt-7">
             <h2 className="section-title mb-6">About</h2>
-            <div className="glass-panel panel-copy">
+            <GlassCard>
               <h3 className="project-heading mb-3">What it does</h3>
               <p className="leading-relaxed text-muted">{project.about.what}</p>
               <h3 className="project-heading mt-5 mb-3">How it&apos;s built</h3>
               <p className="leading-relaxed text-muted">{project.about.built}</p>
-            </div>
+            </GlassCard>
           </section>
         )}
         <Link className="next-project nav-link" prefetch={false} href={`/projects/${next.slug}`}>

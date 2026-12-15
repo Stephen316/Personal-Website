@@ -1,4 +1,5 @@
 """Batch-render from a packed scene. This never saves over the artist's file."""
+from contextlib import contextmanager
 from pathlib import Path
 from runpy import run_path
 import json
@@ -44,8 +45,10 @@ scene.render.image_settings.color_depth='8'
 scene.render.use_persistent_data=True
 plane=bpy.data.objects['Quartz sand • Z = 0']
 plane.hide_render=True
-bpy.data.collections['Quartz | raised stone edges'].hide_render=True
-bpy.data.objects['Still water | review only'].hide_render=True
+edges=bpy.data.collections['Quartz | raised stone edges']
+edges.hide_render=True
+water=bpy.data.objects['Still water | review only']
+water.hide_render=True
 groups={name:bpy.data.collections[name] for name in layers}
 for c in groups.values(): c.hide_render=True
 
@@ -105,6 +108,53 @@ def visible_stones(c,name,info):
     np.save(out/(name+'-surface.npy'),elevation)
 
 courses=[c for name,c in groups.items() if name.startswith('shore-pebbles-')]
+stones=('stone-1','stone-2','pebble')
+
+@contextmanager
+def surroundings():
+    """Keep the other meshes in the camera render's light paths.
+
+    The selected layer and any holdouts are already enabled. Everything
+    else can reflect, cast shadows and bounce light, even behind the lens
+    cutout. Leave the keyed inlays and paper's shadow switch alone.
+    """
+    paths=dict(max_bounces=6, diffuse_bounces=3, glossy_bounces=3, transparent_max_bounces=16)
+    original={key:getattr(scene.cycles,key) for key in paths}
+    for key,value in paths.items(): setattr(scene.cycles,key,value)
+    hidden=[c for c in (*groups.values(),edges) if c.hide_render]
+    objects=[o for c in hidden for o in c.objects if o.visible_camera]
+    surfaces=[o for o in (plane,water) if o.hide_render]
+    for c in hidden: c.hide_render=False
+    for o in surfaces: o.hide_render=False
+    for o in objects+surfaces: o.visible_camera=False
+    try:
+        yield
+    finally:
+        for key,value in original.items(): setattr(scene.cycles,key,value)
+        for o in objects+surfaces: o.visible_camera=True
+        for o in surfaces: o.hide_render=True
+        for c in hidden: c.hide_render=True
+
+def colours(name):
+    # Keep the original cool fill and crisp scan detail on the three
+    # daylight stones. Their raised sand and contacts have separate passes.
+    if name in stones:
+        render(name+'-day',192)
+    with surroundings():
+        if name not in stones:
+            render(name+'-day',192)
+        scene.frame_set(2)
+        render(name+'-night',256)
+        if name in stones:
+            # On phones the rock group is far beyond the lantern.
+            lamps=[bpy.data.objects['Night | '+key] for key in
+                   ('amber through paper','light through crown','reflected amber')]
+            for light in lamps: light.hide_render=True
+            bpy.data.collections['03 | Sakura and lantern'].hide_render=True
+            render(name+'-moon',192)
+            bpy.data.collections['03 | Sakura and lantern'].hide_render=False
+            for light in lamps: light.hide_render=False
+
 def cut_buried_parts(enabled):
     # Match the exposed silhouette to the real contact with moss and sand.
     # The receiver itself stays transparent in every stone render.
@@ -122,7 +172,7 @@ for name,c in groups.items():
     if selected and name not in selected: continue
     c.hide_render=False
     crop(*info['center'],*info['size'],info['pixels'])
-    if name in ['stone-1','stone-2','pebble']: heights(c,name)
+    if name in stones: heights(c,name)
     if c in courses:
         visible_stones(c,name,info)
         cut_buried_parts(True)
@@ -130,38 +180,12 @@ for name,c in groups.items():
     view.material_override=bpy.data.materials['Study | unglazed grey']
     render(name+'-grey',64)
     view.material_override=None
-    # Keep the two moving layers separate, but let the hanger cast onto
-    # the shade and the glowing paper reflect in the metal at night.
-    partner = {'beam': 'lantern', 'lantern': 'beam'}.get(name)
-    if partner:
-        sky = scene.world
-        scene.world = scene.get('lantern_world', sky)
-        groups[partner].hide_render=False
-        actors = [o for o in groups[partner].objects if o.visible_camera]
-        for o in actors:
-            o.visible_camera=False
-        # Links through the finial would leave black pinholes in the
-        # separate hover layer. Keep the two keyed inlays free to switch.
-        links = [o for o in actors if o.name.startswith('Closed chain link') and not o.hide_render]
-        for o in links: o.hide_render=True
-    render(name+'-day',192)
-    scene.frame_set(2)
-    render(name+'-night',256)
-    if partner:
-        scene.world = sky
-        groups[partner].hide_render=True
-        for o in actors: o.visible_camera=True
-        for o in links: o.hide_render=False
-    if name in ['stone-1','stone-2','pebble']:
-        light=bpy.data.objects['Night | amber through paper']
-        light.hide_render=True
-        render(name+'-moon',192)
-        light.hide_render=False
+    colours(name)
     c.hide_render=True
     if c in courses: cut_buried_parts(False)
 
 # Keep inter-course occlusion across all five internal boundaries. This
-# continuous crop is downsampled once for display after colour grading.
+# continuous crop is downsampled once for display.
 bank_selected=not selected or any(c.name in selected for c in courses)
 if bank_selected:
     for c in courses: c.hide_render=False
@@ -171,9 +195,7 @@ if bank_selected:
     view.material_override=bpy.data.materials['Study | unglazed grey']
     render('suhama-grey',64)
     view.material_override=None
-    render('suhama-day',192)
-    scene.frame_set(2)
-    render('suhama-night',256)
+    colours('suhama')
     for c in courses: c.hide_render=True
     cut_buried_parts(False)
 
@@ -209,6 +231,7 @@ for name,c in groups.items():
     box=[x+peak*.18,y+peak*.33,round(w+peak*.81+22),round(h+peak*1.14+22)]
     info['shadowBox']=box
     if selected and name not in selected: continue
+    if name in ('cherry','lantern','beam'): continue  # AgX pairs in receivers.py
     crop(*box,round(box[2]*1.3))
     c.hide_render=False
     for o in c.objects:

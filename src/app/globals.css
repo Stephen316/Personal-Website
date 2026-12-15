@@ -6,7 +6,8 @@
   --ink: #292820;
   --muted: #42483e;
   --moss: #385139;
-  --water: #20453c;
+  --water: #31433d;
+  --shallow: #40564c;
   --paper: #fffcf0;
   --seal: #ad3824;
   --gutter: clamp(24px, 5vw, 104px);
@@ -31,7 +32,7 @@ body {
 }
 
 body:has(.pond-page) { background: var(--water); }
-.pond-floor, .pond-page > [aria-hidden] { background: radial-gradient(ellipse at 75% 15%, #346150, var(--water) 75%); }
+.pond-floor, .pond-page > [aria-hidden] { background: radial-gradient(ellipse at 75% 15%, var(--shallow), var(--water) 75%); }
 .still-shallows canvas { display: none; }
 .still-shallows::before, .still-shallows::after {
   content: "";
@@ -93,7 +94,7 @@ button { cursor: pointer; }
   --branch-offset: min(3vw, var(--branch) * .1);
   --lamp-x: min(90%, calc(100% - var(--lamp-width) * .86));
   --glow: calc(var(--lamp-width) * 6.963);
-  --light-y: calc(var(--garden-height) * .335);
+  --light-y: calc(var(--garden-height) * 302 / 900);
   --sand-height: calc(var(--garden-height) + max(30dvh, 24vw + 7dvh));
   isolation: isolate;
 }
@@ -347,36 +348,28 @@ html:has(.shot-dialog[open]) { overflow: hidden; }
 }
 .section-title, .project-title { font-size: clamp(62px, 8vw, 110px); margin-bottom: 36px; }
 .project-title { font-size: clamp(45px, 11vw, 104px); font-style: italic; }
-.glass-panel {
-  background: rgb(255 254 242 / .84);
-  color: var(--ink);
-  border-radius: 20px;
-  box-shadow: inset 0 0 0 1px #fff9;
-  backdrop-filter: blur(20px);
-}
-.glass-panel.with-lens { backdrop-filter: none; }
-.glass-card {
+.glass-card, .flight-name, .flight-copy {
   --ink: #fffcef;
   --muted: #e0e9df;
   --moss: #d3f1cd;
-  border-radius: 20px;
-  box-shadow: 0 16px 40px -16px #071e2780;
-}
-.glass-card > .glass-panel {
-  background: linear-gradient(135deg, #ffffff24, #ffffff05 48%, #c4e8df14), #153c34a6;
-  box-shadow: inset 0 1px 0 #ffffffe0, inset 1px 0 0 #ffffff66,
-    inset -1px -1px 0 #ffffff38;
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
-  backdrop-filter: blur(16px) saturate(135%);
+  color: var(--ink);
   text-shadow: 0 1px 3px #092b2980;
 }
-.glass-card > .glass-panel.with-lens {
+.glass-panel {
+  --card-shadow: 0 16px 40px -16px #071e2780;
+  border-radius: 20px;
   background: linear-gradient(135deg, #ffffff24, #ffffff05 48%, #c4e8df14), #12372f66;
+  box-shadow: var(--card-shadow), inset 0 1px 0 #ffffffe0, inset 1px 0 0 #ffffff66,
+    inset -1px -1px 0 #ffffff38;
+  -webkit-backdrop-filter: blur(8px) saturate(135%);
+  backdrop-filter: blur(8px) saturate(135%);
+}
+.glass-panel.with-lens {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 .glass-card:has(.project-name:is(:hover, :focus-visible)) > .glass-panel {
-  box-shadow: inset 0 1px 0 #fff, inset 1px 0 0 #ffffff99,
+  box-shadow: var(--card-shadow), inset 0 1px 0 #fff, inset 1px 0 0 #ffffff99,
     inset -1px -1px 0 #ffffff66;
 }
 .panel-copy { padding: clamp(22px, 3.2vw, 40px); }
@@ -490,8 +483,14 @@ footer.site-frame {
 .beam .moonlit { background-image: url(/garden/beam-night.webp); }
 .bough .sunlit { background-image: url(/garden/cherry.webp); }
 .bough .moonlit { background-image: url(/garden/cherry-night.webp); }
-.bough .sun-shadow { opacity: .73; }
 .moonlit, .blue-hour { opacity: 0; }
+/* Opacity alone still downloads a hidden background. Keep the boxes in
+   place so the first lantern fade uses the same transition as every other. */
+:root:not([data-night]) .garden:not([data-both-lights]) .moonlit,
+[data-night] .garden:not([data-both-lights]) :is(.sunlit, .sun-shadow),
+[data-night] .garden:not([data-both-lights])::before {
+  background-image: none !important;
+}
 .lantern-hint {
   position: absolute;
   top: 50%;
@@ -511,20 +510,11 @@ footer.site-frame {
   .lantern:hover .lantern-paper { scale: 1.045; }
 }
 
-/* The night canvas includes skylight and the angled lantern. Keep the
-   garden's cool vignette separate so it doesn't flatten the lit walls. */
+/* Cycles' blue skylight and the angled lantern are already in the canvas. */
 .blue-hour {
   position: absolute;
   inset: 0;
-  background: #516474;
-  isolation: isolate;
-}
-.blue-hour::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 68% 28%, white 12%, #9495ab 47%, #43516a 90%);
-  mix-blend-mode: multiply;
+  background: #4f6172;
 }
 /* Shared layout reference for the sand light and the moving petals. */
 .light-pool {
@@ -540,7 +530,8 @@ footer.site-frame {
   --muted: #d3dae2;
   --seal: #ff9774;
   --moss: #ffbf78;
-  --water: #0c202a;
+  --water: #040f16;
+  --shallow: #0a1a23;
   color-scheme: dark;
 }
 [data-night] body { background: var(--water); }
@@ -555,14 +546,10 @@ footer.site-frame {
 [data-night] :is(.pond-floor, .pond-page) canvas {
   filter: brightness(.67) saturate(.78);
 }
-[data-night] .glass-panel { background: #172635e3; box-shadow: inset 0 0 0 1px #e1edf733; }
-[data-night] .glass-card > .glass-panel {
-  background: linear-gradient(135deg, #d6eaff24, #d6eaff04 48%, #a4d5ef12), #102530a6;
-  box-shadow: inset 0 1px 0 #e1edf78c, inset 1px 0 0 #e1edf73d,
-    inset -1px -1px 0 #e1edf729;
-}
-[data-night] .glass-card > .glass-panel.with-lens {
+[data-night] .glass-panel {
   background: linear-gradient(135deg, #d6eaff24, #d6eaff04 48%, #a4d5ef12), #10253066;
+  box-shadow: var(--card-shadow), inset 0 1px 0 #e1edf78c, inset 1px 0 0 #e1edf73d,
+    inset -1px -1px 0 #e1edf729;
 }
 
 @media (prefers-reduced-motion: no-preference) {

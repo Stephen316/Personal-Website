@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Blossoms } from "./Blossoms";
 import { startGarden } from "@/lib/garden";
 import { PondBackdrop } from "./PondBackdrop";
@@ -19,6 +19,7 @@ export function Scene() {
   const night = useRef<HTMLCanvasElement>(null);
   const stones = useRef<HTMLCanvasElement>(null);
   const shoreLayer = useRef<HTMLDivElement>(null);
+  const [waterReady, setWaterReady] = useState(false);
 
   useEffect(() => {
     if (!sandLayer.current || !sand.current || !night.current || !stones.current || !shoreLayer.current) return;
@@ -71,7 +72,8 @@ export function Scene() {
       stopGarden = startGarden(sandCanvas, nightCanvas, stoneCanvas, () => ({ w, h }), (x, y) => y < shore(x) - 4, {
         at: shore,
         grooves: (x) => groovesTop(x, w, innerHeight),
-        images: Array.from(edge.querySelectorAll<HTMLImageElement>("img.sunlit")),
+        bank: edge,
+        startWater: () => setWaterReady(true),
       });
     };
     start();
@@ -86,7 +88,7 @@ export function Scene() {
 
   return (
     <>
-      <PondBackdrop garden />
+      <PondBackdrop garden ready={waterReady} />
       <div ref={sandLayer} aria-hidden="true" className="garden-sand pointer-events-none absolute inset-x-0 top-0 -z-10">
         <canvas ref={sand} className="sand-grain absolute inset-0 h-full w-full" />
         <div className="blue-hour">
@@ -107,7 +109,8 @@ export function Scene() {
   );
 }
 
-// Each bed has its own projected shadow. Its crop is wider than the artwork.
+// Place all projections on the bare sand, below every coloured layer.
+// Cycles has already shaded the gravel and moss beneath neighbouring stones.
 function ShoreImage({ piece }: { piece: ShorePiece }) {
   const name = piece.src.slice(7, -5) as keyof typeof SHADOWS;
   const layer = (suffix: string, className: string) => {
@@ -120,8 +123,8 @@ function ShoreImage({ piece }: { piece: ShorePiece }) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- pre-rendered srcset for the static export
       <img
-        src={src}
-        srcSet={srcSet}
+        data-src={src}
+        data-srcset={srcSet}
         sizes={`${((width * 1.12 * 100) / 1440).toFixed(2)}vw`}
         alt=""
         draggable={false}
@@ -134,7 +137,7 @@ function ShoreImage({ piece }: { piece: ShorePiece }) {
   return (
     <>
       {layer("-shadow", "sun-shadow")}
-      <div className="exposures">
+      <div className="exposures z-[1]">
         {layer("", "sunlit")}
         {layer("-night", "moonlit")}
       </div>

@@ -40,7 +40,12 @@ type Dir = { x: number; y: number };
 export type RakePoint = Dir & { load: number };
 type PathPoint = RakePoint & { s: number };
 
-export type SandLamp = { x: number; y: number; height: number; light: Float32Array; stones: Stone[] };
+export type SandLamp = {
+  x: number; y: number; height: number;
+  light: Float32Array;
+  stones: Stone[];
+  shadowContrast: number;
+};
 type Region = { x: number; y: number; w: number; h: number };
 
 // The Cycles study in scripts/blender/raked_sand.py uses a 14.04 cm pitch,
@@ -52,14 +57,25 @@ const CELLS = 12; // per lamp height, for the much softer shadows of the stones
 const CENTER = LAMP_REACH * CELLS;
 const SIDE = 2 * CENTER + 1;
 
-// Fit of the three AgX channels on the flat night receiver. Tabulate once
-// with more precision near black, where a little amber changes red quickly.
+// The displaced quartz study measures how the grooves react to light.
+// The Hero camera also sees the colour of the scan, paper and blossoms.
+// Sample that colour difference at the flat bed's irradiance so a change
+// in slope shifts the highlight without reapplying the tint.
 const exposure = new Float32Array(512 * 3);
+const tint = new Float32Array(exposure.length);
 for (let i = 0; i < 512; i++) {
   const e = Math.min(1.35, .08 * i / (512 - i));
-  exposure[3 * i] = 80.8 + e * (2494 + 538 * e) / (1 + e * (14.34 + 2.43 * e));
-  exposure[3 * i + 1] = 100 + e * (756 - 374 * e) / (1 + e * (5.05 - 2.87 * e));
-  exposure[3 * i + 2] = 116 + e * (129 + 1289 * e) / (1 + e * (4.97 + 11.07 * e));
+  const k = 3 * i;
+  exposure[k] = 80.8 + e * (2494 + 538 * e) / (1 + e * (14.34 + 2.43 * e));
+  exposure[k + 1] = 100 + e * (756 - 374 * e) / (1 + e * (5.05 - 2.87 * e));
+  exposure[k + 2] = 116 + e * (129 + 1289 * e) / (1 + e * (4.97 + 11.07 * e));
+  tint[k] = 79 + e * (2214 - 103 * e) / (1 + e * (12.13 - .8 * e)) - exposure[k];
+  tint[k + 1] = 97 + e * (586 - 73 * e) / (1 + e * (4.02 - .8 * e)) - exposure[k + 1];
+  tint[k + 2] = 114 + e * (5514 * e - 329) / (1 + e * (23.48 + 40.67 * e)) - exposure[k + 2];
+}
+
+function lightIndex(power: number) {
+  return 3 * ((512 * power / (power + .08) + .5) | 0);
 }
 
 // Fractional samples keep the shadow edge continuous as a furrow turns.
@@ -124,7 +140,7 @@ export function createSandLamp(lamp: Dir & { height: number }, stones: Stone[], 
       light[y * SIDE + x] = (1 - blocked / 9) * beam * edge / (1 + radius2) ** 2;
     }
   }
-  return { ...lamp, light, stones };
+  return { ...lamp, light, stones, shadowContrast: 1 };
 }
 
 // The open sky lights the wall facing away from a nearby stone. Fit to a
@@ -192,7 +208,10 @@ export class Sand {
 
   setTile(tile: SandTile) {
     this.tile = tile;
-    this.tileCol = Int32Array.from({ length: this.w }, (_, x) => (x % tile.w) * 4);
+    // The quartz scan starts at the Blender world origin, in the middle
+    // of the 1440 × 900 camera. Keep the same grains under both exposures.
+    const start = tile.w - 720 % tile.w;
+    this.tileCol = Int32Array.from({ length: this.w }, (_, x) => ((x + start) % tile.w) * 4);
     this.mark(0, 0, this.w - 1, this.h - 1);
   }
 
@@ -533,12 +552,13 @@ export class Sand {
     const tex = tile.data;
     const x1 = region.x + region.w, y1 = region.y + region.h;
     const data = img.data;
+    const tileTop = tile.h - 450 % tile.h;
     const invHeight = lamp ? 1 / lamp.height : 0;
     const cx = lamp?.x ?? 0;
     for (let y = region.y; y < y1; y++) {
       const up = y > 0 ? -w : 0;
       const down = y < h - 1 ? w : 0;
-      const row = (y % tile.h) * tile.w * 4;
+      const row = ((y + tileTop) % tile.h) * tile.w * 4;
       const dy = lamp ? (y - lamp.y) * invHeight : 0;
       const lightRow = CENTER + dy * CELLS;
       const rock = lamp?.stones[0];
@@ -570,7 +590,7 @@ export class Sand {
         const dx = (x - cx) * invHeight;
         const radius2 = dx * dx + dy * dy;
         const beam = radius2 < LAMP_REACH ** 2 ? bilinear(lamp.light, SIDE, CENTER + dx * CELLS, lightRow) : 0;
-        let index = 0;
+        let index = 0, flat = 0;
         if (beam > 0) {
           // Project the local normal towards the disk. At grazing angles a
           // neighbouring crest can eclipse it even on a front-facing slope.
@@ -583,18 +603,23 @@ export class Sand {
             if (horizon > .61) direct *= ramp(.5 + 1.3 * (1 - horizon));
           }
           const bounce = .16 * slope2 + .05 * z * (z - 1);
-          const power = beam * Math.max(0, direct + bounce);
-          index = 3 * ((512 * power / (power + .08) + .5) | 0);
+          flat = lightIndex(beam);
+          index = lightIndex(beam * Math.max(0, direct + bounce));
         }
-        // Keep the high-frequency grain near its measured contrast. Scaling
-        // it by the lamp brightness would clip the quartz to white.
         let sky = z * (1 - z) - 2.6 * slope2;
         if (nearRocks && Math.abs(x - rock.x) < 3.6 * rock.r) {
           sky += skyRelief(lamp.stones, x, y, gx, gy);
         }
-        data[i] = exposure[index] + sky + (tex[t] - 224) * .36;
-        data[i + 1] = exposure[index + 1] + sky + (tex[t + 1] - 215) * .36;
-        data[i + 2] = exposure[index + 2] + sky + (tex[t + 2] - 196) * .36;
+        // In shadow the grain can hide the cut. Lift the sky-facing wall
+        // and use height to keep strokes parallel to the light legible.
+        // Fade with the local spill so this also works behind stones.
+        const shade = ramp(1 - beam / .032);
+        sky += lamp.shadowContrast * shade * (15 * z + 5 * gx + 8 * gy);
+        // Keep the high-frequency grain near its measured contrast. Scaling
+        // it by the lamp brightness would clip the quartz to white.
+        data[i] = exposure[index] + tint[flat] + sky + (tex[t] - 224) * .36;
+        data[i + 1] = exposure[index + 1] + tint[flat + 1] + sky + (tex[t + 1] - 215) * .36;
+        data[i + 2] = exposure[index + 2] + tint[flat + 2] + sky + (tex[t + 2] - 196) * .36;
       }
     }
   }

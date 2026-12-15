@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1424 910" fill="none" stroke="#8fa3b2">
+  <style>
+    .wall { stroke-dasharray: 1; animation: draw 1.5s cubic-bezier(.2,.7,.2,1) backwards }
+    .detail { animation: light .5s .9s backwards }
+    .sensors circle { animation: light .32s ease-out backwards; animation-delay: calc(1.1s + var(--i) * .12s) }
+    @keyframes draw { from { stroke-dashoffset: 1 } }
+    @keyframes light { from { opacity: 0 } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+  </style>
+  <path class="wall" pathLength="1" opacity=".42" stroke-width="1.4"
+    d="M28 172H473V122H951V182H1396V739H959V793H455V746H395"/>
+  <path class="wall" pathLength="1" opacity=".14" style="animation-delay:.16s"
+    d="M46 190H491V140H933V200H1378V720H941V775H473V728H46ZM249 190V351M455 140V351M743 140V328M933 200V351M1159 200V351M249 585V728M455 585V728M743 585V775M933 585V775M1159 585V720"/>
+  <path class="wall" pathLength="1" opacity=".32" style="animation-delay:.26s"
+    d="M28 395H165M219 395H450M974 395H1396M28 512H249M306 512H488M1024 512H1396"/>
+  <path class="wall" pathLength="1" opacity=".28" style="animation-delay:.42s"
+    d="M231 172V351M473 172V351M725 122V328M951 182V351M1177 182V351M231 442V512M1177 442V512M231 570V746M473 570V746M725 570V793M951 567V793M1177 570V739"/>
+  <path class="wall" pathLength="1" opacity=".25" style="animation-delay:.58s"
+    d="M28 283H231M231 226H473M725 263H951M1177 304H1396M28 642H231M473 687H725M951 663H1177M1177 619H1396"/>
+  <g class="detail" opacity=".27">
+    <path d="M280 247H421V341H280ZM296 260H351V328H296M369 260H408V328H369ZM307 273H340M307 286H340M307 299H340M307 312H340
+             M1222 213H1349V351H1222ZM1237 229H1282V336H1237M1298 229H1334V336H1298ZM1250 247H1269M1250 265H1269M1250 283H1269M1250 301H1269
+             M283 590H410V699H283ZM299 606H343V684H299M351 606H395V684H351ZM312 621H330M312 637H330M312 653H330
+             M1229 603H1341V697H1229ZM1245 619H1279V681H1245M1295 619H1326V681H1295"/>
+    <path opacity=".6" d="M72 205h55v34H72ZM153 205h34v34h-34ZM304 361h73v19h-73ZM520 161h62v31h-62ZM826 257h71v24h-71ZM998 213h50v29h-50ZM1078 213h50v29h-50ZM1284 373h70v17h-70ZM67 684h57v29H67ZM148 684h36v29h-36ZM525 712h70v21h-70ZM777 660h49v26h-49ZM990 705h68v21h-68ZM1294 587h58v32h-58Z"/>
+    <path opacity=".8" d="M231 317a34 34 0 0 0-34 34h34M1177 408a34 34 0 0 0-34 34h34M231 603a34 34 0 0 0 34-34h-34M473 603a34 34 0 0 1-34-34h34M951 601a34 34 0 0 1-34-34h34M1177 603a34 34 0 0 0 34-34h-34"/>
+    <path stroke-dasharray="7 9" opacity=".75" d="M78 429H334M78 478H334M1090 429H1346M1090 478H1346M130 342V429M608 342V362M1297 359V429M194 429V478M1265 429V478M351 512V585M1063 512V570"/>
+    <g id="columns">
+      <circle cx="231" cy="172" r="5"/><circle cx="473" cy="172" r="5"/>
+      <circle cx="725" cy="182" r="5"/><circle cx="951" cy="182" r="5"/><circle cx="1177" cy="182" r="5"/>
+    </g>
+    <use href="#columns" transform="translate(0 918) scale(1 -1)"/>
+    <circle cx="231" cy="395" r="5"/><circle cx="231" cy="512" r="5"/>
+    <circle cx="1177" cy="395" r="5"/><circle cx="1177" cy="512" r="5"/>
+  </g>
+  <radialGradient id="signal">
+    <stop offset=".62" stop-color="#78d6ff"/>
+    <stop offset=".72" stop-color="#06121e"/>
+  </radialGradient>
+  <g class="sensors" stroke="#78d6ff" stroke-width="1.7" fill="url(#signal)">
+    <circle style="--i:0" cx="130" cy="234" r="5"/>
+    <circle style="--i:1" cx="351" cy="320" r="5"/>
+    <circle style="--i:2" cx="608" cy="231" r="5"/>
+    <circle style="--i:3" cx="829" cy="309" r="5"/>
+    <circle style="--i:4" cx="1063" cy="250" r="5"/>
+    <circle style="--i:5" cx="1297" cy="325" r="5"/>
+    <circle style="--i:6" cx="127" cy="624" r="5"/>
+    <circle style="--i:7" cx="356" cy="676" r="5"/>
+    <circle style="--i:8" cx="621" cy="637" r="5"/>
+    <circle style="--i:9" cx="842" cy="702" r="5"/>
+    <circle style="--i:10" cx="1063" cy="637" r="5"/>
+    <circle style="--i:11" cx="1297" cy="671" r="5"/>
+  </g>
+</svg>

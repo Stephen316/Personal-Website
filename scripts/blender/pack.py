@@ -72,10 +72,33 @@ def canopy(sky,portrait):
     strength=(.84*shadows+.335*ambient)*(1-smooth(.88,1,y/1309))
     return Image.fromarray(np.uint8(np.rint(255-strength[:,:,None]*[78,66,49])))
 
+def crown_offsets(name,item,elevation,level):
+    """Set the web waterline on the visible face of each partly exposed stone."""
+    owner=np.load(src/(name+'-owner.npy'))
+    stones=item['pebblesXYDiameter']
+    offsets=np.zeros(len(stones)+1,dtype=np.float32)
+    for i,region in enumerate(find_objects(owner),1):
+        if region is None: continue
+        x,y,span=stones[i-1]
+        if span<16 or not 0<=x<1440: continue
+        distance=y-water[round(x)+120]  # cm past the curved lip in plan view
+        broad=14<=distance<=18 and span>=23
+        if not broad and distance<27: continue
+        face=elevation[region][owner[region]==i]
+        # Sink broad stones at the lip a little deeper. Farther out, bring
+        # up just the larger pebbles already within 6 cm of the surface.
+        if not broad and not 0<level-face.max()<=.06: continue
+        # Follow each mesh's ridges, exposing progressively less of its
+        # face as the shelf drops away from the bank.
+        submerged=np.interp(distance,[14,40],[.70,.86])
+        offsets[i]=level-np.quantile(face,submerged)
+    return offsets[owner]
+
 def surface_depth(box,target,level):
     """Reassemble the nearest stone surface, resolving group overlaps in Z."""
     x,y,w,h=box
     z=np.full((3*h,3*w),-1,dtype=np.float32)
+    offsets=np.zeros_like(z)
     for name,item in layers.items():
         if 'pebblesXYDiameter' not in item: continue
         x1,y1=item['center']
@@ -83,9 +106,15 @@ def surface_depth(box,target,level):
         dx=round((x1-x+(w-w1)/2)*3)
         dy=round((y1-y+(h-h1)/2)*3)
         elevation=np.load(src/(name+'-surface.npy'))
+        crowns=crown_offsets(name,item,elevation,level)
         ix,iy=max(0,dx),max(0,dy)
-        part=z[iy:dy+3*h1,ix:dx+3*w1]
-        np.maximum(part,elevation[iy-dy:iy-dy+part.shape[0],ix-dx:ix-dx+part.shape[1]],out=part)
+        dest=np.s_[iy:dy+3*h1,ix:dx+3*w1]
+        part=z[dest]
+        tile=np.s_[iy-dy:iy-dy+part.shape[0],ix-dx:ix-dx+part.shape[1]]
+        # Respect the camera's occlusion before adjusting apparent depth.
+        np.copyto(offsets[dest],crowns[tile],where=elevation[tile]>part)
+        np.maximum(part,elevation[tile],out=part)
+    z+=offsets
     # Give partially covered edge pixels the local surface height.
     missing=z==-1
     z[missing]=maximum_filter(z,size=5)[missing]
@@ -153,6 +182,32 @@ def save(image,base,path,quality=87):
     publish(image,path,quality=quality,method=5,exact=True)
     return dict(png='masters/'+base+'.png',webp='/'+path.relative_to('public').as_posix(),dimensions=image.size)
 
+def overhead_shadow(name):
+    """Reconstruct a translucent colour from paired Cycles exposures.
+
+    The darkest channel sets the minimum coverage. The remaining channels
+    retain the cool skylight and pink bounce from the petals. Leave enough
+    transmission for the site's warmer sand and live grooves to show through.
+    """
+    def exposure(kind):
+        return np.asarray(Image.open(src/f'{name}-day-{kind}.png').convert('RGB'), dtype=np.float32)
+    clear = exposure('clear')
+    loss = gaussian_filter(clear - exposure('cast'), (1, 1, 0))
+    alpha = np.max(loss / np.maximum(clear, 1), axis=2)
+    alpha = np.clip(alpha * 1.08, 0, 1)
+    # Estimate chroma over a larger footprint. Dividing by a nearly clear
+    # alpha would amplify sampling noise in the faintest parts of the WebP.
+    tint = clear - gaussian_filter(loss, (3, 3, 0)) / np.maximum(gaussian_filter(alpha, 3)[:, :, None], .001)
+    tint[alpha < .01] = 0
+    # Fade sampling noise and the last traces of sky occlusion
+    # at the crop boundary. The sun's angular size already softens the cast.
+    h, w = alpha.shape
+    y, x = np.ogrid[:h, :w]
+    border = np.minimum(np.minimum(x,w-1-x), np.minimum(y,h-1-y))
+    alpha *= smooth(.01, .025, alpha) * smooth(0, 12, border)
+    rgba = np.dstack((tint, 255 * alpha))
+    return Image.fromarray(np.uint8(np.rint(rgba.clip(0,255))))
+
 for name,item in layers.items():
     folder='stones' if name.startswith('stone-') else 'garden' if name in ['pebble','lantern','cherry','beam'] else 'shore'
     public=Path('public')/folder
@@ -176,9 +231,6 @@ for name,item in layers.items():
             if missing.any():
                 y,x=distance_transform_edt(arr[:,:,3]==0,return_distances=False,return_indices=True)
                 arr[missing]=arr[y[missing],x[missing]]
-            if mode in ('night','moon') and name!='lantern':
-                exponent=.73 if folder=='shore' else .84
-                arr[:,:,:3]=np.uint8(255*(arr[:,:,:3]/255.)**exponent)
             im=Image.fromarray(arr)
         im.putalpha(common)
         path=public/((name if mode=='day' else base)+'.webp')
@@ -189,15 +241,15 @@ for name,item in layers.items():
         else:
             item[mode]=save(im,base,path,90 if name in hero or name in ('lantern','beam','cherry') else 84)
 
-    # Keep direct sunlight available separately for editing.
-    shadow=Image.open(src/(name+'-shadow.png')).convert('L')
-    # The paper transmits some sun even when the lamp is off.
-    density=.388 if name=='lantern' else .47
-    alpha=shadow.point(lambda x:max(0,249-x)*density).filter(ImageFilter.GaussianBlur(1.7))
-    if beach:
-        alpha=submerged(alpha,item['shadowBox'])
-    im=Image.new('RGBA',alpha.size,(18,35,53,0))
-    im.putalpha(alpha)
+    if name in ('cherry','lantern','beam'):
+        im=overhead_shadow(name)
+    else:
+        shadow=Image.open(src/(name+'-shadow.png')).convert('L')
+        alpha=shadow.point(lambda x:max(0,249-x)*.47).filter(ImageFilter.GaussianBlur(1.7))
+        if beach:
+            alpha=submerged(alpha,item['shadowBox'])
+        im=Image.new('RGBA',alpha.size,(18,35,53,0))
+        im.putalpha(alpha)
     base=name+'-shadow'
     item['shadow']=save(im,base,public/(base+'.webp'),74)
     x,y=item['center']
@@ -208,15 +260,23 @@ for name,item in layers.items():
         shadows[name]=dict(zip(['left','top','width','height'],[f'{100*t:.4f}%' for t in
             [(.5+(sx-x-sw/2)/w),(.5+(sy-y-sh/2)/h),sw/w,sh/h]]))
 
-# Grade the full-width Cycles render without resampling independent
-# tiles. Sharpen luminance only, preserving the antialiased edge alpha.
+# Use the camera exposure for the full-width bank and the underwater
+# fragments. Resize once so both halves share the same antialiased edge.
 crop=json.loads((src/'stone-crop.json').read_text())
 box=crop['box']
 target=tuple(2*n for n in box[2:])
 combined={'center':box[:2],'size':box[2:],'anchor':box[2:]}
 distance=shore_distance(target,box)
 depth=surface_depth(box,target,crop['level'])
-immersed=smooth(-.004,.014,depth)*smooth(-1,4,distance)
+immersed=smooth(-.004,.006,depth)*smooth(-1,4,distance)
+# Retain a little fixed stone detail through the first 25 mm of water so
+# the refracted sides meet the stationary crown even when a ripple passes.
+film=smooth(-.004,.007,depth)*(1-smooth(.008,.025,depth))*smooth(6,15,distance)
+# A damp rim with a thin reflection on the side facing the upper-left sky.
+lip=gaussian_filter(immersed,1.15)
+dy,dx=np.gradient(lip)
+rim=4*lip*(1-lip)*smooth(8,19,distance)
+gleam=np.clip(-1.7*dx-2.7*dy,0,1)*rim
 wet={}
 coverage=None
 for mode in ('day','night','grey','shadow'):
@@ -234,23 +294,15 @@ for mode in ('day','night','grey','shadow'):
         canvas=source.convert('RGBA').resize(target,Image.Resampling.LANCZOS)
         if coverage is None:
             raw=np.asarray(canvas.getchannel('A'))
-            coverage=Image.fromarray(np.uint8(raw*(1-immersed)))
+            coverage=Image.fromarray(np.uint8(raw*(1-immersed*(1-.38*film))))
             transmission=np.exp(-5.4*np.maximum(0,depth))*(1-smooth(64,92,distance))
             submerged_alpha=Image.fromarray(np.uint8(raw*transmission*smooth(-.014,.003,depth)*smooth(-2,2,distance)))
-        if mode!='grey':
-            luma=canvas.convert('L')
-            blur=luma.filter(ImageFilter.GaussianBlur(3.2))
-            detail=np.asarray(luma,dtype=np.float32)-np.asarray(blur,dtype=np.float32)
-            rgb=np.asarray(canvas,dtype=np.float32)[:,:,:3]
-            if mode=='night': rgb=255*(rgb/255)**.73
-            # Mild S curve and local contrast. Roll off the bright wet facets.
-            rgb=rgb/255
-            rgb+=.32*rgb*(1-rgb)*(2*rgb-1)
-            # Retain the scan's mineral contrast without adding synthetic grain.
-            rgb=rgb*255+np.clip(detail*.18,-6,6)[:,:,None]
-            canvas=Image.fromarray(np.uint8(np.clip(rgb,0,255)))
         wet[mode]=canvas.copy()
         wet[mode].putalpha(submerged_alpha)
+        sky=[40,76,108] if mode=='night' else [168,194,190]
+        rgb=np.asarray(canvas.convert('RGB'),dtype=np.float32)
+        edge=rgb*(1-.52*rim[:,:,None])+gleam[:,:,None]*sky
+        canvas=Image.fromarray(np.uint8(edge.clip(0,255)))
         canvas.putalpha(coverage)
     path=Path('public/shore')/(('suhama' if mode=='day' else base)+'.webp')
     if mode=='grey':
@@ -299,8 +351,7 @@ for name in hero:
         fade = smooth(0, .16, edge)
         loss = gaussian_filter(1 - cast / np.maximum(1, raised), .85)
         opacity = np.clip(loss - .012, 0, .86)
-        if mode == 'day':
-            opacity = 1 - (1-opacity)**1.36
+        opacity = 1 - (1-opacity)**(1.36 if mode == 'day' else 1.2)
         tiles.append(np.rint(255 * opacity * fade).astype('uint8'))
 
         # Transparent midtones preserve the interactive quartz. Taper sampling
@@ -313,6 +364,13 @@ for name in hero:
         strength[center] *= 1 - np.asarray(exposed.resize((w//2,h//2)))/255
         tint = np.where((delta > 0) & (strength > .5/255), 255, 0).astype('uint8')
         relief.append(np.stack((tint,tint,tint,np.rint(255*strength).astype('uint8')),axis=-1))
+    # The live bed already casts the amber shadow from the height scans.
+    # Only attenuate the sky here. On the lit face the lamp replaces most
+    # of that sky, measured by the red gain between the two night passes.
+    def red(mode):
+        return np.asarray(Image.open(src/f'{name}-{mode}-cast.png').getchannel('R'), dtype=np.float32)
+    amber = gaussian_filter(smooth(10, 105, red('night') - red('moon')), 1.2)
+    tiles[1] = np.rint(tiles[2] * (1 - .88 * amber)).astype('uint8')
     shadow = Image.new('RGBA', (w, 3*h))
     # The day receiver keeps the blue skylight left in the sun's shadow.
     shadow.paste((12,31,48,0),(0,0,w,h))

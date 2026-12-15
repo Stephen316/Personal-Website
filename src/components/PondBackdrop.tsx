@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
-import { startPond } from "@/lib/pond";
+import { startPond, type PondView } from "@/lib/pond";
 import { shoreAmplitude, shoreAt, shoreBase } from "@/lib/shoreline";
 
 // React swaps the host on navigation. Move the same canvas and WebGL
@@ -20,7 +20,7 @@ function createWater(host: HTMLElement, garden: boolean) {
     amp: () => shoreAmplitude(width()),
     at: (x: number) => shoreAt(x, width(), innerHeight),
   } : null;
-  const view = { fixed: !garden, top: 0 };
+  const view: PondView = { fixed: !garden, top: 0 };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const stop = startPond(canvas, shore, reduced ? "still" : garden ? "full" : "calm", view);
   return { layer, view, stop, hasShore: garden };
@@ -66,10 +66,13 @@ export function AllProjects({ slug }: { slug: string }) {
   );
 }
 
-export function PondBackdrop({ garden = false }: { garden?: boolean }) {
+export function PondBackdrop({ garden = false, ready = true }: { garden?: boolean; ready?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
+    // Reattach a live canvas immediately on return, even while the garden
+    // is waiting for its first paint. Only a cold start can be deferred.
+    if (!ready && !waiting) return;
     const host = box.current!;
     // A direct project visit starts with open water and has no bank to
     // restore. Entering the garden then needs its own shoreline renderer.
@@ -83,6 +86,7 @@ export function PondBackdrop({ garden = false }: { garden?: boolean }) {
     if (garden) gardenView = water.view;
     water.layer.style.top = garden ? "" : `-${water.view.top}px`;
     if (water.layer.parentElement !== host) host.append(water.layer);
+    water.view.wake?.();
 
     return () => {
       if (garden) gardenView = null;
@@ -94,7 +98,7 @@ export function PondBackdrop({ garden = false }: { garden?: boolean }) {
         waiting = null;
       });
     };
-  }, [garden]);
+  }, [garden, ready]);
 
   const position = garden ? "pond-floor absolute" : "fixed";
   return <div ref={box} aria-hidden="true" className={`${position} pointer-events-none inset-0 -z-20 overflow-hidden bg-water`} />;

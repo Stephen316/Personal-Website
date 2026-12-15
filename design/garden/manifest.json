@@ -5351,12 +5351,12 @@
         "png": "masters/lantern-shadow.png",
         "webp": "/garden/lantern-shadow.webp",
         "dimensions": [
-          380,
-          450
+          292,
+          346
         ],
         "anchor": [
-          151.092,
-          153.711
+          116.102,
+          118.187
         ]
       }
     },
@@ -5411,12 +5411,12 @@
         "png": "masters/cherry-shadow.png",
         "webp": "/garden/cherry-shadow.webp",
         "dimensions": [
-          1150,
-          1017
+          885,
+          783
         ],
         "anchor": [
-          502.662,
-          375.94
+          386.831,
+          289.441
         ]
       }
     },
@@ -5471,12 +5471,12 @@
         "png": "masters/beam-shadow.png",
         "webp": "/garden/beam-shadow.webp",
         "dimensions": [
-          789,
-          537
+          607,
+          413
         ],
         "anchor": [
-          342.184,
-          172.558
+          263.252,
+          132.712
         ]
       }
     }

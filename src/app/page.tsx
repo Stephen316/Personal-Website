@@ -9,6 +9,7 @@ export default function Home() {
   const [first, ...last] = site.name.split(" ");
   return (
     <div className="garden relative" id="garden">
+      <link rel="preload" as="image" href="/sand.webp" fetchPriority="high" />
       <Scene />
       <Header home />
       <main>
