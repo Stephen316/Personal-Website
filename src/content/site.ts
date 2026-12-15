@@ -36,9 +36,9 @@ export const site = {
   name: "Stephen Harcourt",
   intro: ["I build apps and tools that people", "don’t need yet. I’m a visionary."],
   about: [
-    "I like building things I’ll use. I made DCU Live so I could see my next lecture, lab or deadline at a glance.",
-    "I’m also working on UniCAD Kit, a way to move 3D models between CAD programmes without losing the steps it took to build them.",
-    "I added album art to my fork of T3 Code, too. It fades into the next cover when the song changes. That one just looks cool.",
+    "Hi, I'm Stephen, a first year engineering student in DCU. I love challenging myself and building cool things. I think it's my artistic background (hopefully it shows in this website).",
+    "I took part in BT Young Scientist (SYS now), and won a national design competition by the NMCI in third year where I competed against people three years older than me",
+    "I want to make a difference in the world, no matter how big or small it will be. I'm just trying to make myself stand out like every other young person these days!",
   ],
   github: "https://github.com/Stephen316",
 };

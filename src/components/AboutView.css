@@ -53,6 +53,18 @@
   gap: 6px;
 }
 .about-bio a:hover, .back-to-garden:hover { color: var(--accent); }
+.about-bio .about-photos-link {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 44px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.about-photos-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
 .back-to-garden {
   margin-top: 32px;
   gap: 12px;

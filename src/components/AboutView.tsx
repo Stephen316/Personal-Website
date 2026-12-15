@@ -15,7 +15,12 @@ export function AboutView() {
         <p className="about-label">About me</p>
         <h1 className="about-name"><Signature /></h1>
         <div className="about-bio">
-          {site.about.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+          {site.about.map((paragraph, index) => (
+            <p key={paragraph}>
+              {paragraph}
+              {index === 1 && <> <Link href="/about/photos" className="about-photos-link" aria-label="See photos from BT Young Scientist and the NMCI design competition">&gt;</Link></>}
+            </p>
+          ))}
           <nav aria-label="Projects and links">
             <Link href="/#projects" prefetch={false}>Projects <Arrow direction="down" /></Link>
             <a href={site.github} target="_blank" rel="noreferrer">GitHub <Arrow /></a>
