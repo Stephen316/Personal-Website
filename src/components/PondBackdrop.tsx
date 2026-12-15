@@ -78,6 +78,7 @@ export function AllProjects({ slug }: { slug: string }) {
   return (
     <Link
       href="/#projects"
+      prefetch={false}
       className="nav-link text-sm font-medium"
       onNavigate={() => {
         if (!matchMedia("(prefers-reduced-motion: reduce)").matches) returning = { slug, top: scrollY };

@@ -3,7 +3,7 @@
 import Link, { type LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { site } from "@/content/site";
 import { AboutView } from "./AboutView";
 import { takeGardenReturn } from "./BackToGarden";
@@ -40,7 +40,8 @@ export function GardenName() {
         }
         return;
       }
-      setPan(null);
+      // Unmount the copy and restore the real heading before focusing it.
+      flushSync(() => setPan(null));
       link.current?.focus({ preventScroll: true });
     };
     return panGarden(garden, layer.current, pan.returnFrom, finish);

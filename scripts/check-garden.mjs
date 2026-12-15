@@ -182,6 +182,30 @@ test("the stone rings match a full-depth pass and reset restores their shading",
   assert.deepEqual(img.data, reference.data);
 });
 
+test("the preset rounds the lower pebble without curling up into the boulder gap", () => {
+  for (const [pitch, r] of [[10, 54.6], [14.04, 130.5]]) {
+    const bed = flat(pitch);
+    const stone = (dx, dy, scale, aspect) => ({
+      x: 390 + dx * r, y: 40 + dy * r, r: scale * r, aspect,
+    });
+    const main = stone(0, 0, 1, 853 / 800);
+    bed.rakeGarden([main, stone(-1.72, .42, .61, 303 / 520), stone(-.99, 1.31, .26, 291 / 280)], pitch, 310);
+
+    // Sample the exposed wedge just to the right of the pebble. The
+    // sand stays quiet here, with full-depth channels continuing below.
+    for (let x = Math.ceil(main.x - .72 * r); x < main.x - .56 * r; x++) {
+      for (let y = Math.ceil(main.y + 1.08 * r); y < main.y + 1.23 * r; y++) {
+        assert.ok(Math.abs(at(bed, x, y)) < .1);
+      }
+      let channels = 0;
+      for (let y = Math.ceil(main.y + 1.23 * r); y < main.y + 2.2 * r; y++) {
+        if (at(bed, x, y) < -.8 && at(bed, x, y - 1) >= -.8) channels++;
+      }
+      assert.ok(channels >= 3);
+    }
+  }
+});
+
 test("a night patch includes cast shadows and relighting preserves the whole stroke", () => {
   for (const pitch of [10, 14.04]) {
     const bed = flat(pitch);

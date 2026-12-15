@@ -36,6 +36,7 @@ export function BackToGarden() {
     <Link
       ref={link}
       href="/#garden"
+      prefetch={false}
       className="back-to-garden"
       onNavigate={remember}
     >

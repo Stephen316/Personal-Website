@@ -1,7 +1,7 @@
 import { watchGardenScroll } from "./gardenScroll";
 
 const DURATION = 1360;
-const GLIDE = "cubic-bezier(.42,0,.16,1)";
+const GLIDE = "cubic-bezier(.42,0,.38,1)";
 const RISE = "cubic-bezier(.35,.03,.35,1)";
 const move = (x: number, y: number) => `translate3d(${x}px,${y}px,0)`;
 
@@ -23,7 +23,7 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     const animation = el.animate(frames, { duration, delay, endDelay, easing, fill: "both" });
     if (!toAbout) {
       animation.currentTime = DURATION;
-      animation.playbackRate = -1.25;
+      animation.playbackRate = -1;
       animation.play();
     }
     animations.push(animation);
@@ -90,8 +90,8 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     // travel the same distance. Feather their join once the pan starts.
     const sand = about.querySelector(".about-sand")!;
     run(sand, [{ opacity: 0 }, { opacity: 1 }], 0, 210);
-    run(sand, [{ transform: move(0, -distance) }, { transform: "none" }], 210, 1080);
-    run(garden, [{ transform: "none" }, { transform: move(0, distance) }], 210, 1080);
+    run(sand, [{ transform: move(0, -distance) }, { transform: "none" }], 210, DURATION - 210);
+    run(garden, [{ transform: "none" }, { transform: move(0, distance) }], 210, DURATION - 210);
 
     // Stephen rises with the camera. On phones arc around the lower pebble.
     run(heading, [{ visibility: "hidden" }, { visibility: "hidden" }], 0, DURATION);
@@ -111,7 +111,7 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     run(last, [
       { transform: surname.start, easing: "cubic-bezier(.52,0,.8,.54)" },
       { transform: `${move(left, surname.y)} scale(${scale})`, offset: 420 / 1280, easing: "step-end" },
-      { transform: move(right, 0), offset: 780 / 1280, easing: "cubic-bezier(.16,.78,.26,1)" },
+      { transform: move(right, 0), offset: 780 / 1280, easing: "cubic-bezier(.26,.64,.34,1)" },
       { transform: "none" },
     ], 0, 1280, "linear");
     about.querySelectorAll(".about-label, .about-bio > *, .back-to-garden").forEach((el, i) => {
@@ -124,8 +124,8 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     Promise.all(animations.map((animation) => animation.finished)).then(() => {
       if (!live) return;
       live = false;
-      if (!toAbout) animations.forEach((animation) => animation.cancel());
-      garden.inert = false;
+      // Hold the final frame until React removes the overlay. Cancelling
+      // here would reveal the unanimated About page for a frame on return.
       finish(toAbout);
     }, () => {});
   };
@@ -135,7 +135,7 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
   const stopScrolling = watchGardenScroll("pan", (up) => {
     if (!live || up === toAbout) return;
     toAbout = up;
-    for (const animation of animations) animation.updatePlaybackRate(up ? 1 : -1.25);
+    for (const animation of animations) animation.updatePlaybackRate(up ? 1 : -1);
   });
   const controls = new AbortController();
   const options = { signal: controls.signal };

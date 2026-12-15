@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Screenshot } from "@/content/site";
-import { end, floorPosition, updateBuildingFloors } from "@/lib/equilibrium";
+import { centres, end, floorPosition, updateBuildingFloors } from "@/lib/equilibrium";
 import { EquilibriumJourney } from "./EquilibriumJourney";
 import { ProjectImage } from "./ProjectImage";
 import "./EquilibriumStory.css";
@@ -59,8 +59,27 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
       return;
     }
 
-    const scroller = dialog ?? window;
     const parts = el.querySelectorAll<SVGGElement>("[data-floor-index]");
+    if (preview) {
+      // Reverse at each end so the tower never snaps back to the roof.
+      let floor = savedPosition.current ?? 0;
+      let direction = 1;
+      const renderFloor = () => updateBuildingFloors(parts, floor, innerWidth, innerHeight);
+      renderFloor();
+      const timer = window.setInterval(() => {
+        if (floor === centres.length - 1) direction = -1;
+        if (floor === 0) direction = 1;
+        floor += direction;
+        renderFloor();
+        setActive(floor);
+      }, 4000);
+      return () => {
+        savedPosition.current = floor;
+        window.clearInterval(timer);
+      };
+    }
+
+    const scroller = dialog ?? window;
     let frame = 0;
 
     const update = () => {
@@ -70,9 +89,6 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
       let progress: number;
       if (dialog) {
         progress = dialog.scrollTop / Math.max(1, dialog.scrollHeight - dialog.clientHeight);
-      } else if (preview) {
-        // The small card travels with the list. Never pin the whole project list.
-        progress = (innerHeight * 0.94 - top - height / 2) / (innerHeight * 0.72);
       } else {
         const bounds = track.getBoundingClientRect();
         // Measure from the sticky anchor, not the drifting preview, so its
@@ -81,7 +97,7 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
         progress = (pin - bounds.top) / Math.max(1, bounds.height - height);
       }
       const scroll = Math.min(1, Math.max(0, progress)) * end;
-      if (!preview && !dialog) {
+      if (!dialog) {
         el.parentElement!.style.setProperty("--eq-progress", String(scroll / end));
       }
       if (!el.hasAttribute("data-entered") && scroll < 0.45 && top + height * 0.55 <= innerHeight) {
@@ -125,12 +141,12 @@ export function EquilibriumStory({ shot, preview, enlarged }: Props) {
       cancelAnimationFrame(frame);
       scroller.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", resize);
-      if (!preview && !dialog) el.parentElement!.style.removeProperty("--eq-progress");
+      if (!dialog) el.parentElement!.style.removeProperty("--eq-progress");
     };
   }, [layout, preview]);
 
   return (
-    <span ref={screen} className={enlarged ? "equilibrium-zoom" : "equilibrium-screen"} data-playing={layout}>
+    <span ref={screen} className={enlarged ? "equilibrium-zoom" : "equilibrium-screen"} data-playing={layout} data-loop={preview || undefined}>
       <ProjectImage src={shot.image} alt={shot.alt} preview={preview} />
       {layout && <EquilibriumJourney active={active} portrait={layout === "portrait"} />}
     </span>

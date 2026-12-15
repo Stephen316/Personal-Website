@@ -261,9 +261,9 @@ export class Sand {
   // with a smooth minimum so one set of grooves flows around the whole group.
   rakeGarden(stones: Stone[], spacing: number, vh: number) {
     const { w, h, height } = this;
-    const blend = stones[0].r * 0.85;
-    const width = Math.min(7 * spacing, stones[0].r * 0.89);
-    const reach = 2.4 * stones[0].r + width;
+    const [main, , pebble] = stones;
+    const width = Math.min(7 * spacing, main.r * 0.89);
+    const reach = 2.4 * main.r + width;
     for (let x = 0; x < w; x++) {
       const t = x / w;
       const sweep = vh * (0.89 + 0.06 * Math.cos(7.5 * t + 0.35) - 0.082 * t);
@@ -281,7 +281,7 @@ export class Sand {
         const strength = Math.min(1, Math.max(0, 5.7 - Math.abs(v)));
         const i = y * w + x;
         height[i] = parallelGrooves(v, .08 + strength * (above ? .27 : .47));
-        if (Math.abs(x - stones[0].x) > reach || Math.abs(y - stones[0].y) > reach) continue;
+        if (Math.abs(x - main.x) > reach || Math.abs(y - main.y) > reach) continue;
         let distance = Infinity;
         for (const stone of stones) {
           const dx = x - stone.x;
@@ -289,11 +289,18 @@ export class Sand {
           const radius = Math.sqrt(dx * dx + dy * dy);
           const oval = Math.sqrt(dx * dx + dy * dy / (stone.aspect * stone.aspect));
           const d = radius * (1 - 1.07 * stone.r / Math.max(oval, 0.001));
+          // Round the turn below the boulder over a wider arc so the
+          // furrows don't pinch as they pass the small lower pebble.
+          const blend = main.r * (stone === pebble ? 1.35 : .85);
           const overlap = Math.max(0, blend - Math.abs(d - distance));
           distance = Math.min(d, distance) - overlap * overlap / (4 * blend);
         }
         const fade = Math.max(0, Math.min(1, (width - distance) / spacing));
-        height[i] += (parallelGrooves(distance / spacing) - height[i]) * fade;
+        // Lift the inner teeth in the gap instead of repeating the
+        // profile backwards into the underside of the stones.
+        const lift = pebble ? ramp((y - main.y) / main.r) * ramp(-distance / spacing) : 0;
+        const ring = parallelGrooves(distance / spacing) * (1 - lift);
+        height[i] += (ring - height[i]) * fade;
       }
     }
     this.mark(0, 0, w - 1, h - 1);

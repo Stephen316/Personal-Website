@@ -16,7 +16,7 @@ export function AboutView() {
         <div className="about-bio">
           {site.about.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
           <nav aria-label="Projects and links">
-            <Link href="/#projects">Projects <Arrow direction="down" /></Link>
+            <Link href="/#projects" prefetch={false}>Projects <Arrow direction="down" /></Link>
             <a href={site.github} target="_blank" rel="noreferrer">GitHub <Arrow /></a>
           </nav>
         </div>

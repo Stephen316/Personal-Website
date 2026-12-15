@@ -1,6 +1,7 @@
 /* Keep the same width when the short bio replaces the long garden. Clip
    the moving garden without changing the document's scroll range. */
 html:has(.garden-viewport, .about-page) { scrollbar-gutter: stable; }
+html:has(.garden-pan) { overflow: hidden; overscroll-behavior: none; }
 .garden-viewport { overflow: clip; }
 .garden-viewport[inert] {
   position: fixed;
@@ -8,3 +9,13 @@ html:has(.garden-viewport, .about-page) { scrollbar-gutter: stable; }
   visibility: hidden;
 }
 .garden-viewport[inert] * { animation-play-state: paused; }
+
+/* During the pan the lantern swings away. Shade just the six airborne
+   petals instead of recomputing the full-screen light map as they move. */
+[data-night] .garden[inert] .falling-petals {
+  filter: none;
+  transition: none;
+}
+[data-night] .garden[inert] .fall .petal {
+  filter: brightness(.55) hue-rotate(-18deg) drop-shadow(1px 2px 1.2px #0a162b99);
+}

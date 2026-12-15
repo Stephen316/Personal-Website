@@ -352,8 +352,11 @@ export function startGarden(
   const canRake = (x: number, y: number) => y < shoreAt(x, shore.frame()) - 4;
   const onMove = (e: PointerEvent) => {
     if (!e.isPrimary) return;
-    const enabled = !garden?.inert && rakeButton?.getAttribute("aria-pressed") === "true";
-    if (!enabled || (e.target instanceof Element && e.target.closest("a, button"))) {
+    const enabled = !garden?.closest("[inert]") && rakeButton?.getAttribute("aria-pressed") === "true";
+    // Keep strokes continuous under links (including the name) and buttons.
+    // Leave presses and releases on those controls out of the stroke.
+    const onControl = e.type !== "pointermove" && e.target instanceof Element && e.target.closest("a, button");
+    if (!enabled || onControl) {
       if (rake.position) end();
       return;
     }

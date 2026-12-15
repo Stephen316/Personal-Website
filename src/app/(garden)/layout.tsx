@@ -17,8 +17,13 @@ export default function GardenLayout({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(!about);
   useEffect(() => {
     if (ready) return;
-    const timer = window.setTimeout(() => setReady(true), 100);
-    return () => clearTimeout(timer);
+    const prepare = () => setReady(true);
+    if (typeof requestIdleCallback === "function") {
+      const idle = requestIdleCallback(prepare, { timeout: 500 });
+      return () => cancelIdleCallback(idle);
+    }
+    const frame = requestAnimationFrame(prepare);
+    return () => cancelAnimationFrame(frame);
   }, [ready]);
 
   return (
