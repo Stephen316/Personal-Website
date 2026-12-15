@@ -34,13 +34,6 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     return animation;
   };
   const play = () => {
-    // On return the pan replaces the initial entrance. Measure the settled
-    // heading so the two copies meet exactly when the overlay goes away.
-    if (back) {
-      garden.getAnimations({ subtree: true }).forEach((animation) => {
-        if (animation instanceof CSSAnimation && animation.animationName === "settle") animation.finish();
-      });
-    }
     // The name can be clicked after scrolling partway down the garden.
     layer.style.top = `${scrollY}px`;
     const distance = about.getBoundingClientRect().bottom + scrollY;

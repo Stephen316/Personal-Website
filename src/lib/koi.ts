@@ -268,7 +268,7 @@ const BODY_SEGS = 20;
 const TAIL_SEGS = 6;
 const FINS = 4;
 export const KOI_FLOATS_PER_FISH = (BODY_SEGS + TAIL_SEGS + FINS) * 6 * 4;
-export const MAX_KOI_BEND = 14; // CSS pixels of refraction in the pond shader
+export const MAX_KOI_BEND = 5; // CSS pixels of refraction in the pond shader
 
 // Steering can't cover every tail flick, spawn or sudden reversal. Check
 // the actual quads including fins and move the rig and its wake together.

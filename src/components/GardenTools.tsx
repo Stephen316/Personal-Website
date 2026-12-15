@@ -6,7 +6,7 @@ import { RESET_SAND } from "@/lib/garden";
 import { startAmbience } from "@/lib/ambience";
 
 export function GardenTools() {
-  const [raking, setRaking] = useState(false);
+  const [raking, setRaking] = useState<boolean>();
   const [sound, setSound] = useState(false);
   const stop = useRef<(() => void) | null>(null);
 
@@ -34,11 +34,12 @@ export function GardenTools() {
   return (
     <div className="garden-tools">
       <div className="rake-tools">
-        <button type="button" className="rake" aria-label="Rake sand" aria-pressed={raking} onClick={() => setRaking(!raking)}>
+        <button type="button" className="rake" aria-label="Rake sand" aria-pressed={!!raking} onClick={() => setRaking(!raking)}>
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" aria-hidden="true">
             <g transform="rotate(39 12 12)"><path d="M12 0v15M3.5 15h17M4 15v5m4-5v5m4-5v5m4-5v5m4-5v5" /></g>
           </svg>
-          {raking ? <><span className="mouse-tip">Move to rake</span><span className="touch-tip">Done raking</span></> : "Rake sand"}
+          <span className="mouse-tip">{raking === false ? "Rake sand" : "Move to rake"}</span>
+          <span className="touch-tip">{raking ? "Done raking" : "Rake sand"}</span>
         </button>
         <button type="button" className="reset" aria-label="Reset sand" title="Reset sand" onClick={() => window.dispatchEvent(new Event(RESET_SAND))}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -2,7 +2,7 @@ import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, s
 import bankProfile from "./koi-bank.json";
 import { pointer, trackPointer } from "./pointer";
 import { mulberry32 } from "./sand";
-import { lakebedFrame, shoreAt, shoreFrame, SOURCE_SHORE } from "./shoreline";
+import { lakebedFrame, POND_PARALLAX, shoreAt, shoreFrame, SOURCE_SHORE } from "./shoreline";
 
 // The pond is a canvas that is part of the page: absolutely positioned from
 // just above the shoreline to the bottom of the document. It scrolls with
@@ -613,8 +613,9 @@ void main() {
 
   vec2 gSwell = swellSlope(w, uTime) + simSlope(w);
   vec2 off = -gSwell * LENS - lipSlope(w) * 260.0 + waveOffset(w);
+  // A subtle surface shimmer keeps the koi readable beneath the water.
   // Keep even the steepest wake inside the clearance used by the rig.
-  vec2 bend = off * 0.3;
+  vec2 bend = off * 0.1;
   bend *= min(1.0, ${MAX_KOI_BEND.toFixed(1)} / max(length(bend), 0.001));
   vec2 fcss = w + bend;
 
@@ -667,7 +668,7 @@ const SUN = 0.052;
 const POND_BLUR = 0.85;
 // Page px round the school the koi layer draws: shadows fall SUN (22, 32)
 // away and blur another 12, the early-out looks 14 further, and the water
-// shifts the fish by up to ~15.
+// shifts the fish by up to 5.
 const KOI_PAD = 90;
 const SIM_PX = 5; // page px per ripple texel
 const SIM_HZ = 120; // fixed sim steps per second, so ripples don't speed up at 144Hz
@@ -702,7 +703,7 @@ const MAX_CANVAS = 8192;
 
 // The garden follows the scroll. A project pins the last rendered band
 // so its own scroll position never moves the water underneath the card.
-export type PondView = { fixed: boolean; top: number; wake?: () => void };
+export type PondView = { fixed: boolean; top: number; gardenBottom?: number; wake?: () => void };
 export async function startPond(
   canvas: HTMLCanvasElement,
   edge: boolean,
@@ -722,7 +723,7 @@ export async function startPond(
   });
   if (!gl) return;
   // Start the selected crop alongside shader compilation, after the garden
-  // has asked for water. A slow image must not hold up the first frame.
+  // has asked for water.
   const pageWidth = () => canvas.clientWidth || innerWidth;
   const bedUrl = (width: number) => width < 760 ? "/garden/lakebed-narrow.webp" : "/garden/lakebed.webp";
   const lakebed = new Image();
@@ -1068,7 +1069,7 @@ export async function startPond(
 
   let bedPending = true;
   let bedAspect = 0.5;
-  lakebed.onload = wake;
+  lakebed.onload = lakebed.onerror = shallows.onerror = wake;
 
   const layout = () => {
     needsLayout = false;
@@ -1082,6 +1083,12 @@ export async function startPond(
     if (edge) {
       shore = shoreFrame(vw, vh);
       swimTop = koiBank(bankProfile, shore);
+      if (!view.fixed || !canvas.hasAttribute("data-painted")) {
+        top0 = Math.floor(shore.base - shore.amp * 1.3);
+        canvas.style.height = "0px";
+        const pinnedBottom = view.fixed ? view.gardenBottom : undefined;
+        pondH = Math.max(1, (pinnedBottom ?? document.documentElement.scrollHeight) - top0);
+      }
       if (view.fixed) {
         // Opening the first card can expose a few rows above the canvas.
         // Extend it upwards without moving the bottom that scales the bed.
@@ -1089,10 +1096,6 @@ export async function startPond(
         const bottom = Math.max(top0 + pondH, Math.ceil(pinnedTop + vh));
         top0 = Math.min(top0, Math.floor(pinnedTop));
         pondH = bottom - top0;
-      } else {
-        top0 = Math.floor(shore.base - shore.amp * 1.3);
-        canvas.style.height = "0px";
-        pondH = Math.max(1, document.documentElement.scrollHeight - top0);
       }
       canvas.style.top = `${top0}px`;
       canvas.style.height = `${pondH}px`;
@@ -1223,11 +1226,16 @@ export async function startPond(
   const frame = (now: number) => {
     raf = 0;
     if (needsLayout) layout();
-    if (!view.fixed && edge) {
-      view.top = Math.max(0, scrollY);
-      // Keep the bank aligned with the sand. Freeze the same offset when
-      // opening a project, whose host already compensates for view.top.
-      const shift = motion === "still" ? 0 : Math.max(0, view.top - shore.base - shore.amp) * 0.35;
+    // Keep the complete garden still until the first draw has its textures.
+    // Both load and error wake us, so a failed texture can fall back to the
+    // procedural water. Never interrupt a running pond during a resize.
+    const firstPaint = fillPond && !canvas.hasAttribute("data-painted");
+    if (firstPaint && edge && (!lakebed.complete || !shallows.complete)) return;
+    if (edge && (!view.fixed || firstPaint)) {
+      // On a cold project transition, view.top already holds the scroll
+      // position at the click. Use it for the first frame, then stay pinned.
+      if (!view.fixed) view.top = Math.max(0, scrollY);
+      const shift = motion === "still" ? 0 : Math.max(0, view.top - shore.base - shore.amp) * POND_PARALLAX;
       if (shift !== parallax) {
         parallax = shift;
         canvas.style.translate = shift ? `0 ${shift}px` : "";
@@ -1607,9 +1615,9 @@ export async function startPond(
     stopped = true;
     delete view.wake;
     lighting.disconnect();
-    lakebed.onload = null;
+    lakebed.onload = lakebed.onerror = null;
     gl.deleteTexture(lakebedTex);
-    shallows.onload = null;
+    shallows.onload = shallows.onerror = null;
     gl.deleteTexture(shallowsTex);
     cancelAnimationFrame(raf);
     clearTimeout(relayout);

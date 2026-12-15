@@ -333,6 +333,14 @@ export function startGarden(
 
   const rakeButton = garden.querySelector(".rake");
   reduced.addEventListener("change", onElevations);
+  const blossoms = garden.querySelector(".blossoms");
+  const daylight = blossoms?.querySelector<SVGFEFloodElement>(".petal-daylight");
+  // Keep the light map attached until the sand reaches full daylight.
+  const syncPetals = () => {
+    const fading = mix !== target;
+    blossoms?.toggleAttribute("data-fading", fading);
+    if (daylight) daylight.style.floodOpacity = fading ? String(1 - mix) : "";
+  };
   let lightingFrame = 0;
   const lighting = new MutationObserver(() => {
     const to = Number(isNight());
@@ -343,16 +351,19 @@ export function startGarden(
     const from = mix;
     if (reduced.matches) {
       mix = target;
+      syncPetals();
       paintSand();
       nightLayer.style.opacity = String(mix);
       drawStones();
       return;
     }
+    syncPetals();
     paintSand();
     const start = performance.now();
     const fade = (now: number) => {
       const t = reduced.matches ? 1 : Math.min(1, Math.max(0, (now - start) / 900));
-      mix = from + (target - from) * t * t * (3 - 2 * t);
+      mix = t === 1 ? target : from + (target - from) * t * t * (3 - 2 * t);
+      syncPetals();
       nightLayer.style.opacity = String(mix);
       drawStones();
       if (t < 1) lightingFrame = requestAnimationFrame(fade);
@@ -482,6 +493,8 @@ export function startGarden(
     swing?.stop();
     reduced.removeEventListener("change", onElevations);
     lighting.disconnect();
+    blossoms?.removeAttribute("data-fading");
+    if (daylight) daylight.style.floodOpacity = "";
     cancelAnimationFrame(stoneFrame);
     cancelAnimationFrame(lightingFrame);
     cancelAnimationFrame(raf);

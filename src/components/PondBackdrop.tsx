@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { PondView } from "@/lib/pond";
-import { shoreFrame } from "@/lib/shoreline";
+import { POND_PARALLAX } from "@/lib/shoreline";
 
 // React swaps the host on navigation. Move the same canvas and WebGL
 // simulation into the new host before the browser paints the next route.
@@ -42,18 +42,7 @@ function createWater(host: HTMLElement, garden: boolean) {
     const renderer = await import("@/lib/pond").catch(() => null);
     if (loading.signal.aborted || defer()) return;
     dispose = await renderer?.startPond(canvas, garden, reduced ? "still" : garden ? "full" : "calm", view, loading.signal);
-    if (loading.signal.aborted) return dispose?.();
-    if (dispose || !garden) return;
-
-    // Keep the submerged stones if the module or WebGL is unavailable.
-    const place = () => {
-      const { left, base, scale } = shoreFrame(layer.clientWidth || innerWidth, innerHeight);
-      layer.style.setProperty("--shallows-inset", `${base - 80 * scale}px ${left}px auto`);
-    };
-    layer.classList.add("still-shallows");
-    place();
-    addEventListener("resize", place);
-    dispose = () => removeEventListener("resize", place);
+    if (loading.signal.aborted) dispose?.();
   };
   void start();
   const stop = () => {
@@ -61,23 +50,33 @@ function createWater(host: HTMLElement, garden: boolean) {
     parked?.disconnect();
     dispose?.();
   };
-  return { layer, view, stop, hasShore: garden };
+  return { layer, canvas, view, stop, hasShore: garden };
 }
 
-type Water = ReturnType<typeof createWater>;
+type Water = ReturnType<typeof createWater> & { pinnedStill?: string };
 let waiting: Water | null = null;
-let gardenView: Water["view"] | null = null;
+let gardenWater: Water | null = null;
 
 // The first card can open with part of the bank still in view. Draw
 // water behind it while the garden foreground clears.
 export function pinPond() {
-  const view = gardenView;
-  if (!view) return;
+  const water = gardenWater;
+  if (!water) return;
+  const { view, canvas, layer } = water;
   view.top = Math.max(0, scrollY);
+  // A fast click can move the pond to a fixed project page before the
+  // shaders are ready. Keep the same crop and the garden's original depth.
+  if (!canvas.hasAttribute("data-painted")) {
+    const still = getComputedStyle(layer.parentElement!, "::before");
+    const drift = still.transform === "none" ? 0 : new DOMMatrixReadOnly(still.transform).m42;
+    const top = parseFloat(still.top) + drift - view.top;
+    view.gardenBottom = document.documentElement.scrollHeight;
+    water.pinnedStill = `${still.backgroundImage} center ${top}px / 100% ${still.height} no-repeat`;
+  }
   view.fixed = true;
   view.wake?.();
   return () => {
-    if (gardenView === view) {
+    if (gardenWater === water) {
       view.fixed = false;
       view.wake?.();
     }
@@ -112,6 +111,23 @@ export function AllProjects({ slug }: { slug: string }) {
 export function PondBackdrop({ garden = false, ready = true }: { garden?: boolean; ready?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
 
+  // Scroll timelines work before hydration. On older browsers, give the
+  // still the scroll position until the canvas has painted its first frame.
+  useLayoutEffect(() => {
+    if (!garden || CSS.supports("(animation-timeline: scroll(root)) and (animation-range-start: 1px)")) return;
+    const host = box.current!;
+    const update = () => {
+      if (host.querySelector("canvas[data-painted]")) {
+        removeEventListener("scroll", update);
+        return;
+      }
+      host.style.setProperty("--pond-scroll", `${scrollY}px`);
+    };
+    addEventListener("scroll", update, { passive: true });
+    update();
+    return () => removeEventListener("scroll", update);
+  }, [garden]);
+
   useLayoutEffect(() => {
     // Reattach a live canvas immediately on return, even while the garden
     // is waiting for its first paint. Only a cold start can be deferred.
@@ -123,16 +139,17 @@ export function PondBackdrop({ garden = false, ready = true }: { garden?: boolea
       waiting.stop();
       waiting = null;
     }
-    const water = waiting ?? createWater(host, garden);
+    const water: Water = waiting ?? createWater(host, garden);
     waiting = null;
     water.view.fixed = !garden;
-    if (garden) gardenView = water.view;
+    if (garden) gardenWater = water;
+    else if (water.pinnedStill) host.style.setProperty("--pinned-pond", water.pinnedStill);
     water.layer.style.top = garden ? "" : `-${water.view.top}px`;
     if (water.layer.parentElement !== host) host.append(water.layer);
     water.view.wake?.();
 
     return () => {
-      if (garden) gardenView = null;
+      if (garden) gardenWater = null;
       waiting = water;
       setTimeout(() => {
         if (waiting !== water) return;
@@ -144,5 +161,6 @@ export function PondBackdrop({ garden = false, ready = true }: { garden?: boolea
   }, [garden, ready]);
 
   const position = garden ? "pond-floor absolute" : "fixed";
-  return <div ref={box} aria-hidden="true" className={`pond-backdrop ${position} pointer-events-none inset-0 -z-20 overflow-hidden bg-water`} />;
+  const style = garden ? { "--pond-rate": POND_PARALLAX } as CSSProperties : undefined;
+  return <div ref={box} aria-hidden="true" style={style} className={`pond-backdrop ${position} pointer-events-none inset-0 -z-20 overflow-hidden bg-water`} />;
 }

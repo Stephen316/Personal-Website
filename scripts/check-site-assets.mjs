@@ -88,15 +88,35 @@ test("the first upward scroll keeps the garden covered before and during the Abo
   for (const rule of pan) assert.doesNotMatch(rule, /mask(?:-image)?:[^;}]*url\(/);
 });
 
-test("a cold scroll has a small water background and real project images before hydration", async () => {
-  for (const asset of ["/garden/pond-still.webp", "/shore/bank-309.webp", "/shore/bank-night-309.webp"]) {
+test("the loading preview includes the garden, shoreline and pond in both lights at every layout", async () => {
+  for (const asset of ["/garden/pond-still.webp", "/shore/bank-943.webp", "/shore/bank-night-943.webp"]) {
     assert.ok(styles.includes(asset), asset + " must be available from the initial CSS");
     assert.ok(statSync("out" + asset).size > 0);
   }
-  const still = "out/garden/pond-still.webp";
-  const { width, height } = await sharp(still).metadata();
-  assert.ok(width > 0 && height > width);
-  assert.ok(statSync(still).size < statSync("out/garden/shallows.webp").size);
+  // The pond's drawing buffer can be smaller than the CSS viewport. Avoid
+  // enlarging a capture just to reach the sand layer's resolution.
+  for (const [layout, sandWidth, pondWidth] of [
+    ["", 1120, 960], ["-narrow", 390, 390], ["-compact", 600, 450],
+    ["-portrait", 820, 615], ["-wide", 1120, 960],
+  ]) {
+    for (const layer of ["sand", "pond"]) {
+      const sizes = [];
+      for (const light of ["", "-night"]) {
+        const file = `/garden/preview/${layer}${light}${layout}.webp`;
+        assert.ok(styles.includes(file), file);
+        const { format, width, height, pages } = await sharp("out" + file).metadata();
+        assert.equal(format, "webp");
+        assert.equal(pages ?? 1, 1);
+        assert.ok(width >= (layer === "sand" ? sandWidth : pondWidth), file);
+        if (layer === "pond") assert.ok(height > width);
+        sizes.push([width, height]);
+      }
+      assert.deepEqual(sizes[0], sizes[1]);
+    }
+  }
+});
+
+test("every visible screenshot has a legible first frame in the initial HTML", async () => {
   const cards = home.match(/<img [^>]*srcset="\/previews\/[^>]*>/gi);
   assert.ok(cards?.length);
   assert.doesNotMatch(home, /<source [^>]*srcset="data:image\/gif/i);
@@ -109,8 +129,13 @@ test("a cold scroll has a small water background and real project images before 
     if (card.includes('class="next-cover"')) continue;
     const src = card.match(/ src="([^"]+)"/)?.[1];
     assert.ok(stills.has(src), `Missing first-frame image for ${src}`);
-    const still = await sharp(Buffer.from(stills.get(src), "base64")).metadata();
+    const data = Buffer.from(stills.get(src), "base64");
+    const still = await sharp(data).metadata();
+    const full = await sharp("out" + src).metadata();
     assert.equal(still.format, "webp");
+    assert.ok(still.width >= Math.min(full.width, full.width < full.height ? 160 : 500), src);
+    assert.ok(Math.abs(still.height - still.width * full.height / full.width) <= 1, src);
+    assert.ok(data.length < statSync("out" + src).size, src);
   }
 });
 

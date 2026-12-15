@@ -12,6 +12,8 @@ BEDS = "Moss beds"
 LIMIT = "Relief limit"
 REST_POSITION = "Undisplaced stone"
 REST_NORMAL = "Undisplaced normal"
+# Keep Rock 050's measured roughness map unshifted at the slider default.
+ROCK_ROUGHNESS = .565
 
 # Broad brush strokes in each stone's local XY bounds, from the top left.
 # Each stroke has a centre, two radii, an angle and a weight. Keep the
@@ -293,7 +295,7 @@ def mineral(parent):
     layer = group(parent, 'Weathered stone', -345, 210, (.18, .28, .40), [
         ('Scan normal', 'Vector'),
         ('Stone tint', 'Color', (.88, .97, 1., 1.)),
-        ('Roughness', 'Float', .375, .2, .8),
+        ('Roughness', 'Float', ROCK_ROUGHNESS, .2, .8),
         ('Grain scale', 'Float', .92, .1, 4.),
         ('Grain normal', 'Float', .44, 0., 1.5),
         ('Relief (m)', 'Float', .039, 0., .12),
@@ -313,7 +315,7 @@ def mineral(parent):
     tint = node(t, 'MixRGB', 'Mineral cast', 390, 525)
     tint.blend_type = 'MULTIPLY'
     colour = connect(t, tint, 1., quartz, controls(t, 45, 196, 'Stone tint')['Stone tint'])
-    wear = math(t, 'SUBTRACT', 'Roughness datum', -500, 110, rough, .565)
+    wear = math(t, 'SUBTRACT', 'Roughness datum', -500, 110, rough, ROCK_ROUGHNESS)
     gloss = math(t, 'ADD', 'Roughness variation', 395, 100, wear,
                  controls(t, 45, -54, 'Roughness')['Roughness'])
 
@@ -326,7 +328,8 @@ def mineral(parent):
     fine = vector(t, 'MULTIPLY', 'Grain strength', -240, -265, detail, relief['Grain normal'])
     merged = vector(t, 'ADD', 'Both normal maps', 35, -280, fine, relief['Scan normal'])
     face = vector(t, 'NORMALIZE', 'Shading normal', 395, -280, merged)
-    stone = shader(t, 'Weathered basalt', 920, 420, Base_Color=colour, Roughness=gloss, IOR=1.5, Normal=face)
+    stone = shader(t, 'Weathered basalt', 920, 420, Base_Color=colour, Roughness=gloss,
+                   IOR=1.5, Specular_IOR_Level=.38, Normal=face)
     t.links.new(stone, out.inputs['Stone'])
     t.links.new(face, out.inputs['Normal'])
 

@@ -48,6 +48,7 @@ export function scheduleGarden(
   const controller = new AbortController();
   const options = { signal: controller.signal, passive: true };
   let frame = 0;
+  let stopped = false;
   let warming: Promise<void> | undefined;
   // The bank is just below the fold. Fetch the active exposure as soon as
   // its responsive size is known, independently of the WebGL startup.
@@ -55,7 +56,6 @@ export function scheduleGarden(
   const start = () => {
     if (controller.signal.aborted) return;
     controller.abort();
-    cancelAnimationFrame(frame);
     startWater();
   };
 
@@ -69,10 +69,16 @@ export function scheduleGarden(
     for (const link of links) {
       for (const event of ["pointerenter", "focus", "click"]) link.addEventListener(event, start, options);
     }
-    Promise.allSettled(opening.map((image) => image.decode())).then(() => {
-      if (!controller.signal.aborted) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(start); });
-    });
   }
+  // An early scroll can start the pond before the stones have arrived.
+  // Keep the still until the sand and stones get their first complete paint.
+  Promise.allSettled(opening.map((image) => image.decode())).then(() => {
+    if (stopped) return;
+    frame = requestAnimationFrame(() => {
+      garden.setAttribute("data-garden-ready", "");
+      if (!controller.signal.aborted) frame = requestAnimationFrame(start);
+    });
+  });
 
   const prepare = () => {
     if (warming) return warming;
@@ -101,6 +107,7 @@ export function scheduleGarden(
       loadBank(bank, isNight());
     },
     stop() {
+      stopped = true;
       controller.abort();
       cancelAnimationFrame(frame);
       preparations.delete(lantern);

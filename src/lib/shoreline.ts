@@ -18,6 +18,10 @@ export function sandHeight(w: number, vh: number) {
 const DESIGN_W = 1440;
 const BEND = 63;
 
+// Fraction of travel the pond gives back once the entire bank is offscreen.
+// The server-rendered still and the live renderer must move at the same rate.
+export const POND_PARALLAX = 0.35;
+
 const grooveDepth = (pageScale: number) => Math.max(32, 46 * pageScale);
 const shoreInset = (w: number, vh: number) =>
   Math.max(BEND * w / DESIGN_W, Math.min(vh * 0.07, 70)) * 1.15;

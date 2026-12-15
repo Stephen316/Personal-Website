@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@source "../../node_modules/liquid-glass-react/dist";
 
 :root {
   --sand: #e7deca;
@@ -35,41 +34,22 @@ body {
 }
 
 body:has(.pond-page) { background: var(--water); }
-/* A small still from the open-water shader covers a cold scroll while WebGL
-   starts up. Keep it as the background if the renderer is unavailable. */
+/* Direct project visits start in open water. The garden supplies a still
+   with its shoreline. Either can stay in place if WebGL is unavailable. */
 .pond-backdrop:not(:has(canvas[data-painted]))::before {
   content: "";
   position: absolute;
   inset: var(--garden-height, 0px) 0 0;
-  background: url(/garden/pond-still.webp) center / cover no-repeat;
-}
-@media (width < 760px) {
-  /* The stacked cards need a taller view of the same shoals. */
-  .pond-floor:not(:has(canvas[data-painted]))::before {
-    background-image: url(/garden/pond-still-narrow.webp);
-    background-position: center top;
-  }
+  background: var(--pinned-pond, var(--pond-still, url(/garden/pond-still.webp)) center / cover no-repeat);
 }
 .pond-backdrop canvas:not([data-painted]) { visibility: hidden; }
-.still-shallows canvas { display: none; }
-.still-shallows::before, .still-shallows::after {
-  content: "";
-  position: absolute;
-  inset: var(--shallows-inset);
-  aspect-ratio: 1440 / 256;
-  background: url(/garden/shallows.webp) top / 100% 300% no-repeat;
-  filter: blur(.14vw);
-  opacity: .8;
-}
-.still-shallows::after { background-position: center; opacity: 0; }
-[data-night] .still-shallows::before { opacity: 0; }
-[data-night] .still-shallows::after { opacity: .8; }
 a:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
 button { cursor: pointer; }
 .arrow { width: 1.15em; height: 1.15em; flex: none; }
 .arrow.up-right { rotate: -45deg; }
 .arrow.down { rotate: 90deg; }
 .arrow.up { rotate: -90deg; }
+.arrow.left { rotate: 180deg; }
 
 .masthead, .garden-tools, .site-frame {
   width: min(calc(100% - var(--gutter) * 2), 1600px);
@@ -111,7 +91,12 @@ button { cursor: pointer; }
 .garden, .about-surface {
   --garden-height: max(100dvh, 480px);
   --shore-inset: calc(1.15 * max(4.375cqw, min(7dvh, 70px)));
-  --sand-height: calc(var(--garden-height) + max(15cqw, min(15dvh, 90px)) + max(32px, 46 * 100cqw / 1440) + var(--shore-inset));
+  --sand-span: calc(var(--garden-height) + max(15cqw, min(15dvh, 90px)) + max(32px, 46 * 100cqw / 1440) + var(--shore-inset));
+  --sand-height: var(--sand-span);
+}
+/* Match Math.round in sandHeight so the cards stay on the same pixel. */
+@supports (height: round(nearest, 1px, 1px)) {
+  .garden, .about-surface { --sand-height: round(nearest, var(--sand-span), 1px); }
 }
 @container (width < 760px) {
   .garden, .about-surface { --garden-height: max(100dvh, 680px); }
@@ -458,17 +443,6 @@ html:has(.shot-dialog[open]) { overflow: hidden; }
   -webkit-backdrop-filter: blur(8px) saturate(135%);
   backdrop-filter: blur(8px) saturate(135%);
 }
-.glass-panel.with-lens {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-/* The lens measures itself after mounting. Don't animate its borders from
-   the library's default pill size when the first scroll reaches a card. */
-.glass-lens > * { transition-property: transform, opacity !important; }
-.glass-card:has(.project-name:is(:hover, :focus-visible)) > .glass-panel {
-  box-shadow: var(--card-shadow), inset 0 1px 0 #fff, inset 1px 0 0 #ffffff99,
-    inset -1px -1px 0 #ffffff66;
-}
 .panel-copy { padding: clamp(22px, 3.2vw, 40px); }
 .project-heading {
   font-size: clamp(32px, 4vw, 48px);
@@ -503,8 +477,10 @@ html:has(.shot-dialog[open]) { overflow: hidden; }
 .project-view .nav-link { width: fit-content; }
 .project-about .section-title { font-size: 46px; }
 .project-about .project-heading { font-size: 32px; }
-.next-project { margin: 32px 0 0 auto; gap: 14px; font-size: 14px; }
-.next-project span { font: italic 30px var(--font-instrument-serif); }
+.project-nav { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 32px; }
+.project-nav .nav-link { gap: 14px; font-size: 14px; max-width: 100%; }
+.project-nav span { font: italic 30px var(--font-instrument-serif); overflow-wrap: anywhere; }
+.next-project { margin-left: auto; }
 footer.site-frame {
   justify-content: space-between;
   border-top: 1px solid #fff6;
@@ -518,10 +494,7 @@ footer.site-frame {
 
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
-  .signature, .introduction p, .garden-tools { animation: settle 950ms var(--ease) backwards; }
-  .introduction p { animation-delay: 130ms; }
-  .garden-tools { animation-delay: 260ms; }
-  .masthead nav a::after, .reset svg, .scroll-cue, .scroll-cue::before, .project-card, .open-project { transition: translate .45s var(--ease), scale .45s var(--ease), rotate .45s var(--ease), background-color .45s; }
+  .masthead nav a::after, .reset svg, .scroll-cue, .scroll-cue::before, .open-project { transition: translate .45s var(--ease), scale .45s var(--ease), rotate .45s var(--ease), background-color .45s; }
   .reset:hover svg { rotate: -50deg; }
   .scroll-cue:hover::before { background: #fff4; }
   .garden-tools .scroll-cue:hover { translate: -50% 4px; }
@@ -532,9 +505,7 @@ footer.site-frame {
   .fall { animation: drift linear infinite; }
   .fall .petal { animation: flutter 5s ease-in-out infinite alternate; }
   .sound[aria-pressed=true] i { animation-name: wave; animation-duration: .85s; animation-iteration-count: infinite; animation-direction: alternate; }
-  .project-card:has(.project-name:is(:hover, :focus-visible)) { translate: 0 -4px; }
 }
-@keyframes settle { from { opacity: 0; transform: translateY(14px); } }
 @keyframes breeze { to { transform: rotate(1.7deg); } }
 @keyframes drift {
   0% { opacity: 0; transform: translate(0, 0); }
@@ -692,7 +663,7 @@ footer.site-frame {
 [data-night] body { background: var(--water); }
 [data-night] :is(.moonlit, .blue-hour) { opacity: 1; }
 [data-night] .sunlit, [data-night] .sun-shadow, [data-night] .garden::before { opacity: 0; }
-[data-night] .petal-field { filter: var(--petal-filter); }
+[data-night] .petal-field, .blossoms[data-fading] .petal-field { filter: var(--petal-filter); }
 [data-night] .petal-daylight { flood-opacity: 0; }
 [data-night] .shade { opacity: .055; }
 [data-night] .introduction p { color: #f0eee3; }
@@ -715,12 +686,7 @@ footer.site-frame {
   }
   .lantern-hint { transition: opacity .25s; }
   .glass-panel { transition: background-color .9s, box-shadow .9s; }
-  .garden::before, .shade, .sunlit, .moonlit, .sun-shadow,
-  .still-shallows::before, .still-shallows::after { transition: opacity .9s ease-in-out; }
+  .garden::before, .shade, .sunlit, .moonlit, .sun-shadow { transition: opacity .9s ease-in-out; }
   body, .introduction p { transition: color .85s; }
   .pond-backdrop::before, .pond-backdrop canvas { transition: filter .9s; }
-  .petal-daylight { transition: flood-opacity .9s ease-in-out; }
-  /* Keep the light map for the return fade, then release both filters. */
-  .petal-field { transition: filter 0s .9s allow-discrete; }
-  [data-night] .petal-field { transition-delay: 0s; }
 }

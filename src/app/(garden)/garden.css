@@ -13,11 +13,99 @@ html:has(.garden-pan) { overflow: hidden; overflow-anchor: none; overscroll-beha
 }
 .garden-viewport[inert] * { animation-play-state: paused; }
 
-/* Match shoreFrame and the 960 × 272 bank crop before Scene measures the
-   page. The small exposure bridges the gap until the responsive one decodes. */
+/* Match shoreFrame and the 960 × 272 bank crop before Scene measures the page. */
 .garden {
   --shore-unit: calc(max(100cqw, min(100dvh, 600px)) / 900);
   --shore-base: calc(var(--sand-height) - var(--shore-inset));
+  --sand-still: url(/garden/preview/sand.webp);
+  --pond-still: url(/garden/preview/pond.webp);
+}
+[data-night] .garden {
+  --sand-still: url(/garden/preview/sand-night.webp);
+  --pond-still: url(/garden/preview/pond-night.webp);
+}
+/* The boulders are sized to the shorter side of the garden. Use a closer
+   crop on tall tablets, wider phones and widescreen displays. */
+@media (width < 760px) {
+  .garden {
+    --sand-still: url(/garden/preview/sand-narrow.webp);
+    --pond-still: url(/garden/preview/pond-narrow.webp);
+  }
+  [data-night] .garden {
+    --sand-still: url(/garden/preview/sand-night-narrow.webp);
+    --pond-still: url(/garden/preview/pond-night-narrow.webp);
+  }
+}
+@media (408px < width < 760px) and (aspect-ratio > 3/5) {
+  .garden {
+    --sand-still: url(/garden/preview/sand-compact.webp);
+    --pond-still: url(/garden/preview/pond-compact.webp);
+  }
+  [data-night] .garden {
+    --sand-still: url(/garden/preview/sand-night-compact.webp);
+    --pond-still: url(/garden/preview/pond-night-compact.webp);
+  }
+}
+@media (width >= 760px) and (aspect-ratio < 11/10) {
+  .garden {
+    --sand-still: url(/garden/preview/sand-portrait.webp);
+    --pond-still: url(/garden/preview/pond-portrait.webp);
+  }
+  [data-night] .garden {
+    --sand-still: url(/garden/preview/sand-night-portrait.webp);
+    --pond-still: url(/garden/preview/pond-night-portrait.webp);
+  }
+}
+@media (width > 960px) and (aspect-ratio > 2/1) {
+  .garden {
+    --sand-still: url(/garden/preview/sand-wide.webp);
+    --pond-still: url(/garden/preview/pond-wide.webp);
+  }
+  [data-night] .garden {
+    --sand-still: url(/garden/preview/sand-night-wide.webp);
+    --pond-still: url(/garden/preview/pond-night-wide.webp);
+  }
+}
+/* Frames from the actual canvases, below the same responsive HTML as the
+   live page. Each disappears independently, once its renderer is ready. */
+.garden:not([data-garden-ready]) .blossoms::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--sand-height);
+  background: var(--sand-still) center / 100% 100% no-repeat;
+}
+.garden:not([data-garden-ready]) :is(.bough, .fall, .fall .petal) {
+  animation-play-state: paused;
+}
+.garden:not([data-garden-ready]) .falling-petals { visibility: hidden; }
+.garden .pond-floor:not(:has(canvas[data-painted]))::before {
+  /* Match the live canvas bounds and keep the water attached to the bank
+     until its lowest point has cleared the top of the viewport. */
+  --shore-amp: calc(63 * var(--shore-unit));
+  --water-edge: calc(var(--shore-base) - 1.3 * var(--shore-amp));
+  --pond-top: var(--water-edge);
+  --drift-start: calc(var(--shore-base) + var(--shore-amp));
+  top: var(--pond-top);
+  background-size: 100% 100%;
+  @supports (top: round(down, 1px, 1px)) {
+    --pond-top: round(down, var(--water-edge), 1px);
+    height: round(nearest, calc(100% - var(--pond-top)), 1px);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(calc(max(0px, var(--pond-scroll, 0px) - var(--drift-start)) * var(--pond-rate)));
+    @supports (animation-timeline: scroll(root)) and (animation-range-start: 1px) {
+      animation: pond-drift linear both;
+      animation-timeline: scroll(root);
+      animation-range-start: var(--drift-start);
+    }
+  }
+}
+/* The still ends at the footer, so its height plus its top is the page
+   height. Only the scroll distance beyond the shoreline contributes. */
+@keyframes pond-drift {
+  from { transform: translateY(0); }
+  to { transform: translateY(calc((100% + var(--pond-top) - 100dvh - var(--drift-start)) * var(--pond-rate))); }
 }
 .garden-bank {
   left: calc(50% - 480 * var(--shore-unit));
@@ -27,10 +115,10 @@ html:has(.garden-pan) { overflow: hidden; overflow-anchor: none; overscroll-beha
 }
 .garden-bank img:not([data-loaded]) { visibility: hidden; }
 :root:not([data-night]) .garden-bank .exposures:not(:has(.sunlit[data-loaded])) {
-  background-image: url(/shore/bank-309.webp);
+  background-image: url(/shore/bank-943.webp);
 }
 [data-night] .garden-bank .exposures:not(:has(.moonlit[data-loaded])) {
-  background-image: url(/shore/bank-night-309.webp);
+  background-image: url(/shore/bank-night-943.webp);
 }
 .garden-sand .sand-grain:not([width]) { background: url(/sand.webp); }
 .blue-hour > canvas:not([width]) {
@@ -50,7 +138,6 @@ html:has(.garden-pan) { overflow: hidden; overflow-anchor: none; overscroll-beha
    petals instead of recomputing the full-screen light map as they move. */
 [data-night] .garden[inert] .falling-petals {
   filter: none;
-  transition: none;
 }
 /* Keep the petal's existing shadow. Apply the tint to its moving parent
    so the first swing doesn't need a new shadow and colour filter together. */

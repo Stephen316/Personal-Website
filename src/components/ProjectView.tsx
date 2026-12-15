@@ -22,7 +22,9 @@ function ProjectDescription({ text }: { text: string }) {
 
 // The same view is used on the route and during the flight.
 export function ProjectView({ project }: { project: Project }) {
-  const next = projects[(projects.findIndex((p) => p.slug === project.slug) + 1) % projects.length];
+  const index = projects.findIndex((p) => p.slug === project.slug);
+  const previous = projects[(index + projects.length - 1) % projects.length];
+  const next = projects[(index + 1) % projects.length];
   return (
     <div className="project-view flex flex-1 flex-col">
       <Header />
@@ -49,9 +51,14 @@ export function ProjectView({ project }: { project: Project }) {
             </GlassCard>
           </section>
         )}
-        <Link className="next-project nav-link" prefetch={false} href={`/projects/${next.slug}`}>
-          Next project <span>{next.name}</span> <Arrow direction="right" />
-        </Link>
+        <nav className="project-nav" aria-label="Project navigation">
+          <Link className="nav-link" prefetch={false} href={`/projects/${previous.slug}`}>
+            <Arrow direction="left" /> Previous project <span>{previous.name}</span>
+          </Link>
+          <Link className="next-project nav-link" prefetch={false} href={`/projects/${next.slug}`}>
+            Next project <span>{next.name}</span> <Arrow direction="right" />
+          </Link>
+        </nav>
       </main>
       <Footer />
     </div>

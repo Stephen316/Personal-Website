@@ -11,10 +11,13 @@ See the three stones in [daylight](proofs/tide-day.png), [lantern light](proofs/
 Open **Shading** with `stone-1` selected. Press Home over the [Shader Editor](proofs/tide-shader.png) to frame the nodes. The three stones share one [material](../../scripts/blender/stone_shader.py).
 
 - **Moss on ledges** controls the moss independently. `Moss height (m)` starts at 0.020 and scales the raised bed. `Moss normal` starts at 0.68 and sets how strongly the scanned leaves catch light. Set either to zero to isolate its contribution. `Spread` changes the coverage on all three stones. Weight paint `Moss beds` to move patches on just one stone.
-- **Weathered stone** blends the 8K tangent normal with the mineral grain. `Grain normal` adjusts the fine slopes and `Relief (m)` scales the 16-bit rock height. Both scans project from the original mesh so lifting the moss keeps its maps aligned.
+- **Weathered stone** keeps Rock 050’s scanned roughness at the default `Roughness` of 0.565. Lower it for a wetter finish. Inside the group, **Weathered basalt** uses a specular IOR level of 0.38 to soften the sun glints. These settings affect only exposed stone.
+- **Grain normal** blends the mineral detail into the 8K tangent normal. `Relief (m)` scales the 16-bit rock height. Both scans project from the original mesh so lifting the moss keeps its maps aligned.
 - **Physical displacement** adds the two heights in metres. Cycles uses Displacement and Bump on subdivided meshes. The `Relief limit` weights protect the outline and sand contact. F12 uses finer subdivision than the viewport.
 
 After saving the scene, run `python scripts/blender/render.py --stones` with `ffmpeg` and `ffprobe` on the path. This refreshes the three stones, sand contacts, shadows, height atlas and moving lantern reflection. The page uses the rendered layers, so it never downloads the source maps.
+
+Run `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/check_stones.py` to test the moss. The [check](../../scripts/blender/check_stones.py) switches height and normal strength off independently and compares Cycles positions and normals on each stone. It leaves the saved file unchanged.
 
 ## Review
 

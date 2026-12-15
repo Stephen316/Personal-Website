@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { site } from "@/content/site";
 
-export function Arrow({ direction = "up-right" }: { direction?: "down" | "up" | "up-right" | "right" }) {
+export function Arrow({ direction = "up-right" }: { direction?: "down" | "up" | "up-right" | "right" | "left" }) {
   return (
     <svg viewBox="0 0 24 24" className={`arrow ${direction}`} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3 12h17m-7-7 7 7-7 7" />

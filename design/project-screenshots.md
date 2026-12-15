@@ -8,9 +8,27 @@ the card text-only, as with SuperFit until an iPhone capture is available.
 `npm run build` generates a half-width WebP for each screenshot in
 `out/previews/`. The initial HTML lets the browser choose a preview or the
 original based on the card width and display resolution. Cards request their
-images at low priority and show a small inline preview while they load.
+images at low priority. The export embeds the first frame of each visible
+screenshot in the HTML, up to 512 px wide for landscapes and 164 px for each
+phone in a row of three. Headings, copy and links stay in the page layout.
 Project pages and zoom views use the original. Run
 `node --test scripts/check-site-assets.mjs` after building to check the export.
+
+## Loading preview
+
+The garden uses stills from the actual sand and pond renderers until each
+has painted. To refresh them after changing the artwork, run `npm run build`,
+`npm run render:preview`, then `npm run build` again to copy the new assets into
+the export. The capture script uses an installed Chrome with WebGL and reads
+the export from disk. It writes the day and night layers for desktop and
+mobile to `public/garden/preview/` and full-page references to
+`build/loading-preview/`. Card and text changes appear on the next build
+without recapturing the background.
+
+The pond still follows the live parallax rate once the bank leaves the
+screen. Reduced motion keeps the water aligned with the cards. Run
+`node --test scripts/check-loading-preview.mjs` after building to exercise
+both settings with scripts and lakebed downloads delayed in Chrome.
 
 ## Capture sources
 
