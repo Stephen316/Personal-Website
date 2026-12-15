@@ -81,7 +81,7 @@ export function GardenName() {
         <div className="garden-pan" ref={layer} aria-hidden="true" inert>
           <AboutView />
         </div>,
-        document.body,
+        document.getElementById("garden")!,
       )}
     </>
   );

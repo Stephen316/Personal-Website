@@ -86,8 +86,10 @@ export function Scene() {
         <canvas ref={sand} className="sand-grain absolute inset-0 h-full w-full" />
         <div className="blue-hour">
           <canvas ref={night} className="absolute inset-0 h-full w-full" />
+          <div className="light-pool mix-blend-plus-lighter">
+            <canvas className="lamp-spill absolute left-1/2 top-1/2 -translate-1/2" width={0} height={0} />
+          </div>
         </div>
-        <div className="light-pool" />
         <canvas ref={stones} className="garden-stones absolute inset-0 h-full w-full" />
         <Blossoms />
       </div>
@@ -115,6 +117,7 @@ function ShoreImage({ suffix, className }: { suffix: string; className: string }
       alt=""
       draggable={false}
       decoding="async"
+      onLoad={(event) => { event.currentTarget.dataset.loaded = ""; }}
       className={`absolute inset-0 size-full max-w-none ${className}`}
     />
   );

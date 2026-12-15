@@ -83,15 +83,14 @@
    the lantern needs a wider falloff as the camera passes over it. */
 .about-sand {
   --overlap: clamp(115px, 22dvh, 260px);
-  --join: calc(100% - var(--overlap));
   z-index: -1;
   isolation: isolate;
   bottom: calc(-1 * var(--overlap));
-  mask-image:
-    radial-gradient(ellipse 75% var(--overlap) at 84% var(--join),
-      black 14%, #000e 32%, #0006 62%, transparent 98%),
-    linear-gradient(black var(--join), #000d calc(100% - .84 * var(--overlap)),
-      #0003 calc(100% - .54 * var(--overlap)), transparent calc(100% - .36 * var(--overlap)));
+}
+/* The standing page clips the overlap. Only the moving camera needs to
+   blend it. Both fades come from scripts/render-about-masks.mjs. */
+.garden-pan .about-sand {
+  mask: url(/garden/sand-join.webp) center bottom / 100% max(100%, 8 * var(--overlap)) no-repeat;
 }
 .about-surface { bottom: var(--overlap); }
 /* The new rows span half a sand bed. Below them, repeat the original
@@ -107,10 +106,12 @@
     var(--canopy) 0 var(--north) / 100% var(--sand-height) no-repeat;
   mix-blend-mode: multiply;
 }
+/* Keep the incoming sand below the cherry bough and lantern. */
 .garden-pan {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100dvh;
+  z-index: 3;
   overflow: hidden;
   pointer-events: none;
 }
@@ -127,13 +128,13 @@
   content: "";
   background: var(--canopy) center / 100% 106% no-repeat;
   transform: scaleX(-1);
-  mask-image: linear-gradient(black 19%, transparent 55%);
+  mask: url(/garden/canopy-fade.webp) center / 100% 100% no-repeat;
   mix-blend-mode: multiply;
 }
 .about-stone { position: absolute; }
 /* Centre the two layers independently so the grooves blend with the quartz
    below the stone and its contact shadow. */
-.about-rock::before, .about-stone::after {
+.about-stone canvas, .about-stone::before, .about-stone::after {
   content: "";
   position: absolute;
   inset: 0 auto auto 0;
@@ -158,49 +159,34 @@
   --shadow: url(/stones/stone-2-receiver.webp);
   --relief: url(/stones/stone-2-relief.webp);
 }
-/* Seven furrows from scripts/render-about-rake.mjs, one row per exposure. */
+/* Use the baked passes only until the live outline has been measured. */
+.about-stone canvas { max-width: none; }
+.about-stone:has(canvas[width])::before {
+  content: none;
+  background-image: none;
+}
+.about-stone::before {
+  background: var(--rake) center top / 100% 200% no-repeat;
+}
 .about-rock::before {
+  --rake: url(/stones/stone-2-rake.webp);
   width: 216%;
   aspect-ratio: 27 / 22;
-  background: url(/stones/stone-2-rake.webp) center top / 100% 200% no-repeat;
-  mix-blend-mode: hard-light;
-  opacity: .5;
-  mask-image: radial-gradient(ellipse closest-side, black 80%, transparent);
 }
 .about-pebble {
-  left: 50%;
-  top: 50%;
+  left: 11%;
+  top: 82%;
   width: clamp(55px, 5vw, 100px);
   aspect-ratio: 280 / 291;
   --rock: url(/garden/pebble.webp);
   --shadow: url(/garden/pebble-receiver.webp);
   --relief: url(/garden/pebble-relief.webp);
 }
-.sand-rings {
-  --pitch: 14.04px;
-  position: absolute;
-  translate: -50% -50%;
-  left: 11%;
-  top: 82%;
-  width: clamp(280px, 30vw, 470px);
+.about-pebble::before {
+  --rake: url(/garden/pebble-rake.webp);
+  width: 450%;
   aspect-ratio: 1;
 }
-/* The sun catches opposite walls of the same furrow as it rounds a bend. */
-.sand-rings::before, .sand-rings::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  --near: #67463417;
-  --far: #ffffefa8;
-  background: repeating-radial-gradient(circle closest-side,
-    var(--near) 0, transparent calc(.27 * var(--pitch)),
-    var(--far) calc(.51 * var(--pitch)), transparent calc(.74 * var(--pitch)),
-    var(--near) var(--pitch));
-  mask-image: radial-gradient(circle closest-side, transparent 18%, black 31%, black 64%, transparent 94%),
-    linear-gradient(150deg, transparent 44%, black 74%);
-  mask-composite: intersect;
-}
-.sand-rings::after { transform: rotate(180deg); --near: #ffffefa8; --far: #67463417; }
 [data-night] .about-bio { color: #f0eee3; }
 [data-night] .about-sand { --overlap: clamp(180px, 35dvh, 480px); }
 [data-night] .about-quartz { filter: none; background: #001f45; }
@@ -211,10 +197,10 @@
 }
 [data-night] .about-stone::after { background-position: center, bottom, bottom; }
 [data-night] .about-rock { --rock: url(/stones/stone-2-moon.webp); }
-[data-night] .about-rock::before { background-position: center bottom; opacity: .32; }
+[data-night] .about-stone::before { background-position: center bottom; }
 [data-night] .about-pebble { --rock: url(/garden/pebble-moon.webp); }
+[data-night] .about-pebble::after { filter: brightness(1.45); }
 [data-night] .about-sand .petal { filter: brightness(.64) hue-rotate(-18deg) drop-shadow(1px 2px 1.2px #0a162b99); }
-[data-night] .sand-rings::before, [data-night] .sand-rings::after { opacity: .16; }
 @media (width < 760px) {
   .about-page { padding-top: max(60px, 10dvh); }
   .about-profile { width: min(81vw, 420px); }
@@ -226,8 +212,7 @@
   .back-to-garden { margin-top: 28px; font-size: 13px; }
   .back-to-garden span { width: 36px; height: 36px; }
   .about-rock { left: 83%; top: 10%; width: min(26vw, 126px); }
-  .sand-rings { --pitch: 10px; width: min(65vw, 280px); left: 7%; top: 95%; }
-  .about-pebble { width: min(13vw, 56px); }
+  .about-pebble { width: min(10vw, 56px); left: 10%; top: 94%; }
   .about-surface > .petal { scale: .68; }
   .about-surface > .petal:not(:nth-child(5), :nth-child(6)) { display: none; }
   .about-sand::after { opacity: .72; }

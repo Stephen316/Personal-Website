@@ -8,12 +8,17 @@ export function gardenHeight(w: number, vh: number) {
 }
 
 export function sandHeight(w: number, vh: number) {
-  // Keep the taller raked bank below the controls on wide screens.
-  return Math.round(gardenHeight(w, vh) + Math.max(vh * 0.3, w * 0.24 + vh * 0.07));
+  // The highest pebbles rise 15% of the visible bank width above its base.
+  const bank = Math.max(w, Math.min(vh, 600));
+  return Math.round(gardenHeight(w, vh) + bank * 0.15 + grooveDepth(w / DESIGN_W) + shoreInset(w, vh));
 }
 
 const DESIGN_W = 1440;
 const BEND = 63;
+
+const grooveDepth = (pageScale: number) => Math.max(32, 46 * pageScale);
+const shoreInset = (w: number, vh: number) =>
+  Math.max(BEND * w / DESIGN_W, Math.min(vh * 0.07, 70)) * 1.15;
 
 // Zoom the dry and submerged bank together. On phones use up to 600 px
 // of the longer side, so the stones stay legible in portrait and clear
@@ -21,13 +26,13 @@ const BEND = 63;
 export function shoreFrame(w: number, vh: number, width = 1.6 * Math.max(w, Math.min(vh, 600))) {
   const scale = width / DESIGN_W;
   const pageScale = w / DESIGN_W;
-  const base = sandHeight(w, vh) - Math.max(BEND * pageScale, Math.min(vh * 0.07, 70)) * 1.15;
+  const base = sandHeight(w, vh) - shoreInset(w, vh);
   return { pageScale, left: (w - width) / 2, width, scale, base, amp: BEND * scale };
 }
 
 export type ShoreFrame = ReturnType<typeof shoreFrame>;
-// Blender, mask generation and the koi profile use the entire 14.4 m bank.
-export const SOURCE_SHORE = shoreFrame(DESIGN_W, 900, DESIGN_W);
+// Keep the original 1309 px sand height for Blender, masks and the koi profile.
+export const SOURCE_SHORE = { ...shoreFrame(DESIGN_W, 900, DESIGN_W), base: 1309 - BEND * 1.15 };
 
 export function shoreAt(x: number, { left, width, base, amp }: ShoreFrame) {
   const u = (x - left) / width;
@@ -120,5 +125,5 @@ export function groovesTop(x: number, frame: ShoreFrame) {
     total += weight;
   }
   // Keep the number of rake grooves independent of the pebble zoom.
-  return top + (sum / total) * scale - Math.max(32, 46 * frame.pageScale);
+  return top + (sum / total) * scale - grooveDepth(frame.pageScale);
 }

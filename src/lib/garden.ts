@@ -1,7 +1,8 @@
 import { gardenHeight, groovesTop, placePiece, shoreAt, WEB_BANK, type ShoreFrame } from "./shoreline";
 import { isNight, scheduleGarden } from "./gardenAssets";
+import { LanternSwing, swingLights } from "./lanternSwing";
 import { Rake } from "./rake";
-import { createSandLamp, drawReceiver, drawStone, grainTile, PITCH, Sand, stoneBox, type SandLamp, type SandTile, type Stone } from "./sand";
+import { boulderRadius, createSandLamp, drawReceiver, drawStone, grainTile, rakePitch, Sand, stoneBox, type SandLamp, type SandTile, type Stone } from "./sand";
 
 export const SAND = { r: 224, g: 215, b: 196 }; // mean of the scanned quartz tile
 export const RESET_SAND = "garden:reset";
@@ -17,7 +18,7 @@ const STONE_IMAGES = [
 // tucked against the sunny boulder. On phones the group sits below the name.
 function layoutStones(w: number, vh: number): (Stone & { img: number })[] {
   const narrow = w < 760;
-  const r = narrow ? Math.min(w * 0.14, vh * 0.082) : Math.min(w * 0.092, vh * 0.145);
+  const r = boulderRadius(w, vh);
   const x = w * (narrow ? 0.61 : 0.744);
   const y = vh * (narrow ? 0.708 : 0.524);
   const at = (dx: number, dy: number, radius: number, img: number) => ({
@@ -71,11 +72,14 @@ export function startGarden(
   const pool = sandCanvas.parentElement!.querySelector<HTMLElement>(".light-pool");
   const stoneCtx = stoneCanvas.getContext("2d");
   if (!sandCtx || !nightCtx || !stoneCtx || !pool) return () => {};
+  const garden = sandCanvas.closest<HTMLElement>(".garden")!;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
   let sand: Sand;
   let rake: Rake;
   let img: ImageData;
   let lamp: SandLamp | undefined;
+  let swing: LanternSwing | undefined;
   let stones: ReturnType<typeof layoutStones> = [];
   let tile = grainTile(SAND);
 
@@ -149,13 +153,14 @@ export function startGarden(
       // an amber-facing slope. The live sand handles the long cast shadow.
       const skyOnly = narrow.matches || s.img !== 0;
       const rise = relief[s.img];
-      if (ready(rise)) drawReceiver(stoneCtx, s, rise, mix, skyOnly);
+      if (ready(rise)) drawReceiver(stoneCtx, s, rise, mix, skyOnly, swing?.away);
       const shadow = receivers[s.img];
-      if (ready(shadow)) drawReceiver(stoneCtx, s, shadow, mix, skyOnly);
+      if (ready(shadow)) drawReceiver(stoneCtx, s, shadow, mix, skyOnly, swing?.away);
     }
     for (const s of stones) {
       const photo = silhouette(s.img);
-      if (ready(photo)) drawStone(stoneCtx, s, photo, nightRock(s.img), mix);
+      const moving = s.img === 0 && !narrow.matches ? swing?.rock : undefined;
+      if (ready(photo)) drawStone(stoneCtx, s, photo, moving ?? nightRock(s.img), mix);
     }
   };
   let stoneFrame = 0;
@@ -177,7 +182,7 @@ export function startGarden(
 
   const arrange = () => {
     const vh = gardenHeight(sand.w, innerHeight);
-    const pitch = sand.w < 760 ? 10 : PITCH;
+    const pitch = rakePitch(sand.w);
     sand.rakeGarden(stones, pitch, vh);
     const frame = shore.frame();
     sand.rakeShore(x => groovesTop(x, frame), x => shoreAt(x, frame), pitch);
@@ -214,11 +219,22 @@ export function startGarden(
     const bed = sandCanvas.parentElement!.getBoundingClientRect();
     const glow = pool.getBoundingClientRect();
     const atlas = elevations.complete && elevations.naturalWidth ? readTile(elevations) : null;
-    return createSandLamp({
+    const source = createSandLamp({
       x: (glow.left + glow.width / 2 - bed.left) * sand.w / bed.width,
       y: (glow.top + glow.height / 2 - bed.top) * sand.h / bed.height,
       height: (124 / 940) * glow.width * sand.w / bed.width,
     }, stones, atlas);
+    if (!reduced.matches) {
+      swing ??= new LanternSwing(garden);
+      swing.prepare(source, atlas, sand.w, sand.h, !narrow.matches);
+      swingLights.set(garden, followLamp);
+    }
+    return source;
+  };
+  const followLamp = (progress: number, pin: number, shift: number) => {
+    if (!swing || !lamp) return;
+    const photo = narrow.matches ? undefined : nightPhotos[0];
+    if (swing.paint(lamp, progress, pin, shift, photo, moonPhotos[0])) drawStones();
   };
 
   // Keep the second bitmap only during a fade. Reuse the same ImageData
@@ -226,6 +242,12 @@ export function startGarden(
   const paintSand = () => {
     const day = mix < 1 || target === 0;
     const night = mix > 0 || target === 1;
+    if ((!night || reduced.matches) && swing) {
+      swing.stop();
+      swingLights.delete(garden);
+      swing = undefined;
+      lamp = undefined;
+    }
     const relight = night && !lamp;
     if (relight) lamp = measureLamp();
     const dirty = sand.takeDirty(night);
@@ -242,7 +264,7 @@ export function startGarden(
       }
       const region = resize || (light && relight) ? { x: 0, y: 0, w: sand.w, h: sand.h } : dirty;
       if (!region) return;
-      sand.shade(img, region, light);
+      sand.shade(img, region, light, light ? swing?.moon : undefined);
       ctx.putImageData(img, 0, 0, region.x, region.y, region.w, region.h);
     };
     paintLayer(sandCtx, day);
@@ -254,7 +276,7 @@ export function startGarden(
     lamp = undefined;
     stoneCanvas.width = w * dpr;
     stoneCanvas.height = h * dpr;
-    const pitch = w < 760 ? 10 : PITCH;
+    const pitch = rakePitch(w);
     sand = new Sand(w, h, tile, pitch);
     rake = new Rake(sand, TINES, pitch);
     img = sandCtx.createImageData(w, h);
@@ -282,9 +304,8 @@ export function startGarden(
     if (sand.isDirty && !raf) raf = requestAnimationFrame(paint);
   };
 
-  const garden = sandCanvas.closest<HTMLElement>(".garden");
-  const rakeButton = garden?.querySelector(".rake");
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const rakeButton = garden.querySelector(".rake");
+  reduced.addEventListener("change", onElevations);
   let lightingFrame = 0;
   const lighting = new MutationObserver(() => {
     const to = Number(isNight());
@@ -429,6 +450,9 @@ export function startGarden(
 
   return () => {
     loading.stop();
+    swingLights.delete(garden);
+    swing?.stop();
+    reduced.removeEventListener("change", onElevations);
     lighting.disconnect();
     cancelAnimationFrame(stoneFrame);
     cancelAnimationFrame(lightingFrame);

@@ -3,6 +3,7 @@ import { site } from "@/content/site";
 import { Arrow } from "./SiteFrame";
 import { Signature } from "./Signature";
 import { BackToGarden } from "./BackToGarden";
+import { AboutStone } from "./AboutStone";
 import "./AboutView.css";
 
 // The same composition fills the camera at the end of the pan and on /about.
@@ -32,10 +33,8 @@ function AboutSand() {
     <div className="about-sand" aria-hidden="true">
       <div className="about-quartz" />
       <div className="about-surface">
-        <div className="about-stone about-rock" />
-        <div className="sand-rings">
-          <div className="about-stone about-pebble" />
-        </div>
+        <AboutStone kind="rock" />
+        <AboutStone kind="pebble" />
         {[
           [11, 23, 1, 21, 43], [18, 19, 3, 14, -25], [16, 8, 2, 13, 30],
           [76, 15, 0, 17, -34], [91, 28, 3, 21, 35], [88, 30, 2, 13, 150],

@@ -16,14 +16,33 @@ function createWater(host: HTMLElement, garden: boolean) {
   host.append(layer);
   const view: PondView = { fixed: !garden, top: 0 };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let stopped = false;
+  const loading = new AbortController();
   let dispose: (() => void) | undefined;
+  let parked: MutationObserver | undefined;
+  // The garden is inert during the About pan, then its viewport is inert
+  // on About. Keep cold WebGL setup out of both, even if the import lands
+  // mid-swing. Reattaching this layer on a project also calls wake.
+  const defer = () => {
+    const hidden = layer.closest("[inert]");
+    if (!hidden) return false;
+    const resume = () => {
+      parked?.disconnect();
+      delete view.wake;
+      void start();
+    };
+    view.wake = resume;
+    parked = new MutationObserver(resume);
+    parked.observe(hidden, { attributeFilter: ["inert"] });
+    return true;
+  };
   // Keep the shaders and school out of the opening garden bundle. A route
   // change can move this layer, or retire it, while the module is in flight.
   const start = async () => {
+    if (defer()) return;
     const renderer = await import("@/lib/pond").catch(() => null);
-    if (stopped) return;
-    dispose = renderer?.startPond(canvas, garden, reduced ? "still" : garden ? "full" : "calm", view);
+    if (loading.signal.aborted || defer()) return;
+    dispose = await renderer?.startPond(canvas, garden, reduced ? "still" : garden ? "full" : "calm", view, loading.signal);
+    if (loading.signal.aborted) return dispose?.();
     if (dispose || !garden) return;
 
     // Keep the submerged stones if the module or WebGL is unavailable.
@@ -38,7 +57,8 @@ function createWater(host: HTMLElement, garden: boolean) {
   };
   void start();
   const stop = () => {
-    stopped = true;
+    loading.abort();
+    parked?.disconnect();
     dispose?.();
   };
   return { layer, view, stop, hasShore: garden };
@@ -124,5 +144,5 @@ export function PondBackdrop({ garden = false, ready = true }: { garden?: boolea
   }, [garden, ready]);
 
   const position = garden ? "pond-floor absolute" : "fixed";
-  return <div ref={box} aria-hidden="true" className={`${position} pointer-events-none inset-0 -z-20 overflow-hidden bg-water`} />;
+  return <div ref={box} aria-hidden="true" className={`pond-backdrop ${position} pointer-events-none inset-0 -z-20 overflow-hidden bg-water`} />;
 }

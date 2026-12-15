@@ -6,9 +6,8 @@ import { shoreAt, shoreFrame, SOURCE_SHORE } from "./shoreline";
 
 // The pond is a canvas that is part of the page: absolutely positioned from
 // just above the shoreline to the bottom of the document, so the browser
-// scrolls it exactly like the sand and the content, with no lag. Each frame
-// only a band around the screen is re-rendered (scissored; the drawing buffer
-// is preserved), so the cost stays at roughly one screen of pixels.
+// scrolls it exactly like the sand and the content, with no lag. Fill the
+// preserved drawing buffer once, then animate just the band around the screen.
 //
 // GL passes, cheapest first:
 //   1. bake (once): a tileable four-channel noise texture. Every static or
@@ -680,7 +679,13 @@ const MAX_CANVAS = 8192;
 // The garden follows the scroll. A project pins the last rendered band
 // so its own scroll position never moves the water underneath the card.
 export type PondView = { fixed: boolean; top: number; wake?: () => void };
-export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Motion, view: PondView = { fixed: false, top: 0 }) {
+export async function startPond(
+  canvas: HTMLCanvasElement,
+  edge: boolean,
+  motion: Motion,
+  view: PondView = { fixed: false, top: 0 },
+  signal?: AbortSignal,
+) {
   let shore = NO_SHORE;
   trackPointer();
   const gl = canvas.getContext("webgl", {
@@ -691,32 +696,37 @@ export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Moti
     preserveDrawingBuffer: true,
     powerPreference: "high-performance",
   });
-  const bake = gl && program(gl, BAKE);
-  const composite = gl && program(gl, COMPOSITE);
+  if (!gl) return;
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  const link = (fs: string, vs = VERT) => program(gl, fs, vs, parallel, signal);
+  const vertexTextures = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 2;
+  const simFormat = vertexTextures && motion === "full" ? floatFormat(gl) : null;
+  const causticHalf = vertexTextures ? halfFloat(gl) : null;
+
+  // Submit the passes together. Waiting for each link in turn can hold up
+  // the first scroll for hundreds of milliseconds on a cold shader cache.
+  const [bake, composite, meshProg, fieldProg, simStep, simSlope, koi, koiLayer, bloomExtract, bloomBlur, bloomFinal] =
+    await Promise.all([
+      link(BAKE), link(COMPOSITE),
+      vertexTextures ? link(CAUSTIC_FRAG, CAUSTIC_VERT) : null,
+      vertexTextures ? link(FIELD_FRAG, FIELD_VERT) : null,
+      simFormat && link(SIM_STEP), simFormat && link(SIM_SLOPE),
+      link(KOI_FRAG, KOI_VERT), link(KOI_LAYER),
+      link(BLOOM_EXTRACT), link(BLOOM_BLUR), link(BLOOM_FINAL),
+    ]);
+  if (signal?.aborted || !bake || !composite || !koi || !koiLayer) return;
   // The caustic mesh reads the noise and the ripples in its vertex shader.
   // It and the field pass share the wind waves; each needs the other.
-  const meshProg = gl && gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 2 ? program(gl, CAUSTIC_FRAG, CAUSTIC_VERT) : null;
-  const fieldProg = gl && meshProg ? program(gl, FIELD_FRAG, FIELD_VERT) : null;
   const mesh = fieldProg ? meshProg : null;
   const field = mesh ? fieldProg : null;
-  const caustics = gl && !mesh ? program(gl, CAUSTICS) : null;
-  if (!gl || !bake || !composite || (!mesh && !caustics)) return;
-  const simFormat = mesh && motion === "full" ? floatFormat(gl) : null;
-  const simStep = simFormat && program(gl, SIM_STEP);
-  const simSlope = simFormat && program(gl, SIM_SLOPE);
-  const sim = simFormat && simStep && simSlope ? { format: simFormat, step: simStep, slope: simSlope } : null;
+  const caustics = mesh ? null : await link(CAUSTICS);
+  if (signal?.aborted || (!mesh && !caustics)) return;
+  const sim = mesh && simFormat && simStep && simSlope ? { format: simFormat, step: simStep, slope: simSlope } : null;
   // Focused light runs to ~6x open water, more where folds overlap; a half-float target holds it
   // linearly (and blends), an 8-bit one only in 1/16 steps.
-  const causticHalf = mesh ? halfFloat(gl) : null;
   const causticStore = causticHalf ? 1 : 1 / 16;
 
-  const koi = program(gl, KOI_FRAG, KOI_VERT);
-  const koiLayer = program(gl, KOI_LAYER);
-  if (!koi || !koiLayer) return;
   // Without these the composite draws straight onto the page, unbloomed.
-  const bloomExtract = program(gl, BLOOM_EXTRACT);
-  const bloomBlur = program(gl, BLOOM_BLUR);
-  const bloomFinal = program(gl, BLOOM_FINAL);
   const bloom = bloomExtract && bloomBlur && bloomFinal ? { extract: bloomExtract, blur: bloomBlur, final: bloomFinal } : null;
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -1018,8 +1028,12 @@ export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Moti
   let bandH = 1; // band buffers' height, page px
   let cw = 1;
   let ch = 1;
+  let needsLayout = true;
+  let fillPond = true;
 
   const layout = () => {
+    needsLayout = false;
+    fillPond = true;
     vw = edge ? canvas.clientWidth || innerWidth : innerWidth;
     vh = innerHeight;
     if (edge) {
@@ -1047,11 +1061,7 @@ export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Moti
     while (pondH * scale > MAX_CANVAS || vw * scale > MAX_CANVAS) scale *= 0.9;
     canvas.width = Math.round(vw * scale);
     canvas.height = Math.round(pondH * scale);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.clearColor(0.04, 0.4, 0.42, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-
-    bandH = Math.min(pondH, Math.round(vh * (1 + 2 * MARGIN)));
+    bandH = Math.max(1, Math.min(pondH, Math.round(vh * (1 + 2 * MARGIN))));
     if (fishFb) gl.deleteFramebuffer(fishFb);
     fishFb = renderTarget(fishTex, vw, bandH);
     cw = Math.max(1, Math.round(vw * CAUSTIC_SCALE * quality));
@@ -1138,17 +1148,16 @@ export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Moti
   const onResize = () => {
     clearTimeout(relayout);
     relayout = window.setTimeout(() => {
-      layout();
+      needsLayout = true;
       seeded = false;
-      wake(); // layout clears the canvas; redraw it even while paused
+      wake(); // Resize and repaint together, even while paused.
     }, 120);
   };
-  layout();
   addEventListener("resize", onResize);
   // Ignore the initial observation when layout already sized every buffer.
   // Fonts and cards can still move the bottom of the garden afterwards.
   const ro = new ResizeObserver(([entry]) => {
-    if (!view.fixed && Math.round(entry.contentRect.height) !== top0 + pondH) onResize();
+    if (!needsLayout && !view.fixed && Math.round(entry.contentRect.height) !== top0 + pondH) onResize();
   });
   ro.observe(document.body);
 
@@ -1163,22 +1172,17 @@ export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Moti
   let slow = 0;
   let fishShown = true;
   const frame = (now: number) => {
-    const live = motion !== "still" && looking();
-    const fade = motion === "still" ? 1 : Math.min(1, Math.max(0, (now - duskStart) / 900));
-    dusk = duskFrom + (duskTo - duskFrom) * fade * fade * (3 - 2 * fade);
     raf = 0;
-    const dt = live ? Math.min(0.05, (now - last) / 1000) : 0;
-    last = now;
+    if (needsLayout) layout();
     if (!view.fixed && edge) view.top = Math.max(0, scrollY);
     const top = view.top;
     if (view.fixed && (top < top0 || top + vh > top0 + pondH)) layout();
-    const waterline = view.fixed ? NO_SHORE : shore;
-
-    // The band this frame: the screen plus a margin, clipped to the pond.
-    const bandTop = Math.max(top0, Math.min(top0 + pondH - bandH, top - vh * MARGIN));
-    const visTop = Math.max(top0, top);
-    const visBottom = Math.min(top0 + pondH, top + vh);
-    if (visBottom <= visTop) return;
+    const inView = top + vh > top0 && top < top0 + pondH;
+    const live = inView && motion !== "still" && looking();
+    const fade = !inView || motion === "still" ? 1 : Math.min(1, Math.max(0, (now - duskStart) / 900));
+    dusk = duskFrom + (duskTo - duskFrom) * fade * fade * (3 - 2 * fade);
+    const dt = live ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now;
     if (live || fade < 1) raf = requestAnimationFrame(frame);
 
     // Dynamic resolution: a sustained run of long frames steps the scale down.
@@ -1190,6 +1194,8 @@ export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Moti
       layout();
     }
 
+    // The band this frame: the screen plus a margin, clipped to the pond.
+    const bandTop = Math.max(top0, Math.min(top0 + pondH - bandH, top - vh * MARGIN));
     clock += dt;
     const t = motion === "still" ? 12 : clock;
     if (!seeded) {
@@ -1315,6 +1321,23 @@ export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Moti
       }
     }
     gl.bindTexture(gl.TEXTURE_2D, sim ? slopeTex : null);
+
+    // A scroll can expose distant rows before the next animation frame.
+    // Reuse the same band buffers to paint the rest of a fresh canvas once.
+    // Draw the live band last so only it has fish and the simulation steps once.
+    if (fillPond) {
+      for (let y = top0; y < bandTop; y += bandH) paintBand(y, t);
+      for (let y = top0 + pondH - bandH; y > bandTop; y -= bandH) paintBand(y, t);
+    }
+    paintBand(bandTop, t, visible ? b : undefined);
+    if (fillPond) canvas.dataset.painted = "";
+    fillPond = false;
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+  };
+
+  const paintBand = (bandTop: number, t: number, fish?: ReturnType<typeof schoolBounds>) => {
+    const waterline = view.fixed ? NO_SHORE : shore;
     const simGain = sim ? SIM_GAIN : 0;
     const simY = sim ? simTop : 0;
     const simAlpha = sim ? simAcc * SIM_HZ : 0;
@@ -1460,15 +1483,12 @@ export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Moti
     // 6. The koi and their shadows over it, sharp, only in a box round the
     // school: padded past the fish for their shadows (SUN plus their blur)
     // and how far the water bends them, and clipped to the band's rows.
-    const kx0 = Math.max(0, Math.floor((b.x0 - KOI_PAD) * scale));
-    const kx1 = Math.min(canvas.width, Math.ceil((b.x1 + KOI_PAD) * scale));
-    const ky0 = Math.max(rowTop, Math.floor((b.y0 - KOI_PAD - top0) * scale));
-    const ky1 = Math.min(rowBottom, Math.ceil((b.y1 + KOI_PAD - top0) * scale));
-    if (!visible || kx1 <= kx0 || ky1 <= ky0) {
-      gl.activeTexture(gl.TEXTURE3);
-      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-      return;
-    }
+    if (!fish) return;
+    const kx0 = Math.max(0, Math.floor((fish.x0 - KOI_PAD) * scale));
+    const kx1 = Math.min(canvas.width, Math.ceil((fish.x1 + KOI_PAD) * scale));
+    const ky0 = Math.max(rowTop, Math.floor((fish.y0 - KOI_PAD - top0) * scale));
+    const ky1 = Math.min(rowBottom, Math.ceil((fish.y1 + KOI_PAD - top0) * scale));
+    if (kx1 <= kx0 || ky1 <= ky0) return;
     bindProgram(koiLayer);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -1488,18 +1508,18 @@ export function startPond(canvas: HTMLCanvasElement, edge: boolean, motion: Moti
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.BLEND);
-    gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
   };
   // Starts the loop again, or, while paused, draws one frozen frame. A
   // declaration, so the atlas loader above can call it once it's loaded.
   function wake() {
-    if (stopped || raf || (!view.fixed && edge && scrollY + vh <= top0)) return;
+    if (stopped || raf) return;
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }
   const onScroll = () => {
-    if (!view.fixed) wake();
+    // Let incoming artwork update the first band even before it is visible.
+    // Ordinary scrolling above the water still costs no animation frames.
+    if (!view.fixed && scrollY + vh > top0) wake();
   };
   view.wake = wake;
   wake();
@@ -1553,16 +1573,12 @@ function floatFormat(gl: WebGLRenderingContext) {
   return halfFloat(gl);
 }
 
-function program(gl: WebGLRenderingContext, fs: string, vs = VERT) {
+async function program(gl: WebGLRenderingContext, fs: string, vs: string, parallel: KHR_parallel_shader_compile | null, signal?: AbortSignal) {
   const compile = (type: number, src: string) => {
     const s = gl.createShader(type);
     if (!s) return null;
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      console.error(gl.getShaderInfoLog(s));
-      return null;
-    }
     return s;
   };
   const v = compile(gl.VERTEX_SHADER, vs);
@@ -1574,5 +1590,12 @@ function program(gl: WebGLRenderingContext, fs: string, vs = VERT) {
   // All full-screen passes share the same quad and vertex attribute.
   if (vs === VERT) gl.bindAttribLocation(p, QUAD_POSITION, "aPos");
   gl.linkProgram(p);
-  return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
+  // LINK_STATUS (and even COMPILE_STATUS) can force a synchronous GPU wait.
+  while (parallel && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) {
+    if (signal?.aborted || gl.isContextLost()) return null;
+    await new Promise(requestAnimationFrame);
+  }
+  if (gl.getProgramParameter(p, gl.LINK_STATUS)) return p;
+  console.error(gl.getShaderInfoLog(v), gl.getShaderInfoLog(f), gl.getProgramInfoLog(p));
+  return null;
 }

@@ -1,7 +1,7 @@
 /* Keep the same width when the short bio replaces the long garden. Clip
    the moving garden without changing the document's scroll range. */
 html:has(.garden-viewport, .about-page) { scrollbar-gutter: stable; }
-html:has(.garden-pan) { overflow: hidden; overscroll-behavior: none; }
+html:has(.garden-pan) { overflow: hidden; overflow-anchor: none; overscroll-behavior: none; }
 .garden-viewport { overflow: clip; }
 .garden-viewport[inert] {
   position: fixed;
@@ -10,12 +10,47 @@ html:has(.garden-pan) { overflow: hidden; overscroll-behavior: none; }
 }
 .garden-viewport[inert] * { animation-play-state: paused; }
 
+/* Match shoreFrame and the 960 × 272 bank crop before Scene measures the
+   page. The small exposure bridges the gap until the responsive one decodes. */
+.garden {
+  --shore-unit: calc(max(100cqw, min(100dvh, 600px)) / 900);
+  --shore-base: calc(var(--sand-height) - var(--shore-inset));
+}
+.garden-bank {
+  left: calc(50% - 480 * var(--shore-unit));
+  top: calc(var(--shore-base) - 187.55 * var(--shore-unit));
+  width: calc(960 * var(--shore-unit));
+  aspect-ratio: 960 / 272;
+}
+.garden-bank img:not([data-loaded]) { visibility: hidden; }
+:root:not([data-night]) .garden-bank .exposures:not(:has(.sunlit[data-loaded])) {
+  background-image: url(/shore/bank-309.webp);
+}
+[data-night] .garden-bank .exposures:not(:has(.moonlit[data-loaded])) {
+  background-image: url(/shore/bank-night-309.webp);
+}
+.garden-sand .sand-grain:not([width]) { background: url(/sand.webp); }
+.blue-hour > canvas:not([width]) {
+  background: #5c7797 url(/sand.webp);
+  background-blend-mode: multiply;
+}
+.garden-sand {
+  clip-path: polygon(0 0, 100% 0,
+    calc(50% + 450 * var(--shore-unit)) calc(var(--shore-base) + 2 * var(--shore-unit)),
+    calc(50% + 225 * var(--shore-unit)) calc(var(--shore-base) - 49 * var(--shore-unit)),
+    calc(50% + 75 * var(--shore-unit)) calc(var(--shore-base) - 59 * var(--shore-unit)),
+    calc(50% - 75 * var(--shore-unit)) calc(var(--shore-base) - 45 * var(--shore-unit)),
+    calc(50% - 450 * var(--shore-unit)) calc(var(--shore-base) + 24 * var(--shore-unit)));
+}
+
 /* During the pan the lantern swings away. Shade just the six airborne
    petals instead of recomputing the full-screen light map as they move. */
 [data-night] .garden[inert] .falling-petals {
   filter: none;
   transition: none;
 }
-[data-night] .garden[inert] .fall .petal {
-  filter: brightness(.55) hue-rotate(-18deg) drop-shadow(1px 2px 1.2px #0a162b99);
+/* Keep the petal's existing shadow. Apply the tint to its moving parent
+   so the first swing doesn't need a new shadow and colour filter together. */
+[data-night] .garden[inert] .fall {
+  filter: brightness(.55) hue-rotate(-18deg);
 }

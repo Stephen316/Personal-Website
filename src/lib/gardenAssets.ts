@@ -25,9 +25,10 @@ function loadBank(bank: HTMLElement, night: boolean) {
 // The daytime branch is also the faint reflected canopy at night.
 function oppositeArtwork(night: boolean) {
   const canopy = matchMedia("(max-aspect-ratio: 4/5)").matches ? "canopy-portrait" : "canopy";
+  const cherry = matchMedia("(width < 760px)").matches ? "cherry-mobile" : "cherry";
   const names = night
-    ? ["lantern-night", "beam-night", "cherry-night"]
-    : ["lantern", "beam", "lantern-lighting", "beam-shadow", "cherry-shadow", canopy];
+    ? ["lantern-night", "beam-night", `${cherry}-night`]
+    : ["lantern", "beam", "lantern-lighting", "beam-shadow", `${cherry}-shadow`, canopy];
   return names.map((name) => {
     const image = new Image();
     image.src = `/garden/${name}.webp`;
@@ -47,15 +48,14 @@ export function scheduleGarden(
   const controller = new AbortController();
   const options = { signal: controller.signal, passive: true };
   let frame = 0;
-  let started = false;
   let warming: Promise<void> | undefined;
+  // The bank is just below the fold. Fetch the active exposure as soon as
+  // its responsive size is known, independently of the WebGL startup.
+  loadBank(bank, isNight());
   const start = () => {
-    if (started || controller.signal.aborted) return;
-    started = true;
+    if (controller.signal.aborted) return;
     controller.abort();
     cancelAnimationFrame(frame);
-    loadBank(bank, isNight());
-    if (warming) loadBank(bank, !isNight());
     startWater();
   };
 
@@ -79,10 +79,8 @@ export function scheduleGarden(
     const night = !isNight();
     const art = [...oppositeArtwork(night), ...loadStones(night)];
     garden.setAttribute("data-both-lights", "");
-    if (started) {
-      const shore = loadBank(bank, night);
-      if (scrollY > 0) art.push(...shore);
-    }
+    const shore = loadBank(bank, night);
+    if (scrollY > 0) art.push(...shore);
     // On a slow connection let the fade begin even if a decoration stalls.
     warming = new Promise<void>((resolve) => {
       const timeout = window.setTimeout(resolve, 300);
@@ -100,7 +98,7 @@ export function scheduleGarden(
       // Daylight can change automatically, without a button press.
       garden.setAttribute("data-both-lights", "");
       loadStones(isNight());
-      if (started) loadBank(bank, isNight());
+      loadBank(bank, isNight());
     },
     stop() {
       controller.abort();

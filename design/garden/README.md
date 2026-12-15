@@ -41,6 +41,14 @@ The sweeps, stone rings, shoreline and fresh strokes share one tine profile. Eac
 
 The quartz tile starts at Blender’s world origin, pixel (720, 450) in the Hero camera. At night, one lookup gives the slope response on uniform quartz. A second lookup adds the colour difference measured on the textured Hero bed at the same flat irradiance. This keeps the falloff of the paper lantern independent of the direction of a rake stroke. The pond keeps its green base and reflections, with a CSS filter dimming the canvas at night.
 
+### Lantern swing
+
+Run `python scripts/blender/render.py --lantern-swing` with FFmpeg on the path to rebuild the [silent MP4](../../public/garden/lantern-swing.mp4). [Cycles](../../scripts/blender/lantern_swing.py) moves the night rig through 26 poses from the [same path as the page](../../src/lib/lantern-swing.json). The left half measures the tilted disk on a uniform receiver. The right half records the boulder. [The encoder](../../scripts/blender/pack_swing.py) checks the decoded colours against the renders in `build/lantern-swing`.
+
+The [garden pan](../../src/lib/gardenPan.ts) moves the paper and the light together for 560 ms. The page reads the eased animation time in both directions. Each gesture starts or reverses the trip, which continues to Home or About after input stops. Daylight and reduced motion skip the clip.
+
+At night the rake saves the moonlit sand under the resting lamp as each stroke changes it. During the swing, [the renderer](../../src/lib/lanternSwing.ts) projects the moving light onto those grains and traces the shadow against the current stone positions. Only the changing reflection covers the original rock texture. Phones keep the stones in moonlight and retain only the ground samples. If the clip is still loading or unavailable, the fitted disk follows the same path and the boulder fades to its moonlit exposure.
+
 ### Daylight
 
 The sun shines from the upper left with a 6.4° spread. Cooler skylight fills the shadows. The page uses the same direction for the rake grooves, with separate shadow passes for the suspended lantern, cherry bough, rocks and bank. The paper transmits more light than the solid arm.
@@ -98,7 +106,11 @@ Run `node scripts/build-shore-variants.cjs` after replacing the bank or shallows
 
 The rake samples movement in page pixels. Slow passes dig deeper, fast passes skim the surface, and pen pressure adjusts the depth. The seven teeth leave displaced sand on either side of the groove. Each tooth lifts independently where it meets an opaque stone or moss patch. The rake uses the same spacing as the initial hero grooves on each layout. Reset restores the authored height field.
 
-At night, the loose blossoms use one shared light map in garden coordinates. Even blue skylight covers the bed and a warm gradient follows the lantern on desktop and phone. Two transparent layers preserve the position of the bough between settled and falling petals. The filter multiplies the petal colours after flutter and rake motion, so a petal changes colour as it moves. The browser rebuilds the map on resize and switches the filters off after the fade back to daylight. Edit the tints in `src/components/Blossoms.tsx` and the lamp position in `src/app/globals.css`.
+The cherry bough and its shadow turn together around a pivot beyond the right edge. Keep them above the two sand beds and below the lantern. The sand blends during the About pan, so placing the bough inside either bed would fade or clip it before it swings out of view.
+
+Below 760 px the site uses a 25 × 29 portrait crop. Run `python scripts/blender/render.py --mobile-cherry` to rebuild the [day](masters/cherry-mobile-day.png), [night](masters/cherry-mobile-night.png) and [shadow](masters/cherry-mobile-shadow.png) passes and their WebPs. The [mobile script](../../scripts/blender/mobile_cherry.py) adds flowering forks around the lantern in a temporary copy of the packed scene. Its coordinates follow the page, with Y increasing down the screen. The desktop artwork and saved Blender file stay unchanged.
+
+At night, the loose blossoms use one shared light map in garden coordinates. Even blue skylight covers the bed and a warm gradient follows the lantern on desktop and phone. The filter multiplies the petal colours after flutter and rake motion, so a petal changes colour as it moves. The browser rebuilds the map on resize and switches the filters off after the fade back to daylight. Edit the tints in `src/components/Blossoms.tsx` and the lamp position in `src/app/globals.css`.
 - `npm run build` creates the static site in the out directory.
 
 ## Layer contract

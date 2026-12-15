@@ -6,8 +6,9 @@ project’s `screenshots` array with an `alt` description. Omit the array to kee
 the card text-only, as with SuperFit until an iPhone capture is available.
 
 `npm run build` generates a half-width WebP for each screenshot in
-`out/previews/`. As a card approaches the viewport, the browser chooses
-between that preview and the original based on the display resolution.
+`out/previews/`. The initial HTML lets the browser choose a preview or the
+original based on the card width and display resolution. Cards request their
+images at low priority and show a small inline preview while they load.
 Project pages and zoom views use the original. Run
 `node --test scripts/check-site-assets.mjs` after building to check the export.
 
@@ -21,6 +22,18 @@ Project pages and zoom views use the original. Run
 | Equilibrium | [Website](https://equilibrium.ie), opening floor plan and five building stages. |
 | DCU Live | [Mobile screenshots](https://github.com/Stephen316/DCU-Live/tree/main/site/img) of the day, week and deadlines views in dark mode. |
 | Claude Hints | [VS Code extension](https://github.com/Stephen316/LearnwclaudeVSC) running in an isolated profile on a moving-average example. |
+
+## RepoWorld feed
+
+[RepoWorldFeed](../src/components/RepoWorldFeed.tsx) scrolls the centre column
+with the project page. The card and reduced-motion view use the original
+[screenshot](../src/content/screenshots/repoworld.webp).
+
+When updating the capture, keep the 1424 × 910 frame. The
+[next posts](../src/content/screenshots/repoworld-feed.webp) continue directly
+below it at x = 388, including a 10 px gutter on either side of the 555 px
+column. If the header height or column position changes, update the
+[clip and alignment](../src/components/RepoWorldFeed.css) together.
 
 ## Equilibrium scroll preview
 

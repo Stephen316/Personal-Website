@@ -45,18 +45,23 @@ export type SandLamp = {
   stones: Stone[];
   shadowContrast: number;
 };
+export type SkyPatch = { x: number; y: number; image: ImageData };
 type Region = { x: number; y: number; w: number; h: number };
 
 // The Cycles study in scripts/blender/raked_sand.py uses a 14.04 cm pitch,
 // 1.2 cm amplitude and 1 cm pixels. The two-pixel slope is therefore 0.6g.
 export const PITCH = 14.04;
+export const rakePitch = (width: number) => width < 760 ? 10 : PITCH;
+export const boulderRadius = (w: number, vh: number) =>
+  w < 760 ? Math.min(w * .14, vh * .082) : Math.min(w * .092, vh * .145);
+const ringWidth = (radius: number, pitch: number) => Math.min(7 * pitch, radius * .89);
 const SLOPE = .59; // fitted normal scale for the two-pixel height difference
 const DIM_BEAM = .032;
-const LAMP_REACH = 6; // in lamp heights
+export const LAMP_REACH = 6; // in lamp heights
 const SHADOW_STEP = 1.8; // longest step towards the lamp, in study pixels
-const CELLS = 12; // per lamp height, for the much softer shadows of the stones
+export const CELLS = 12; // per lamp height, for the much softer shadows of the stones
 const CENTER = LAMP_REACH * CELLS;
-const SIDE = 2 * CENTER + 1;
+export const SIDE = 2 * CENTER + 1;
 
 // The displaced quartz study measures how the grooves react to light.
 // The Hero camera also sees the colour of the scan, paper and blossoms.
@@ -100,12 +105,15 @@ function bilinear(z: Float32Array, w: number, x: number, y: number) {
   return (z[k] * (1 - u) + z[k + 1] * u) * (1 - v) + (z[k + w] * (1 - u) + z[k + w + 1] * u) * v;
 }
 
-// Project the three Blender height scans once per layout. Only the amber
-// source is blocked. The separate contact sheets still shade the skylight.
-export function createSandLamp(lamp: Dir & { height: number }, stones: Stone[], atlas: SandTile | null): SandLamp {
+// Project the three Blender height scans in lamp space. Even during the
+// swing the shadow starts at the actual responsive position of each rock.
+export function createSandLamp(
+  lamp: Dir & { height: number }, stones: Stone[], atlas: SandTile | null,
+  field?: Uint8Array, angle = 0,
+): SandLamp {
   const top = new Float32Array(SIDE * SIDE);
   const scale = CELLS / lamp.height;
-  let first = SIDE;
+  let first = SIDE, leftmost = SIDE, rightmost = -1;
   for (let i = 0; atlas && i < stones.length; i++) {
     const stone = stones[i];
     const box = stoneBox(stone);
@@ -119,24 +127,35 @@ export function createSandLamp(lamp: Dir & { height: number }, stones: Stone[], 
         // The atlas encodes elevation as a fraction of the crop width.
         const z = atlas.data[4 * (row * atlas.w + col)] * w / 255;
         top[y * SIDE + x] = z;
-        if (z > 0) first = Math.min(first, y);
+        if (z > 0) {
+          first = Math.min(first, y);
+          leftmost = Math.min(leftmost, x);
+          rightmost = Math.max(rightmost, x);
+        }
       }
     }
   }
-  // The emitter is tilted towards the upper left. Bake its cosine and
-  // falloff into this small grid, leaving only the changing slopes live.
+  // At rest and while the clip loads, aim the fitted disk with the arm.
+  // Video samples use the inverse of pack_swing.py's exposure curve.
+  const tiltX = .682 * Math.cos(angle) - .094 * Math.sin(angle);
+  const tiltY = .682 * Math.sin(angle) + .094 * Math.cos(angle);
   const light = new Float32Array(top.length);
   for (let y = 0; y < SIDE; y++) {
     const dy = (y - CENTER) / CELLS;
     for (let x = 0; x < SIDE; x++) {
       const dx = (x - CENTER) / CELLS;
       const radius2 = dx * dx + dy * dy;
-      const beam = 1 - .682 * dx - .094 * dy;
-      if (radius2 >= LAMP_REACH ** 2 || beam <= 0) continue;
+      if (radius2 >= LAMP_REACH ** 2) continue;
+      const k = y * SIDE + x;
+      const beam = field
+        ? .08 * field[k] / Math.max(1, 255 - field[k])
+        : (1 - tiltX * dx - tiltY * dy) / (1 + radius2) ** 2;
+      if (beam <= 0) continue;
       // Sample the 76 cm disk. Each step towards it climbs one grid cell.
       // Skip rays that never reach the first row of the stone scans.
       let blocked = 0;
-      if (Math.max(y, CENTER + 3) >= first) {
+      if (Math.max(y, CENTER + 3) >= first &&
+          Math.max(x, CENTER + 3) >= leftmost && Math.min(x, CENTER - 3) <= rightmost) {
         for (let v = -1; v <= 1; v++) {
           for (let u = -1; u <= 1; u++) {
             for (let j = 1; j < CELLS; j++) {
@@ -151,10 +170,22 @@ export function createSandLamp(lamp: Dir & { height: number }, stones: Stone[], 
         }
       }
       const edge = ramp((LAMP_REACH ** 2 - radius2) / (2 * LAMP_REACH - 1));
-      light[y * SIDE + x] = (1 - blocked / 9) * beam * edge / (1 + radius2) ** 2;
+      light[k] = (1 - blocked / 9) * beam * edge;
     }
   }
   return { ...lamp, light, stones, shadowContrast: .6 };
+}
+
+// Only this soft light changes each frame. The full-size moonlit grain
+// and rake marks below it come from the same shade pass as the still.
+export function writeSpill(image: ImageData, lamp: SandLamp) {
+  for (let i = 0; i < lamp.light.length; i++) {
+    const k = lightIndex(lamp.light[i]);
+    image.data[4 * i] = exposure[k] + tint[k] - 79;
+    image.data[4 * i + 1] = exposure[k + 1] + tint[k + 1] - 97;
+    image.data[4 * i + 2] = exposure[k + 2] + tint[k + 2] - 114;
+    image.data[4 * i + 3] = 255;
+  }
 }
 
 // The open sky lights the wall facing away from a nearby stone. Fit to a
@@ -229,6 +260,27 @@ function stonePath([main, side, pebble]: Stone[]) {
   ]);
   around(main, [[-.97, -.32], [-.975, -.65], [-.96, -.87], [-.77, -1.01]]);
 
+  return smoothLoop(handles);
+}
+
+// Complete the hidden edges when the two smaller stones stand alone on
+// About. The handles are relative to each scan's own half-width.
+export type SoloStone = "rock" | "pebble";
+const soloPaths = {
+  rock: [
+    [-1.22, .39], [-1.04, -.04], [-.76, -.39], [-.49, -.48],
+    [-.16, -.72], [.12, -.73], [.48, -.57], [.83, -.39],
+    [1.14, -.14], [1.17, .24], [1, .61], [.70, .73],
+    [.24, .60], [-.24, .64], [-.68, .64], [-1.12, .58],
+  ],
+  pebble: [
+    [-1.28, -.47], [-.84, -.73], [-.16, -1.19], [.31, -1.36],
+    [.56, -.99], [.74, -.14], [1.01, .30], [1.37, .88],
+    [.76, 1.10], [-.38, 1.37], [-.98, 1.10], [-1.17, .24],
+  ],
+} satisfies Record<SoloStone, [number, number][]>;
+
+function smoothLoop(handles: Dir[]) {
   const path: Dir[] = [];
   const n = handles.length, steps = 8;
   for (let i = 0; i < n; i++) {
@@ -259,9 +311,9 @@ function pathDistance(path: Dir[], x: number, y: number) {
 
 // Sample the distance on a small grid once per layout. Interpolate one
 // column at a time in the same order as the background sweeps below.
-function stoneOutline(stones: Stone[], width: number) {
+function stoneOutline(stones: Stone[], width: number, solo?: SoloStone) {
   const [main, side] = stones;
-  if (!side) {
+  if (!side && !solo) {
     return (x: number) => (y: number) => {
       const dx = x - main.x, dy = y - main.y;
       const oval = Math.hypot(dx, dy / main.aspect);
@@ -269,8 +321,8 @@ function stoneOutline(stones: Stone[], width: number) {
     };
   }
 
-  const path = stonePath(stones);
-  const scale = 15; // grid cells per boulder radius
+  const path = solo ? smoothLoop(soloPaths[solo].map(([x, y]) => ({ x, y }))) : stonePath(stones);
+  const scale = solo ? Math.min(15, main.r / 3) : 15; // grid cells per stone radius
   const margin = Math.ceil(width / main.r * scale) + 2; // include spline neighbours
   const xs = path.map(p => p.x * scale), ys = path.map(p => p.y * scale);
   const left = Math.floor(Math.min(...xs)) - margin, top = Math.floor(Math.min(...ys)) - margin;
@@ -294,6 +346,14 @@ function stoneOutline(stones: Stone[], width: number) {
       return main.r * spline(column[j - 1], column[j], column[j + 1], column[j + 2], v - j);
     };
   };
+}
+
+function stoneGrooves(base: number, distance: number, width: number, spacing: number) {
+  if (distance >= width) return base;
+  // Only the innermost tooth's shoulder reaches inside the loop.
+  const u = distance / spacing;
+  const ring = u < 0 ? tineProfile(-u, tineRadius(1), true) : parallelGrooves(u);
+  return base + (ring - base) * ramp((width - distance) / spacing);
 }
 
 // Smooth 1D value noise in [-1, 1]; each seed gives a different line.
@@ -357,7 +417,7 @@ export class Sand {
   // Lay the broad sweeps first, then make one pass around the stones.
   rakeGarden(stones: Stone[], spacing: number, vh: number) {
     const { w, h, height } = this;
-    const width = Math.min(7 * spacing, stones[0].r * .89);
+    const width = ringWidth(stones[0].r, spacing);
     const outline = stoneOutline(stones, width);
     for (let x = 0; x < w; x++) {
       const distanceAt = outline(x);
@@ -378,15 +438,25 @@ export class Sand {
         const i = y * w + x;
         height[i] = parallelGrooves(v, .08 + strength * (above ? .27 : .47));
         if (!distanceAt) continue;
-        const distance = distanceAt(y);
-        if (distance >= width) continue;
-        // Only the innermost tooth's shoulder reaches inside the loop.
-        const u = distance / spacing;
-        const ring = u < 0 ? tineProfile(-u, tineRadius(1), true) : parallelGrooves(u);
-        height[i] += (ring - height[i]) * ramp((width - distance) / spacing);
+        height[i] = stoneGrooves(height[i], distanceAt(y), width, spacing);
       }
     }
     this.mark(0, 0, w - 1, h - 1);
+  }
+
+  // About has undisturbed sand beyond the outer tooth. Use the same
+  // perpendicular distances, cut depth and outer fade as the garden.
+  rakeStone(stone: Stone, kind: SoloStone, spacing: number, boulder: number) {
+    const width = ringWidth(boulder, spacing);
+    const outline = stoneOutline([stone], width, kind);
+    for (let x = 0; x < this.w; x++) {
+      const distanceAt = outline(x);
+      if (!distanceAt) continue;
+      for (let y = 0; y < this.h; y++) {
+        this.height[y * this.w + x] = stoneGrooves(0, distanceAt(y), width, spacing);
+      }
+    }
+    this.mark(0, 0, this.w - 1, this.h - 1);
   }
 
   // Raking is a swept profile, not a stamp. A stroke is the rake centre's
@@ -666,7 +736,7 @@ export class Sand {
     return { x, y, w: Math.min(this.w, d.x1 + pad + 1) - x, h: Math.min(this.h, d.y1 + pad + 1) - y };
   }
 
-  shade(img: ImageData, region: Region, lamp?: SandLamp) {
+  shade(img: ImageData, region: Region, lamp?: SandLamp, moon?: SkyPatch) {
     const { w, h, height, tile, tileCol, pitchScale, settled } = this;
     const tex = tile.data;
     const x1 = region.x + region.w, y1 = region.y + region.h;
@@ -730,6 +800,18 @@ export class Sand {
         if (nearRocks && Math.abs(x - rock.x) < 3.6 * rock.r) {
           sky += skyRelief(lamp.stones, x, y, gx, gy);
         }
+        const redGrain = (tex[t] - 224) * .36;
+        const greenGrain = (tex[t + 1] - 215) * .36;
+        const blueGrain = (tex[t + 2] - 196) * .36;
+        if (moon && x >= moon.x && x < moon.x + moon.image.width && y >= moon.y && y < moon.y + moon.image.height) {
+          const j = ((y - moon.y) * moon.image.width + x - moon.x) * 4;
+          const cool = sky + lamp.shadowContrast * 14 * z;
+          const out = moon.image.data;
+          out[j] = 79 + cool + redGrain;
+          out[j + 1] = 97 + cool + greenGrain;
+          out[j + 2] = 114 + cool + blueGrain;
+          out[j + 3] = 255;
+        }
         // Sky exposure separates the crests from the troughs. Only a
         // visible lamp favours one wall, even at the edge of its pool.
         let reflection = 0;
@@ -742,11 +824,33 @@ export class Sand {
         }
         // Keep the high-frequency grain near its measured contrast. Scaling
         // it by the lamp brightness would clip the quartz to white.
-        data[i] = exposure[index] + tint[flat] + sky + reflection + (tex[t] - 224) * .36;
-        data[i + 1] = exposure[index + 1] + tint[flat + 1] + sky + .84 * reflection + (tex[t + 1] - 215) * .36;
-        data[i + 2] = exposure[index + 2] + tint[flat + 2] + sky + .62 * reflection + (tex[t + 2] - 196) * .36;
+        data[i] = exposure[index] + tint[flat] + sky + reflection + redGrain;
+        data[i + 1] = exposure[index + 1] + tint[flat + 1] + sky + .84 * reflection + greenGrain;
+        data[i + 2] = exposure[index + 2] + tint[flat + 2] + sky + .62 * reflection + blueGrain;
       }
     }
+  }
+}
+
+// Render the same relief for the About canvases and their static fallback.
+// Only the shading is transferred, so the quartz grain under it stays continuous.
+export function renderStoneRake(image: ImageData, kind: SoloStone, stone: Stone, pitch: number, boulder: number, night: boolean) {
+  const { width: w, height: h, data } = image;
+  const sand = new Sand(w, h, { w: 1, h: 1, data: new Uint8ClampedArray([224, 215, 196, 255]) }, pitch);
+  sand.rakeStone(stone, kind, pitch, boulder);
+  // Keep the lantern outside the patch. The sky still lights both banks.
+  const sky = night ? createSandLamp({ x: -w, y: 0, height: 1 }, [stone], null) : undefined;
+  sand.shade(image, { x: 0, y: 0, w, h }, sky);
+
+  // Convert the difference from flat sand to a translucent highlight or
+  // shadow. In daylight the garden's CSS scales contrast by .69 * 1.195.
+  const flat = data[1];
+  const base = night ? flat : 224;
+  for (let i = 0; i < data.length; i += 4) {
+    const change = (data[i + 1] - flat) * (night ? 1 : .825);
+    const ink = change > 0 ? 255 : 0;
+    data[i] = data[i + 1] = data[i + 2] = ink;
+    data[i + 3] = 255 * change / (ink - base);
   }
 }
 
@@ -758,12 +862,12 @@ export function stoneBox({ x, y, r, aspect }: Stone) {
   return { x: x - w / 2, y: y - h / 2, w, h };
 }
 
-export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTMLImageElement, night: HTMLImageElement, mix: number) {
+export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTMLImageElement, night: HTMLImageElement | HTMLCanvasElement, mix: number) {
   const b = stoneBox(stone);
   ctx.save();
   ctx.imageSmoothingQuality = "high";
   // Add premultiplied samples to hold silhouette coverage constant as light changes.
-  const amount = night.complete && night.naturalWidth ? mix : 0;
+  const amount = !("complete" in night) || (night.complete && night.naturalWidth) ? mix : 0;
   if (amount < 1) {
     ctx.globalAlpha = 1 - amount;
     ctx.drawImage(img, b.x, b.y, b.w, b.h);
@@ -778,7 +882,7 @@ export function drawStone(ctx: CanvasRenderingContext2D, stone: Stone, img: HTML
 
 // Relief and shadow tiles span twice the stone box, centred on its anchor.
 // Each atlas holds day, lantern and cool-sky exposures in that order.
-export function drawReceiver(ctx: CanvasRenderingContext2D, stone: Stone, sheet: HTMLImageElement, mix: number, skyOnly: boolean) {
+export function drawReceiver(ctx: CanvasRenderingContext2D, stone: Stone, sheet: HTMLImageElement, mix: number, skyOnly: boolean, away = 0) {
   const b = stoneBox(stone);
   const w = sheet.naturalWidth, h = sheet.naturalHeight / 3;
   const tile = (row: number, weight: number) => {
@@ -790,7 +894,8 @@ export function drawReceiver(ctx: CanvasRenderingContext2D, stone: Stone, sheet:
   ctx.imageSmoothingQuality = "high";
   tile(0, 1 - mix);
   if (mix < 1) ctx.globalCompositeOperation = "lighter";
-  tile(skyOnly ? 2 : 1, mix);
+  tile(1, skyOnly ? 0 : mix * (1 - away));
+  tile(2, skyOnly ? mix : mix * away);
   ctx.restore();
 }
 

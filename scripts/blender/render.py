@@ -15,12 +15,22 @@ review.add_argument('--stills',action='store_true',help='Only render the locked 
 review.add_argument('--compare',action='store_true',help='Only render paired raw and denoised test crops')
 review.add_argument('--sand',action='store_true',help='Compare displaced quartz with the live sand lighting')
 review.add_argument('--lantern-motion',action='store_true',help='Create an editable close-up of the lantern interaction')
+review.add_argument('--lantern-swing',action='store_true',help='Bake and encode the night light during the About pan')
+review.add_argument('--mobile-cherry',action='store_true',help='Render and publish the taller phone bough and its shadow')
 args=cli.parse_args()
-if (args.stills or args.compare or args.sand or args.lantern_motion) and (args.rebuild or args.study or args.pack_only):
+if (args.stills or args.compare or args.sand or args.lantern_motion or args.lantern_swing or args.mobile_cherry) and (args.rebuild or args.study or args.pack_only):
     cli.error('Use review renders independently of web export options')
 scripts=Path('scripts/blender')
 model=Path('design/garden/Harcourt.blend')
 blender=[args.blender,'-b','--factory-startup','--python-exit-code','1']
+if args.mobile_cherry:
+    run([*blender,model,'-P',scripts/'mobile_cherry.py'],check=True)
+    run([executable,scripts/'pack.py','--mobile-cherry'],check=True)
+    raise SystemExit
+if args.lantern_swing:
+    run([*blender,model,'-P',scripts/'lantern_swing.py'],check=True)
+    run([executable,scripts/'pack_swing.py'],check=True)
+    raise SystemExit
 if args.lantern_motion:
     run([*blender,model,'-P',scripts/'lantern_motion.py'],check=True)
     raise SystemExit

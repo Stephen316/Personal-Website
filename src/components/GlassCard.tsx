@@ -24,7 +24,7 @@ export function GlassCard({ children }: { children: ReactNode }) {
   return (
     <div ref={slot} className="glass-card relative">
       {size && size.width > 0 && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 leading-none">
+        <div aria-hidden="true" className="glass-lens pointer-events-none absolute inset-0 leading-none">
           <LiquidGlass
             key={`${size.width}-${size.height}`}
             mouseContainer={slot}

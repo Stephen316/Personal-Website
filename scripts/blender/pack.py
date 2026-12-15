@@ -13,16 +13,7 @@ from scipy.ndimage import distance_transform_edt, find_objects, gaussian_filter,
 src=Path('build/garden')
 masters=Path('design/garden/masters')
 masters.mkdir(exist_ok=True,parents=True)
-layers=json.loads((src/'layers.json').read_text())
-study='--study' in sys.argv
-hero=['stone-1','stone-2','pebble']
-manifest={'source':'Kless Gyzen / Poly Haven, Rock Moss Set 01, CC0',
-          'url':'https://polyhaven.com/a/rock_moss_set_01',
-          'coordinates':'page px at 1440 x 900, centres from top left, 100 px/m',
-          'format':'sRGB straight RGBA except linear untagged heights',
-          'layers':layers}
-shadows={}
-water=np.array(json.loads((src/'water.json').read_text()))
+
 def shore_distance(size,box):
     x,y,w,h=box
     u=x+w*((np.arange(size[0])+.5)/size[0]-.5)
@@ -257,6 +248,44 @@ def lantern_lighting():
         sheet.paste(soft_tile(tile,(size,size)),(0,i*size))
     return sheet
 
+def exposure(name,mode,common):
+    im=Image.open(src/f'{name}-{mode}.png').convert('RGBA')
+    if mode!='day':
+        # Coverage is sampled once, regardless of Cycles' adaptive sampling.
+        arr=np.array(im)
+        missing=(arr[:,:,3]==0)&(np.asarray(common)>0)
+        if missing.any():
+            y,x=distance_transform_edt(arr[:,:,3]==0,return_distances=False,return_indices=True)
+            arr[missing]=arr[y[missing],x[missing]]
+        im=Image.fromarray(arr)
+    im.putalpha(common)
+    return im
+
+if '--mobile-cherry' in sys.argv:
+    # This crop can be built on its own without the full shoreline export.
+    name='cherry-mobile'
+    public=Path('public/garden')
+    common=Image.open(src/f'{name}-day.png').getchannel('A')
+    for mode in ('day','night'):
+        base=f'{name}-{mode}'
+        path=public/((name if mode=='day' else base)+'.webp')
+        save(exposure(name,mode,common),base,path,90)
+    full=overhead_shadow(name)
+    shadow=soft_tile(full,tuple(round(n/2) for n in full.size))
+    save(shadow,name+'-shadow',public/(name+'-shadow.webp'),74)
+    raise SystemExit
+
+layers=json.loads((src/'layers.json').read_text())
+study='--study' in sys.argv
+hero=['stone-1','stone-2','pebble']
+manifest={'source':'Kless Gyzen / Poly Haven, Rock Moss Set 01, CC0',
+          'url':'https://polyhaven.com/a/rock_moss_set_01',
+          'coordinates':'page px at 1440 x 900, centres from top left, 100 px/m',
+          'format':'sRGB straight RGBA except linear untagged heights',
+          'layers':layers}
+shadows={}
+water=np.array(json.loads((src/'water.json').read_text()))
+
 for name,item in layers.items():
     folder='stones' if name.startswith('stone-') else 'garden' if name in ['pebble','lantern','cherry','beam'] else 'shore'
     public=Path('public')/folder
@@ -272,16 +301,7 @@ for name,item in layers.items():
         common = Image.fromarray(np.minimum(np.asarray(common), np.asarray(seated)))
     for mode in ['day','night','grey']+(['moon'] if name in hero else []):
         base=name+'-'+mode
-        im=Image.open(src/(base+'.png')).convert('RGBA')
-        if mode!='day':
-            # Coverage is sampled once, regardless of Cycles' adaptive sampling.
-            arr=np.array(im)
-            missing=(arr[:,:,3]==0)&(np.asarray(common)>0)
-            if missing.any():
-                y,x=distance_transform_edt(arr[:,:,3]==0,return_distances=False,return_indices=True)
-                arr[missing]=arr[y[missing],x[missing]]
-            im=Image.fromarray(arr)
-        im.putalpha(common)
+        im=exposure(name,mode,common)
         path=public/((name if mode=='day' else base)+'.webp')
         if mode=='grey':
             publish(im,masters/(base+'.png'))

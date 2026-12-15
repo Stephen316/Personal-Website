@@ -4,8 +4,10 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { Screenshot } from "@/content/site";
 import equilibrium from "@/content/screenshots/equilibrium.webp";
+import repoworld from "@/content/screenshots/repoworld.webp";
 import { EquilibriumStory } from "./EquilibriumStory";
 import { ProjectImage } from "./ProjectImage";
+import { RepoWorldFeed } from "./RepoWorldFeed";
 
 export function ProjectScreenshots({ shots, preview = false }: { shots?: Screenshot[]; preview?: boolean }) {
   if (!shots?.length) return null;
@@ -23,6 +25,7 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
   const [second, setSecond] = useState(false);
   const cover = albumFade?.covers[second ? 1 : 0];
   const isEquilibrium = image.src === equilibrium.src;
+  const feed = !preview && image.src === repoworld.src && <RepoWorldFeed />;
 
   // Change tracks once per crossing. Keep a manual choice until the next
   // crossing and let the CSS fade finish even if scrolling stops.
@@ -51,6 +54,7 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
   const pictures = isEquilibrium ? <EquilibriumStory shot={shot} preview={preview} /> : (
     <>
       <ProjectImage src={image} alt={alt} preview={preview} />
+      {feed}
       {albumFade && <ProjectImage className="next-cover" src={albumFade.nextImage} alt="" preview={preview} />}
     </>
   );
@@ -82,6 +86,7 @@ function Screen({ shot, preview }: { shot: Screenshot; preview: boolean }) {
             {isEquilibrium ? <EquilibriumStory shot={shot} enlarged /> : (
               <ProjectImage src={albumFade && second ? albumFade.nextImage : image} alt={alt} />
             )}
+            {feed}
             <button type="button" aria-label="Close screenshot">×</button>
           </dialog>
         </>

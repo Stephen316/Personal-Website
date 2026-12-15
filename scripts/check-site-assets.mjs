@@ -44,7 +44,25 @@ test("the About shadows extend both canopies without changing any garden pixels"
   }
 });
 
-test("the opening garden preloads sand and leaves both shoreline exposures for later", () => {
+test("the mobile cherry fills the portrait frame and keeps one silhouette in both lights", async () => {
+  const alpha = file => sharp(file).extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
+  const day = await alpha("out/garden/cherry-mobile.webp");
+  const night = await alpha("out/garden/cherry-mobile-night.webp");
+  const { width, height } = day.info;
+  assert.equal(width * 29, height * 25);
+  assert.deepEqual([night.info.width, night.info.height], [width, height]);
+  assert.ok(day.data.equals(night.data));
+  // The cut end of the branch sits 6% beyond the right edge of the phone.
+  const visible = (a, i) => a > 127 && i % width < .94 * width;
+  const top = Math.floor(day.data.findIndex(visible) / width);
+  const bottom = Math.floor(day.data.findLastIndex(visible) / width);
+  assert.ok(top > 0 && bottom < height - 1 && bottom - top > height * .9);
+  const shadow = await alpha("out/garden/cherry-mobile-shadow.webp");
+  assert.ok(shadow.data.some(Boolean));
+  assert.ok(shadow.data.equals((await alpha("design/garden/masters/cherry-mobile-shadow.png")).data));
+});
+
+test("the opening garden preloads sand and selects the full shoreline after measuring it", () => {
   assert.match(home, /<link[^>]+rel="preload"[^>]+href="\/sand\.webp"/);
   const bank = home.match(/<img [^>]*data-src="\/shore\/[^>]+>/g);
   assert.equal(bank?.length, 3);
@@ -54,6 +72,34 @@ test("the opening garden preloads sand and leaves both shoreline exposures for l
   }
   for (const tag of bank) assert.doesNotMatch(tag, /\ssrc(?:set)?=/i);
   assert.doesNotMatch(home, /<link[^>]+href="\/(shore|koi|previews)\//);
+});
+
+test("a cold scroll has a small water background and real project images before hydration", async () => {
+  const styles = [...home.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/g)]
+    .map(([, href]) => readFileSync("out" + href, "utf8")).join("");
+  for (const asset of ["/garden/pond-still.webp", "/shore/bank-309.webp", "/shore/bank-night-309.webp"]) {
+    assert.ok(styles.includes(asset), asset + " must be available from the initial CSS");
+    assert.ok(statSync("out" + asset).size > 0);
+  }
+  const still = "out/garden/pond-still.webp";
+  const { width, height } = await sharp(still).metadata();
+  assert.ok(width > 0 && height > width);
+  assert.ok(statSync(still).size < statSync("out/garden/shallows.webp").size);
+  const cards = home.match(/<img [^>]*srcset="\/previews\/[^>]*>/gi);
+  assert.ok(cards?.length);
+  assert.doesNotMatch(home, /<source [^>]*srcset="data:image\/gif/i);
+  for (const card of cards) {
+    assert.doesNotMatch(card, /loading="lazy"/);
+    assert.match(card, /fetchpriority="low"/i);
+    assert.match(card, /background:[^"]*data:image\//);
+  }
+});
+
+test("the exported lamp clip stays out of the initial page and smaller than a second boulder", () => {
+  const clip = "garden/lantern-swing.mp4";
+  assert.ok(!home.includes(clip));
+  assert.ok(statSync("out/" + clip).size < statSync("out/stones/stone-1-moon.webp").size);
+  assert.deepEqual(readFileSync("out/" + clip), readFileSync("public/" + clip));
 });
 
 test("the close-up has three samples per centimetre and no cut edges at the sand or water", async () => {

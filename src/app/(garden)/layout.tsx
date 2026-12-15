@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { CherryBough } from "@/components/Blossoms";
 import { GardenName } from "@/components/GardenName";
 import { GardenTools } from "@/components/GardenTools";
 import { Lantern } from "@/components/Lantern";
@@ -42,6 +43,7 @@ export default function GardenLayout({ children }: { children: ReactNode }) {
                     <p>{site.intro.map((line) => <span className="block" key={line}>{line} </span>)}</p>
                   </div>
                 )}
+                <CherryBough />
                 <Lantern />
                 <GardenTools />
               </section>

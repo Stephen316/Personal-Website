@@ -1,9 +1,11 @@
 {
   "duration": 560,
+  "delay": 15,
   "frames": 26,
-  "poses": [
-    { "offset": 0, "x": 0, "y": 0, "degrees": 0 },
-    { "offset": 0.48, "x": 0.11, "y": 0.42, "degrees": -14 },
-    { "offset": 1, "x": 1, "y": 0.68, "degrees": -48 }
-  ]
+  "degrees": -102,
+  "pin": 307,
+  "diameter": 135,
+  "slope": 0.212,
+  "easing": [0.55, 0, 0.68, 0.67],
+  "pan": { "duration": 1360, "delay": 210, "easing": [0.42, 0, 0.38, 1] }
 }

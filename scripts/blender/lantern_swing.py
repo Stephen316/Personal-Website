@@ -18,24 +18,43 @@ layers = json.loads(scene['web_layers'])
 lamp = bpy.data.objects['Night | amber through paper']
 origin = lamp.location.copy()
 height = origin.z
-# gardenPan measures from the left of the button to the right of the page,
-# plus one button width. Use the same distance at the Hero camera scale.
-travel = (1440 - layers['lantern']['center'][0] + 1.5 * layers['lantern']['size'][0]) / 100
+# The last brass strap on the carved arm is the hinge (build.py, arm).
+# Screen Y increases down the page, opposite to Blender Y.
+assert layers['lantern']['size'][0] == swing['diameter']
+pin = origin + Vector((1, swing['slope'], 0)) * (swing['pin'] / 100)
+pan = swing['pan']
 rig = [obj for group in ('lantern', 'beam') for obj in bpy.data.collections[group].objects]
 rig += [obj for obj in scene.objects if obj.type == 'LIGHT' and obj.name.startswith('Night |')]
 rest = {obj: obj.matrix_world.copy() for obj in rig}
 
 
+def ease(value, controls):
+    """Evaluate the same monotone cubic Bezier as the Web Animation."""
+    if value <= 0 or value >= 1:
+        return min(1, max(0, value))
+    x1, y1, x2, y2 = controls
+    def cubic(t, a, b):
+        return 3 * t * (1 - t) * ((1 - t) * a + t * b) + t ** 3
+    low, high = 0, 1
+    for _ in range(24):
+        t = (low + high) / 2
+        if cubic(t, x1, x2) < value:
+            low = t
+        else:
+            high = t
+    return cubic(t, y1, y2)
+
+
 def pose(index):
+    # Store equal angle increments for reversible playback. Find the time
+    # at this angle, then move the fixture relative to the panning stone.
     progress = index / (swing['frames'] - 1)
-    a, b, c = swing['poses']
-    if progress > b['offset']:
-        a, b = b, c
-    t = (progress - a['offset']) / (b['offset'] - a['offset'])
-    x, y, angle = (a[k] + t * (b[k] - a[k]) for k in ('x', 'y', 'degrees'))
-    # Screen Y points down, so both translation Y and rotation change sign.
-    center = origin + Vector((x * travel, -y * travel, 0))
-    move = Matrix.Translation(center) @ Matrix.Rotation(radians(-angle), 4, 'Z') @ Matrix.Translation(-origin)
+    x1, y1, x2, y2 = swing['easing']
+    time = swing['delay'] + swing['duration'] * ease(progress, (y1, x1, y2, x2))
+    glide = ease((time - pan['delay']) / (pan['duration'] - pan['delay']), pan['easing'])
+    pivot = pin + Vector((0, 9 * glide, 0))  # 900 px Hero camera, 100 px per metre
+    rotation = Matrix.Rotation(radians(-swing['degrees'] * progress), 4, 'Z')
+    move = Matrix.Translation(pivot) @ rotation @ Matrix.Translation(-pin)
     for obj, transform in rest.items():
         obj.matrix_world = move @ transform
 
@@ -56,6 +75,10 @@ def render(name, samples):
     scene.cycles.samples = samples
     for i in range(swing['frames']):
         pose(i)
+        if name == 'ground':
+            # Centre the beam on the middle sample of the site's odd-sized
+            # 145-cell grid. No per-frame resampling is needed on the page.
+            camera.location = (lamp.location.x - height / 24, lamp.location.y + height / 24, 16)
         r.filepath = str(out / f'{name}-{i:02d}.png')
         print('Lantern swing', r.filepath, flush=True)
         bpy.ops.render.render(write_still=True)
@@ -98,9 +121,8 @@ scene.view_settings.exposure = -4
 scene.cycles.max_bounces = 0
 scene.cycles.use_denoising = False
 bpy.context.view_layer.cycles.use_denoising = False
-camera.location = (origin.x + 4 * height / 3, origin.y - 4 * height / 3, 16)
 camera.data.ortho_scale = 16 * height
-bpy.ops.mesh.primitive_plane_add(size=32, location=(camera.location.x, camera.location.y, 0))
+bpy.ops.mesh.primitive_plane_add(size=36, location=(origin.x, origin.y, 0))
 receiver = bpy.data.materials.new('White | lamp receiver')
 receiver.use_nodes = True
 nodes = receiver.node_tree.nodes

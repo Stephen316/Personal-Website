@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { keepKoiClear, koiBank, KOI_FLOATS_PER_FISH, MAX_KOI_BEND, makeSchool, scatter, updateSchool, writeKoiMesh } from "../src/lib/koi.ts";
-import { createSandLamp, drawReceiver, mulberry32, Sand, stoneBox } from "../src/lib/sand.ts";
+import { boulderRadius, CELLS, createSandLamp, drawReceiver, mulberry32, rakePitch, Sand, SIDE, stoneBox, writeSpill } from "../src/lib/sand.ts";
 import { Rake } from "../src/lib/rake.ts";
 import { gardenHeight, groovesTop, placePiece, shoreAt, shoreFrame, SOURCE_SHORE, WEB_BANK } from "../src/lib/shoreline.ts";
 
@@ -92,6 +92,46 @@ test("a tall stone blocks the amber spill without blocking the sky or the rake",
   assert.ok(at(bed, 260) < -.5);
   const cut = cast[0] - red(lamp)[0];
   assert.ok(cut >= 8 && cut <= 12);
+});
+
+test("the moving light leaves a moonlit copy of the current rake marks behind", () => {
+  const bed = flat();
+  const lamp = createSandLamp({ x: 610, y: 160, height: 22 }, [], null);
+  const still = pixels(bed), reference = pixels(bed);
+  const moon = { x: 478, y: 28, image: { width: 242, height: 264, data: new Uint8ClampedArray(242 * 264 * 4) } };
+  bed.shade(still, bed.takeDirty(true), lamp, moon);
+  rake([[400, 160, 0], [670, 160, 480]], bed);
+  bed.shade(still, bed.takeDirty(true), lamp, moon);
+  bed.shade(reference, full(bed), { ...lamp, light: new Float32Array(SIDE * SIDE) });
+  const { width, height, data } = moon.image;
+  for (let y = 0; y < height; y++) {
+    const start = ((y + moon.y) * bed.w + moon.x) * 4;
+    assert.deepEqual(data.subarray(y * width * 4, (y + 1) * width * 4), reference.data.subarray(start, start + width * 4));
+  }
+  const center = 4 * (160 * bed.w + 610);
+  assert.ok(still.data[center] - reference.data[center] > 100);
+  assert.ok(reference.data[center] < reference.data[center + 7 * bed.w * 4] - 8);
+});
+
+test("the baked field and the fallback both follow the lamp past a fixed stone", () => {
+  const source = { x: 500, y: 160, height: 100 };
+  const stone = { x: 370, y: 160, r: 45, aspect: 1 };
+  const atlas = { w: 1, h: 1, data: [255, 255, 255, 255] };
+  const field = new Uint8Array(SIDE * SIDE).fill(200);
+  const center = (SIDE * SIDE - 1) / 2;
+  const behind = center - 2 * CELLS;
+  const spill = pixels({ w: SIDE, h: SIDE });
+  for (const data of [field, undefined]) {
+    writeSpill(spill, createSandLamp(source, [stone], atlas, data));
+    assert.equal(spill.data[4 * behind], 0);
+    assert.ok(spill.data[4 * center] > 100);
+    writeSpill(spill, createSandLamp({ ...source, y: 310 }, [stone], atlas, data, -Math.PI / 4));
+    assert.ok(spill.data[4 * behind] > 60);
+    assert.equal(spill.data[0], 0, "feather the outer edge to black");
+  }
+  field[center] = 0;
+  writeSpill(spill, createSandLamp(source, [], null, field));
+  assert.equal(spill.data[4 * center], 0, "use the encoded energy at the source");
 });
 
 test("outside the lantern pool, opposite sides of a stone face different open sky", () => {
@@ -186,6 +226,31 @@ function gardenStones(x, y, r) {
   const stone = (dx, dy, scale, aspect) => ({ x: x + dx * r, y: y + dy * r, r: scale * r, aspect });
   return [stone(0, 0, 1, 853 / 800), stone(-1.72, .42, .61, 303 / 520), stone(-.99, 1.31, .26, 291 / 280)];
 }
+
+test("both About stones keep the garden's tooth spacing and count as the page resizes", () => {
+  for (const [w, h, rock, pebble, pitch, teeth] of [
+    [390, 844, 101.4, 39, 10, 5],
+    [1440, 900, 200, 72, 14.04, 7],
+    [1920, 1080, 248, 96, 14.04, 7],
+  ]) {
+    assert.equal(rakePitch(w), pitch);
+    // Sample horizontally where the outer edge is nearly vertical.
+    for (const [kind, width, aspect, direction] of [["rock", rock, 303 / 520, 1], ["pebble", pebble, 291 / 280, -1]]) {
+      const bed = flat(pitch);
+      const stone = { x: 360, y: 170, r: width / 2.08, aspect };
+      bed.rakeStone(stone, kind, pitch, boulderRadius(w, gardenHeight(w, h)));
+      const cuts = [];
+      for (let x = stone.x; x > 0 && x < bed.w - 1; x += direction) {
+        const z = at(bed, x, stone.y);
+        if (z < -.5 && z < at(bed, x - 1, stone.y) && z <= at(bed, x + 1, stone.y)) cuts.push(x);
+      }
+      assert.equal(cuts.length, teeth, kind);
+      for (let i = 1; i < cuts.length; i++) {
+        assert.ok(Math.abs((cuts[i] - cuts[i - 1]) * direction - pitch) <= 1, kind);
+      }
+    }
+  }
+});
 
 test("the preset keeps the rake pitch through the upper turn and skips the gaps", () => {
   for (const [pitch, r, teeth] of [[10, 54.6, 5], [14.04, 130.5, 7]]) {
@@ -400,6 +465,9 @@ test("stone receivers track the crop and crossfade to the correct night exposure
     };
     drawReceiver(ctx, stone, sheet, 0.75, mobile);
     assert.deepEqual(calls, [[0, 0.25], [mobile ? 2 : 1, 0.75]]);
+    calls.length = 0;
+    drawReceiver(ctx, stone, sheet, 1, mobile, 0.75);
+    assert.deepEqual(calls, mobile ? [[2, 1]] : [[1, 0.25], [2, 0.75]]);
   }
 });
 

@@ -32,7 +32,15 @@ body {
 }
 
 body:has(.pond-page) { background: var(--water); }
-.pond-floor, .pond-page > [aria-hidden] { background: radial-gradient(ellipse at 75% 15%, #346150, var(--water) 75%); }
+/* A small still from the open-water shader covers a cold scroll while WebGL
+   starts up. Keep it as the background if the renderer is unavailable. */
+.pond-backdrop:not(:has(canvas[data-painted]))::before {
+  content: "";
+  position: absolute;
+  inset: var(--garden-height, 0px) 0 0;
+  background: url(/garden/pond-still.webp) center / cover no-repeat;
+}
+.pond-backdrop canvas:not([data-painted]) { visibility: hidden; }
 .still-shallows canvas { display: none; }
 .still-shallows::before, .still-shallows::after {
   content: "";
@@ -92,7 +100,8 @@ button { cursor: pointer; }
 .garden-viewport, .about-sand { container-type: inline-size; }
 .garden, .about-surface {
   --garden-height: max(100dvh, 480px);
-  --sand-height: calc(var(--garden-height) + max(30dvh, 24cqw + 7dvh));
+  --shore-inset: calc(1.15 * max(4.375cqw, min(7dvh, 70px)));
+  --sand-height: calc(var(--garden-height) + max(15cqw, min(15dvh, 90px)) + max(32px, 46 * 100cqw / 1440) + var(--shore-inset));
 }
 @container (width < 760px) {
   .garden, .about-surface { --garden-height: max(100dvh, 680px); }
@@ -109,9 +118,7 @@ button { cursor: pointer; }
 }
 .garden {
   overflow-x: clip;
-  --branch: min(45vw, 68vh);
   --lamp-width: clamp(80px, min(9.6vw, 15vh), 160px);
-  --branch-offset: min(3vw, var(--branch) * .1);
   --lamp-x: min(90%, calc(100% - var(--lamp-width) * .86));
   --glow: calc(var(--lamp-width) * 6.963);
   --light-y: calc(var(--garden-height) * 302 / 900);
@@ -136,7 +143,7 @@ button { cursor: pointer; }
   display: grid;
   align-items: center;
   height: var(--garden-height);
-  margin-bottom: calc(var(--sand-height) - var(--garden-height) + 10vw + 2rem);
+  margin-bottom: calc(var(--sand-height) - var(--garden-height) + 8.5vw + 2rem);
 }
 .hero:has(.rake[aria-pressed=true]) { touch-action: none; }
 .introduction {
@@ -228,19 +235,29 @@ button { cursor: pointer; }
   inset: 0 0 auto;
   height: var(--garden-height);
 }
-.shade, .bough {
+/* The pivot sits beyond the right edge, low enough to carry the longest
+   twig and its shadow off screen in a quarter turn. Breeze stays local. */
+.bough-pivot {
+  --branch: min(45vw, 68vh);
   position: absolute;
-  background: url(/garden/cherry.webp) center / contain no-repeat;
-  aspect-ratio: 1.5;
-}
-.bough {
-  right: calc(-1 * var(--branch-offset));
+  pointer-events: none;
+  z-index: 4;
+  right: 0;
   top: -4%;
   width: var(--branch);
+  aspect-ratio: 1.5;
+  transform-origin: 120% 150%;
+}
+.bough {
+  position: absolute;
+  inset: 0 auto 0 min(3vw, var(--branch) * .1);
+  width: 100%;
   transform-origin: 95% 10%;
-  background: none;
 }
 .shade {
+  position: absolute;
+  background: center / contain no-repeat;
+  aspect-ratio: 1.5;
   width: 52vw;
   left: -21%;
   bottom: -7%;
@@ -248,6 +265,9 @@ button { cursor: pointer; }
   opacity: 0;
   filter: brightness(.18) blur(6px);
 }
+.bough .sunlit, .shade { background-image: url(/garden/cherry.webp); }
+.bough .moonlit { background-image: url(/garden/cherry-night.webp); }
+.bough .sun-shadow { background-image: url(/garden/cherry-shadow.webp); }
 .petal {
   position: absolute;
   display: block;
@@ -256,8 +276,7 @@ button { cursor: pointer; }
   filter: drop-shadow(1px 2px 1.2px rgb(69 40 14 / 34%));
 }
 .petal-filter { position: absolute; pointer-events: none; }
-/* Separate transparent receivers retain the bough's paint order. The filter
-   multiplies only petal pixels, with a fixed garden-space light texture. */
+/* Multiply only petal pixels, with a fixed garden-space light texture. */
 .petal-field { position: absolute; inset: 0; }
 .petal-daylight { flood-opacity: 1; }
 .falling-petals { display: none; }
@@ -270,7 +289,6 @@ button { cursor: pointer; }
 @media (width < 760px) {
   :root { --masthead-padding: max(env(safe-area-inset-top), 18px); }
   .garden {
-    --branch: min(55vw, 30vh);
     --lamp-width: clamp(50px, 15vw, 86px);
     --lamp-x: 89%;
 
@@ -281,9 +299,19 @@ button { cursor: pointer; }
   .introduction { align-self: start; margin: max(124px, calc(var(--garden-height) * .17)) 0 0 9vw; }
   .signature { font-size: min(21vw, calc(var(--garden-height) * .117)); line-height: .91; }
   .introduction p { max-width: min(79vw, 23em); font-size: 15px; margin-top: 21px; }
-  .bough { right: calc(var(--branch) * -.45 + 11vw); top: 8%; }
-  .bough .exposures { mask-image: linear-gradient(transparent, black 10%); }
-  .shade { width: 88vw; bottom: -5%; left: -33%; }
+  /* The portrait render grows down around the lantern. Keep its tip
+     clear of the name and swing the longer shadow fully past the edge. */
+  .bough-pivot {
+    --branch: min(44vw, var(--garden-height) * .24);
+    top: max(6.5%, 56px, env(safe-area-inset-top) + 47px);
+    aspect-ratio: 25 / 29;
+    transform-origin: 130% 150%;
+  }
+  .bough { left: calc(var(--branch) * .06); }
+  .shade { width: 60vw; aspect-ratio: 25 / 29; bottom: -12%; left: -20%; }
+  .bough .sunlit, .shade { background-image: url(/garden/cherry-mobile.webp); }
+  .bough .moonlit { background-image: url(/garden/cherry-mobile-night.webp); }
+  .bough .sun-shadow { background-image: url(/garden/cherry-mobile-shadow.webp); }
   .settled-petals > .petal { scale: .74; }
   .settled-petals > .petal:nth-last-of-type(-n+2) { display: none; }
   .settled-petals > .petal:nth-child(-n+5), .settled-petals > .petal:nth-child(13), .settled-petals > .petal:nth-child(14) { display: none; }
@@ -301,7 +329,6 @@ button { cursor: pointer; }
     translate: none;
     gap: 3px;
   }
-  .bough { top: max(8%, 64px); }
   .scroll-cue span { font: 500 13px/1.5 var(--font-geist-sans), sans-serif; letter-spacing: normal; }
   .about-cue span { font-size: 12px; line-height: 1.2; }
   /* The rake label changes width when enabled. Use the actual space
@@ -342,8 +369,7 @@ button { cursor: pointer; }
   .project-card .project-shots { margin-top: 0; }
 }
 .project-shot, .expand-shot { display: grid; min-width: 0; }
-.project-shot picture { display: contents; border-radius: inherit; }
-.project-shot > picture > img, .expand-shot > img {
+.project-shot > img, .expand-shot > img {
   grid-area: 1 / 1;
   min-width: 0;
   width: 100%;
@@ -425,6 +451,9 @@ html:has(.shot-dialog[open]) { overflow: hidden; }
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+/* The lens measures itself after mounting. Don't animate its borders from
+   the library's default pill size when the first scroll reaches a card. */
+.glass-lens > * { transition-property: transform, opacity !important; }
 .glass-card:has(.project-name:is(:hover, :focus-visible)) > .glass-panel {
   box-shadow: var(--card-shadow), inset 0 1px 0 #fff, inset 1px 0 0 #ffffff99,
     inset -1px -1px 0 #ffffff66;
@@ -509,6 +538,7 @@ footer.site-frame {
 @keyframes wave { from { scale: 1 .35; } to { scale: 1 1.35; } }
 
 /* The cap, shadow and light spill share the same centre on the sand. */
+.lantern { z-index: 5; }
 .lantern, .suspension-shadow {
   position: absolute;
   left: var(--lamp-x);
@@ -541,8 +571,6 @@ footer.site-frame {
 .lantern-paper .moonlit { background-image: url(/garden/lantern-night.webp); }
 .beam .sunlit { background-image: url(/garden/beam.webp); }
 .beam .moonlit { background-image: url(/garden/beam-night.webp); }
-.bough .sunlit { background-image: url(/garden/cherry.webp); }
-.bough .moonlit { background-image: url(/garden/cherry-night.webp); }
 .moonlit, .blue-hour { opacity: 0; }
 
 /* Animate one signed value on the shade and its projection. Reversing
@@ -583,7 +611,7 @@ footer.site-frame {
 }
 /* Keep the animated branch's full painted bounds. Removing its shadow
    layer altogether shifts the sampling of the blossoms as they rotate. */
-[data-night] .garden:not([data-both-lights]) .blossoms .sun-shadow {
+[data-night] .garden:not([data-both-lights]) :is(.blossoms, .bough) .sun-shadow {
   background-image: linear-gradient(transparent, transparent) !important;
 }
 .lantern-hint {
@@ -646,7 +674,7 @@ footer.site-frame {
 [data-night] .introduction p { color: #f0eee3; }
 [data-night] .rake-tools::before { background: #fff5df75; }
 [data-night] .scroll-cue::before { border-color: #fff5df99; }
-[data-night] :is(.pond-floor, .pond-page) canvas {
+[data-night] .pond-backdrop::before, [data-night] .pond-backdrop canvas {
   filter: brightness(.67) saturate(.78);
 }
 [data-night] .glass-panel {
@@ -666,7 +694,7 @@ footer.site-frame {
   .garden::before, .shade, .sunlit, .moonlit, .sun-shadow,
   .still-shallows::before, .still-shallows::after { transition: opacity .9s ease-in-out; }
   body, .introduction p { transition: color .85s; }
-  :is(.pond-floor, .pond-page) canvas { transition: filter .9s; }
+  .pond-backdrop::before, .pond-backdrop canvas { transition: filter .9s; }
   .petal-daylight { transition: flood-opacity .9s ease-in-out; }
   /* Keep the light map for the return fade, then release both filters. */
   .petal-field { transition: filter 0s .9s allow-discrete; }

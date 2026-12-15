@@ -31,10 +31,24 @@ function petalLightMap(field: DOMRect, pool: DOMRect) {
         <stop offset="1" stop-color="#ffc0af" stop-opacity="0"/>
       </radialGradient>
     </defs>
-    <rect width="100%" height="100%" fill="#5c7191"/>
     <rect width="100%" height="100%" fill="url(#lamp)"/>
   </svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+// Keep the branch and its shadow above both sand beds during the About pan.
+export function CherryBough() {
+  return (
+    <div className="bough-pivot" aria-hidden="true">
+      <div className="bough">
+        <div className="sun-shadow" style={shadows.cherry} />
+        <div className="exposures">
+          <div className="sunlit" />
+          <div className="moonlit" />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function Blossoms() {
@@ -66,7 +80,9 @@ export function Blossoms() {
       <svg className="petal-filter" aria-hidden="true" width="0" height="0">
         <defs>
           <filter id={filterId} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
-            <feImage ref={grade} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="light" />
+            <feImage ref={grade} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="lamp" />
+            <feFlood floodColor="#5c7191" result="sky" />
+            <feComposite in="lamp" in2="sky" operator="over" result="light" />
             <feFlood className="petal-daylight" floodColor="white" result="daylight" />
             <feComposite in="daylight" in2="light" operator="over" result="illumination" />
             <feComposite in="SourceGraphic" in2="illumination" operator="arithmetic" k1="1" />
@@ -81,13 +97,6 @@ export function Blossoms() {
             backgroundImage: `url(/garden/petal-${sprite}.webp)`,
           }} />
         ))}
-      </div>
-      <div className="bough">
-        <div className="sun-shadow" style={{ ...shadows.cherry, backgroundImage: "url(/garden/cherry-shadow.webp)" }} />
-        <div className="exposures">
-          <div className="sunlit" />
-          <div className="moonlit" />
-        </div>
       </div>
       <div className="suspension-shadow">
         <div className="beam">

@@ -1,0 +1,38 @@
+/* Only the centre column of the 1424 × 910 capture moves under its header. */
+.repoworld-feed {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  clip-path: inset(calc(57 / 910 * 100%) calc(461 / 1424 * 100%) 0 calc(388 / 1424 * 100%));
+  background: #eef3f1;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pond-page .repoworld-feed { display: block; }
+  .repoworld-feed[data-ready] { visibility: visible; }
+}
+
+/* The strip's own height is exactly the additional scroll distance. */
+.repoworld-strip {
+  position: absolute;
+  inset: 100% 0 auto;
+  transform: translate3d(0, calc(-100% * var(--feed-progress, 0)), 0);
+}
+
+.repoworld-strip::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  aspect-ratio: 1424 / 910;
+  background: url("../content/screenshots/repoworld.webp") center / 100% 100% no-repeat;
+}
+
+.repoworld-strip img {
+  margin-left: calc(388 / 1424 * 100%);
+  width: calc(575 / 1424 * 100%);
+  height: auto;
+  max-height: none;
+}
