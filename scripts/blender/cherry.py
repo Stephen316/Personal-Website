@@ -3,9 +3,9 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 
-def wrap(obj, sides):
+def wrap(obj, sides, phase):
     mesh = obj.data
-    uv = mesh.uv_layers.new(name="Bark")
+    uv = mesh.uv_layers.get("Bark") or mesh.uv_layers.new(name="Bark")
     rings = [mesh.vertices[i:i+sides] for i in range(0, len(mesh.vertices), sides)]
     centers = [sum((v.co for v in ring), Vector()) / sides for ring in rings]
     length = [0.]
@@ -17,8 +17,8 @@ def wrap(obj, sides):
         side = (face.index - sides//4) % sides
         for loop, offset in zip(face.loop_indices, (0, 1, 1, 0)):
             ring = mesh.loops[loop].vertex_index // sides
-            uv.data[loop].uv = ((side+offset)/sides, length[ring]/2.45)
-    return centers
+            u = (side+offset)/sides
+            uv.data[loop].uv = (.44 + .26*(u-.5), length[ring]/5 + phase)
 
 
 def finish(branch, blooms, flowers, bark):
@@ -26,7 +26,6 @@ def finish(branch, blooms, flowers, bark):
     for obj in branch.objects:
         if not obj.name.startswith('Cherry | limb'):
             continue
-        wrap(obj, 10)
         start = len(vertices)
         vertices.extend(v.co.copy() for v in obj.data.vertices)
         faces.extend(tuple(start+i for i in p.vertices) for p in obj.data.polygons)
@@ -45,16 +44,38 @@ def finish(branch, blooms, flowers, bark):
         for i, v in enumerate(spur.data.vertices):
             v.co.z += (i//5)*.5*lift
         spur.data.update()
-        wrap(spur, 5)
     blooms.data.update()
+    texture(branch, bark)
 
+
+def texture(branch, bark):
+    # At 100 px/m, use a strip of the tile so individual ridges survive
+    # downsampling. Stagger the pattern where the limbs meet.
+    for obj in branch.objects:
+        if obj.name.startswith('Cherry | limb'):
+            wrap(obj, 10, int(obj.name.split()[-1]) * .37)
+        elif obj.name.startswith('Spur'):
+            wrap(obj, 5, obj.data.vertices[0].co.x)
     tree = bark.node_tree
+    stain = next(n for n in tree.nodes if n.label == 'Wood stain')
+    stain.inputs[2].default_value = (.42, .28, .21, 1)
+    contrast = tree.nodes.new('ShaderNodeVectorMath')
+    contrast.operation = 'MULTIPLY_ADD'
+    contrast.label = 'Bark contrast around warm midtone'
+    contrast.location = (-990, 460)
+    contrast.inputs[1].default_value = (2.1,)*3
+    contrast.inputs[2].default_value = tuple(-1.1*c for c in (.175, .118, .082))
     for tex in [n for n in tree.nodes if n.type == 'TEX_IMAGE']:
         tex.projection = 'FLAT'
-        tree.links.remove(tex.inputs['Vector'].links[0])  # active Bark UV
+        if tex.inputs['Vector'].is_linked:
+            tree.links.remove(tex.inputs['Vector'].links[0])  # active Bark UV
+        if tex.label == 'Diffuse':
+            tree.links.new(tex.outputs['Color'], contrast.inputs[0])
+            tree.links.new(contrast.outputs[0], stain.inputs[1])
         if tex.label == 'nor_gl':
-            normal = tree.nodes.new('ShaderNodeNormalMap')
+            normal = next((n for n in tree.nodes if n.type == 'NORMAL_MAP'), None)
+            normal = normal or tree.nodes.new('ShaderNodeNormalMap')
             normal.location = (-460, -310)
-            normal.inputs['Strength'].default_value = .85
+            normal.inputs['Strength'].default_value = 1.3
             tree.links.new(tex.outputs['Color'], normal.inputs['Color'])
             tree.links.new(normal.outputs['Normal'], tree.nodes['Principled BSDF'].inputs['Normal'])

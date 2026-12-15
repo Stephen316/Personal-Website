@@ -14,7 +14,7 @@ def fetch(url):
     with urlopen(Request(url,headers={'User-Agent':'PersonalWebsiteGarden/1.0'})) as f:
         return f.read()
 
-for name in ['sand_02','sakura_bark','lacquered_cherry_wood']:
+for name in ['sand_02','sakura_bark','rosewood_veneer_02']:
     files=json.loads(fetch('https://api.polyhaven.com/files/'+name))
     for channel in (['Diffuse','nor_gl','AO'] if name=='sand_02' else ['Diffuse','Rough','nor_gl']):
         f=files[channel]['1k']['jpg']

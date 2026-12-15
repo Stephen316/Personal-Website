@@ -154,7 +154,7 @@ for name,item in layers.items():
             item[mode]={'png':'masters/'+base+'.png','dimensions':im.size}
             if study: publish(im,public/(name+'.webp'),quality=87,method=4)
         else:
-            item[mode]=save(im,base,path,90 if name in hero or name=='lantern' else 84)
+            item[mode]=save(im,base,path,90 if name in hero or name in ('lantern','cherry') else 84)
 
     # Keep direct sunlight available separately for editing.
     shadow=Image.open(src/(name+'-shadow.png')).convert('L')

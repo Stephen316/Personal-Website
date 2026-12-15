@@ -442,49 +442,26 @@ def lathe(name,profile,m):
 lantern=layer('lantern',spring,1296,302,135,135,468)
 origin=xy(1296,302)
 paper=material("Washi | mulberry paper",(.93,.8,.58))
-grain(paper,165,(.66,.47,.25),(1,.96,.8),.003)
-bsdf(paper)['Emission Color'].default_value=(1,.43,.075,1)
-normal=node(paper,'NewGeometry','Paper dome',-990,-580)
-zaxis=node(paper,'SeparateXYZ','Crown to rim',-750,-580)
-falloff=node(paper,'MapRange','Diffuse transmission',-500,-580)
-falloff.inputs['To Min'].default_value=.14
-power=node(paper,'Math','Night intensity',-265,-630)
-power.operation='MULTIPLY'
-keys(power.inputs[1],'default_value',0,3.2)
-link(paper,normal.outputs['Normal'],zaxis.inputs[0])
-link(paper,zaxis.outputs[2],falloff.inputs[0])
-edge=node(paper,'ValToRGB','Overlapping washi at rim',-475,465)
-edge.color_ramp.elements[0].color=(.19,.114,.066,1)
-edge.color_ramp.elements[1].position=.87
-link(paper,zaxis.outputs[2],edge.inputs[0])
-paper_mix=node(paper,'MixRGB','Paper over bamboo',-183,397)
-paper_mix.blend_type='MULTIPLY'
-paper_mix.inputs[0].default_value=.87
-link(paper,edge.outputs[0],paper_mix.inputs[1])
-link(paper,paper.node_tree.nodes['Color Ramp'].outputs[0],paper_mix.inputs[2])
-link(paper,paper_mix.outputs[0],bsdf(paper)['Base Color'])
-link(paper,falloff.outputs[0],power.inputs[0])
-link(paper,power.outputs[0],bsdf(paper)['Emission Strength'])
 brass=material("Brass | rubbed edges",(.51,.28,.095),.32,.82)
-grain(brass,44,(.23,.094,.026),(.9,.65,.25),.003)
 black=material("Urushi | black lacquer",(.017,.011,.008),.25)
 cane=material("Split bamboo",(.34,.181,.076))
-bsdf(cane)['Emission Color'].default_value=(1,.27,.022,1)
-keys(bsdf(cane)['Emission Strength'],'default_value',0,.66)
-gold=material("Moon | inlaid gold",(.99,.74,.34),.35,.32)
+gold=material("Moon | inlaid gold",(.99,.74,.34),.35,.72)
 bsdf(gold)['Emission Color'].default_value=(1,.67,.24,1)
-keys(bsdf(gold)['Emission Strength'],'default_value',.44,4)
+keys(bsdf(gold)['Emission Strength'],'default_value',.12,3.4)
 def shell(t):
     return .663*cos(t),.628+.607*sin(t)
-skin=lathe("Ivory shade",[shell(-1.26+i*.025) for i in range(101)],paper)
+angles=[-1.26+i*.025 for i in range(101)]
+hoops=[.14,.33,.51,.69,.87,1.05,-.14,-.33,-.51,-.69,-.87,-1.05]
+ribs=48
+skin=lathe("Ivory shade",[shell(t) for t in angles],paper)
 skin.keyframe_insert(data_path="visible_shadow",frame=1)
 skin.visible_shadow=False
 skin.keyframe_insert(data_path="visible_shadow",frame=2)
-for t in [.14,.33,.51,.69,.87,1.05,-.14,-.33,-.51,-.69,-.87,-1.05]:
+for t in hoops:
     r,z=shell(t)
     lathe("Binding",[(r+.005*cos(a*.1*pi),z+.005*sin(a*.1*pi)) for a in range(21)],cane)
-for i in range(48):
-    angle=tau*i/48
+for i in range(ribs):
+    angle=tau*i/ribs
     pts=[origin+Vector((r*cos(angle),r*sin(angle),z)) for r,z in [shell(.025*j) for j in range(-50,50)]]
     tube(lantern,"Bamboo rib",pts,[.0045]*len(pts),cane,6)
 for r,z,d in [(.661,.626,.008),(.253,1.214,.015),(.213,1.25,.007)]:
@@ -621,16 +598,9 @@ for m in blush[2:5]:
     link(m,detail.outputs[0],bsdf(m)['Base Color'])
     link(m,detail.outputs[0],m.node_tree.nodes.get('Translucent BSDF').inputs['Color'])
 
-# Tapered carved cedar arm, pinned brass shoes and a suspended bail.
+# Tapered carved arm, pinned brass shoes and a suspended bail.
 beam=layer('beam',spring,1475,258,404,136,1010)
-cedar=material('Keyaki | oiled heartwood',(.21,.068,.018),.51)
-grain(cedar,8,(.021,.006,.003),(.235,.081,.017),.009)
-mapping=node(cedar,'VectorMath','Longitudinal grain',-1030,0)
-mapping.operation='MULTIPLY'
-mapping.inputs[1].default_value=(.46,5.7,4)
-tex=node(cedar,'TexCoord','Local timber',-1250,0)
-link(cedar,tex.outputs['Generated'],mapping.inputs[0])
-link(cedar,mapping.outputs[0],cedar.node_tree.nodes.get('Noise Texture').inputs[0])
+heartwood=material('Rosewood | oiled heartwood',(.21,.068,.018),.51)
 iron=material('Forged bronze | hanger',(.056,.026,.015),.39,.68)
 def arm(s,t,z):
     return xy(1296+s+.212*t,302-.212*s+t,z)
@@ -648,11 +618,12 @@ def carved(name,profile,z,height,m,radius=.014):
     o.scale.x=o.scale.y=sqrt(1+.212**2)
     bevel=o.modifiers.new('Hand eased edges','BEVEL')
     bevel.width,bevel.segments=radius,3
+    return o
 
 def sleeve(s,half,width,z,thick,m):
     carved('Ferrule',[(s-half,-width),(s+half,-width),(s+half,width),(s-half,width)],z,thick,m,.008)
 profile=[(75,-8),(81,-13),(89,-13),(94,-10),(99,-10),(104,-14),(360,-14),(360,14),(104,14),(99,10),(94,10),(89,13),(81,13),(75,8)]
-carved('Carved keyaki • bracket',profile,1.98,.232,cedar,.023)
+bracket=carved('Carved rosewood • bracket',profile,1.98,.232,heartwood,.023)
 for s in (84,110,164,244,312):
     sleeve(s,4,15,1.975,.245,iron)
     for ds in (-3.5,3.5):
@@ -727,7 +698,8 @@ def timber(m,filename,scale,gain):
     link(m,m.node_tree.nodes.get('Bump').outputs[0],bump.inputs['Normal'])
     link(m,bump.outputs[0],bsdf(m)['Normal'])
 
-timber(cedar,'lacquered_cherry_wood',(.72,1.08,1.08),(3.1,2.38,1.6))
+run_path(str(Path(__file__).with_name('lantern.py')))['finish'](
+    skin,angles,hoops,ribs,bracket,cane,brass,iron,black,gold,keys)
 timber(bark,'sakura_bark',(.92,.92,.92),(.49,.345,.27))
 run_path(str(Path(__file__).with_name('cherry.py')))['finish'](branch,blooms,flowers,bark)
 tex=node(quartz,'TexImage','Sand 02 | graded quartz',-680,410)
@@ -739,35 +711,6 @@ tiling.inputs['Scale'].default_value=1/10.24
 link(quartz,source.outputs['Object'],tiling.inputs[0])
 link(quartz,tiling.outputs[0],tex.inputs[0])
 link(quartz,tex.outputs[0],bsdf(quartz)['Base Color'])
-
-# Mulberry fibres cross the paper at two scales. Modulate transmission as
-# well as albedo so they remain visible when the lamp is lit.
-coord=node(paper,'TexCoord','Washi fibres',-1580,430)
-stretch=node(paper,'VectorMath','Long fibres',-1360,430)
-stretch.operation='MULTIPLY'
-stretch.inputs[1].default_value=(1,3.8,1.7)
-link(paper,coord.outputs['Generated'],stretch.inputs[0])
-fibre=node(paper,'TexNoise','Felted fibres',-1140,430)
-fibre.inputs['Scale'].default_value=31
-fibre.inputs['Detail'].default_value=5
-fibre.inputs['Distortion'].default_value=.67
-link(paper,stretch.outputs[0],fibre.inputs[0])
-variation=node(paper,'MapRange','Fibre thickness',-882,465)
-variation.inputs['To Min'].default_value=.42
-variation.inputs['To Max'].default_value=1.48
-link(paper,fibre.outputs[0],variation.inputs[0])
-fiber_tint=node(paper,'MixRGB','Washi density',-222,707)
-fiber_tint.blend_type='MULTIPLY'
-fiber_tint.inputs[0].default_value=.72
-link(paper,paper_mix.outputs[0],fiber_tint.inputs[1])
-link(paper,variation.outputs[0],fiber_tint.inputs[2])
-link(paper,fiber_tint.outputs[0],bsdf(paper)['Base Color'])
-light_filter=node(paper,'Math','Diffuse through fibres',-67,-883)
-light_filter.operation='MULTIPLY'
-link(paper,power.outputs[0],light_filter.inputs[0])
-link(paper,variation.outputs[0],light_filter.inputs[1])
-link(paper,light_filter.outputs[0],bsdf(paper)['Emission Strength'])
-grain(cane,93,(.157,.056,.013),(.54,.278,.081),.001)
 
 # Static depth reference solely for reviewing the Bank camera. The website
 # uses live simulated water. No preview geometry enters a transparent pass.
@@ -810,7 +753,7 @@ Second orthographic camera looks down on the shore. 100 px = 1 m.
 Kless Gyzen / Poly Haven • Rock Moss Set 01 • CC0
 https://polyhaven.com/a/rock_moss_set_01
 Sand 02 and Sakura Bark by Charlotte Baglioni / Poly Haven, CC0
-Lacquered Cherry Wood by Jenelle van Heerden and Rico Cilliers / Poly Haven, CC0
+Rosewood Veneer 02 by Jenelle van Heerden / Poly Haven, CC0
 Suhama study / https://kyoto-gosho.kunaicho.go.jp/en/garden-detail/4D47
 Original procedural cherry, lantern, bank and fibres. Page owns loose petals,
 raking, typography, pond and animation. See scripts/blender for export.

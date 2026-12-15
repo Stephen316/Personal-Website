@@ -120,9 +120,18 @@ for name,c in groups.items():
     view.material_override=bpy.data.materials['Study | unglazed grey']
     render(name+'-grey',64)
     view.material_override=None
+    # Keep the two moving layers separate, but let the hanger cast onto
+    # the shade and the glowing paper reflect in the metal at night.
+    partner = {'beam': 'lantern', 'lantern': 'beam'}.get(name)
+    if partner:
+        groups[partner].hide_render=False
+        for o in groups[partner].objects: o.visible_camera=False
     render(name+'-day',192)
     scene.frame_set(2)
     render(name+'-night',256)
+    if partner:
+        groups[partner].hide_render=True
+        for o in groups[partner].objects: o.visible_camera=True
     if name in ['stone-1','stone-2','pebble']:
         light=bpy.data.objects['Night | amber through paper']
         light.hide_render=True
