@@ -293,13 +293,18 @@ button { cursor: pointer; }
   }
   .about-cue::before { display: none; }
   .scroll-cue span { font: 500 13px/1.5 var(--font-geist-sans), sans-serif; letter-spacing: normal; }
-  .garden-tools .scroll-cue { left: 55%; }
+  /* The rake label changes width when enabled. Use the actual space
+     between the buttons to centre the Projects link. */
+  .garden-tools { display: grid; grid-template-columns: auto 1fr auto; }
+  .garden-tools .scroll-cue { grid-column: 2 / 3; width: var(--cue-size); grid-template-columns: 100%; }
+  .sound { grid-column: 3; }
 }
 @media (width < 370px) {
   :root { --gutter: 16px; }
   .garden .masthead nav { gap: 12px; }
+  .garden-tools button, .rake-tools { gap: 5px; }
   .rake-tools::before { display: none; }
-  .garden-tools .scroll-cue { left: 56%; --cue-size: 32px; }
+  .garden-tools .scroll-cue { --cue-size: 32px; }
 }
 
 /* Projects */
