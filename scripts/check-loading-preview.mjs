@@ -9,9 +9,11 @@ for (const viewport of [
   { width: 1440, height: 900, reducedMotion: "no-preference" },
   { width: 390, height: 844, scale: 2, reducedMotion: "no-preference" },
   { width: 375, height: 667, scale: 2, reducedMotion: "reduce" },
+  { width: 1280, height: 720, reducedMotion: "no-preference", openProject: true },
 ]) {
-  const { width, height, reducedMotion } = viewport;
-  test(`pond preview follows the live scroll position at ${width} × ${height} (${reducedMotion})`, async t => {
+  const { width, height, reducedMotion, openProject } = viewport;
+  const mode = openProject ? "open project while loading" : reducedMotion;
+  test(`pond preview follows the live scroll position at ${width} × ${height} (${mode})`, async t => {
     const browser = await chromium.launch({ channel: "chrome" });
     const scripts = Promise.withResolvers();
     const textures = Promise.withResolvers();
@@ -53,15 +55,25 @@ for (const viewport of [
     assert.equal(bottom.cards, bank.cards);
     scripts.resolve();
     await page.waitForSelector(".pond-floor canvas", { state: "attached" });
-    const before = await sample((base + amp + bottom.y) / 2);
+    const before = await sample(openProject ? bottom.y : (base + amp + bottom.y) / 2);
+    if (openProject) {
+      await page.locator(".project-name").last().click();
+      const fixed = page.locator(".pond-backdrop.fixed");
+      await fixed.waitFor({ state: "attached" });
+      const pinned = await fixed.evaluate(el => {
+        const style = getComputedStyle(el, "::before");
+        return { image: style.backgroundImage, water: parseFloat(style.backgroundPositionY) };
+      });
+      assert.equal(pinned.image, before.image);
+      assert.ok(Math.abs(pinned.water - before.water) < 1, "opening a project lost the preview offset");
+    }
     textures.resolve();
-    const canvas = page.locator(".pond-floor canvas[data-painted]");
+    const canvas = page.locator(".pond-backdrop canvas[data-painted]");
     await canvas.waitFor({ state: "attached" });
-    const after = await canvas.evaluate(el => ({
-      water: el.getBoundingClientRect().top,
-      cards: document.querySelector(".project-list").getBoundingClientRect().top + scrollY,
-    }));
-    assert.ok(Math.abs(before.water - after.water) < 1, "the pond jumped when WebGL took over");
-    assert.equal(after.cards, bank.cards);
+    const water = await canvas.evaluate(el => el.getBoundingClientRect().top);
+    assert.ok(Math.abs(before.water - water) < 1, "the pond jumped when WebGL took over");
+    if (!openProject) {
+      assert.equal(await page.locator(".project-list").evaluate(el => el.getBoundingClientRect().top + scrollY), bank.cards);
+    }
   });
 }
