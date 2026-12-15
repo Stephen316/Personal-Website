@@ -5,8 +5,7 @@ const GLIDE = "cubic-bezier(.42,0,.38,1)";
 const RISE = "cubic-bezier(.35,.03,.35,1)";
 const move = (x: number, y: number) => `translate3d(${x}px,${y}px,0)`;
 
-// Keep one timeline for both journeys. The surface moves down under the
-// camera while the lettering travels in screen coordinates above it.
+// Keep one reversible timeline for both journeys.
 export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: number | undefined, finish: (toAbout: boolean) => void) {
   const back = returnFrom !== undefined;
   let toAbout = !back;
@@ -40,15 +39,16 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     const scale = parseFloat(getComputedStyle(heading).fontSize) / parseFloat(getComputedStyle(name).fontSize);
     const [first, last] = Array.from(name.children);
     const signature = heading.querySelector("a")!;
-    const measure = (word: Element, source: Element) => {
+    const measure = (word: Element, source: Element, surfaceOffset = 0) => {
       const from = source.getBoundingClientRect();
       const to = word.getBoundingClientRect();
       const x = from.left - to.left;
-      const y = from.top - to.top + (from.height - to.height) / 2;
+      const y = from.top - to.top + (from.height - to.height) / 2 + surfaceOffset;
       return { to, y, start: `${move(x, y)} scale(${scale})` };
     };
     const given = measure(first, signature.children[0]);
-    const surname = measure(last, signature.children[1]);
+    // Harcourt starts on the garden, one pan below its place on the About sand.
+    const surname = measure(last, signature.children[1], distance);
     const lantern = garden.querySelector(".lantern")!.getBoundingClientRect();
     const swing = innerWidth - lantern.left + lantern.width;
 
@@ -90,30 +90,39 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     // travel the same distance. Feather their join once the pan starts.
     const sand = about.querySelector(".about-sand")!;
     run(sand, [{ opacity: 0 }, { opacity: 1 }], 0, 210);
-    run(sand, [{ transform: move(0, -distance) }, { transform: "none" }], 210, DURATION - 210);
-    run(garden, [{ transform: "none" }, { transform: move(0, distance) }], 210, DURATION - 210);
+    // Use translate for the pan so Harcourt can slide horizontally with
+    // its own easing while staying level with the sand in both directions.
+    const pan = (el: Element, from: number, to: number) => run(el, [
+      { translate: `0 ${from}px` }, { translate: `0 ${to}px` },
+    ], 210, DURATION - 210);
+    pan(garden, 0, distance);
+    pan(sand, -distance, 0);
+    pan(last, -distance, 0);
 
-    // Stephen rises with the camera. On phones arc around the lower pebble.
+    // Stephen rises with the camera. On phones arc around the lower pebble,
+    // then leave room for the H to slide under the p before settling.
     run(heading, [{ visibility: "hidden" }, { visibility: "hidden" }], 0, DURATION);
     const stacked = surname.to.left < given.to.right;
     const shift = stacked ? (about.clientWidth - given.to.width) / 2 - given.to.left : 0;
     const lift = Math.min(innerHeight * .22, given.to.top - innerHeight * .05);
+    const slideIn = stacked ? "cubic-bezier(.6,0,.7,1)" : "cubic-bezier(.26,.64,.34,1)";
     run(first, [
       { transform: given.start, easing: RISE },
-      { transform: move(shift, -lift), offset: 580 / 1240, easing: GLIDE },
+      { transform: move(shift, -lift), offset: 580 / DURATION, easing: GLIDE },
+      { transform: stacked ? "translateY(-.16em)" : "none", offset: 1240 / DURATION, easing: slideIn },
       { transform: "none" },
-    ], 0, 1240, "linear");
+    ], 0, DURATION, "linear");
 
-    // Keep Harcourt on its original baseline until the italic overhang is
-    // clear. Switch sides in a single step while the word is off screen.
+    // Switch sides and baselines only once the italic overhang is off screen.
     const left = -surname.to.left - surname.to.width * scale - 32;
     const right = innerWidth - surname.to.left + 32;
+    const arrival = stacked ? DURATION : 1280;
     run(last, [
       { transform: surname.start, easing: "cubic-bezier(.52,0,.8,.54)" },
-      { transform: `${move(left, surname.y)} scale(${scale})`, offset: 420 / 1280, easing: "step-end" },
-      { transform: move(right, 0), offset: 780 / 1280, easing: "cubic-bezier(.26,.64,.34,1)" },
+      { transform: `${move(left, surname.y)} scale(${scale})`, offset: 420 / arrival, easing: "step-end" },
+      { transform: move(right, 0), offset: (stacked ? 1000 : 780) / arrival, easing: slideIn },
       { transform: "none" },
-    ], 0, 1280, "linear");
+    ], 0, arrival, "linear");
     about.querySelectorAll(".about-label, .about-bio > *, .back-to-garden").forEach((el, i) => {
       run(el, [
         { opacity: 0, transform: move(0, -24) },
