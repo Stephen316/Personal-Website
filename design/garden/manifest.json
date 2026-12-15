@@ -5348,15 +5348,26 @@
         ]
       },
       "shadow": {
-        "png": "masters/lantern-shadow.png",
-        "webp": "/garden/lantern-shadow.webp",
+        "png": "masters/lantern-lighting.png",
+        "webp": "/garden/lantern-lighting.webp",
         "dimensions": [
-          292,
-          346
+          112,
+          560
+        ],
+        "tiles": [
+          "rest",
+          "hover",
+          "press",
+          "shade-hover",
+          "shade-press"
+        ],
+        "tileSize": [
+          112,
+          112
         ],
         "anchor": [
-          116.102,
-          118.187
+          44.532,
+          38.257
         ]
       }
     },
@@ -5411,12 +5422,12 @@
         "png": "masters/cherry-shadow.png",
         "webp": "/garden/cherry-shadow.webp",
         "dimensions": [
-          885,
-          783
+          442,
+          392
         ],
         "anchor": [
-          386.831,
-          289.441
+          193.197,
+          144.905
         ]
       }
     },
@@ -5471,12 +5482,12 @@
         "png": "masters/beam-shadow.png",
         "webp": "/garden/beam-shadow.webp",
         "dimensions": [
-          607,
-          413
+          304,
+          206
         ],
         "anchor": [
-          263.252,
-          132.712
+          131.843,
+          66.195
         ]
       }
     }

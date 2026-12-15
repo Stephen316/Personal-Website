@@ -34,7 +34,12 @@ export type Project = {
 
 export const site = {
   name: "Stephen Harcourt",
-  intro: "I build apps and tools that people don’t need yet. I’m a visionary.",
+  intro: ["I build apps and tools that people", "don’t need yet. I’m a visionary."],
+  about: [
+    "I like building things I’ll use. I made DCU Live so I could see my next lecture, lab or deadline at a glance.",
+    "I’m also working on UniCAD Kit, a way to move 3D models between CAD programmes without losing the steps it took to build them.",
+    "I added album art to my fork of T3 Code, too. It fades into the next cover when the song changes. That one just looks cool.",
+  ],
   github: "https://github.com/Stephen316",
 };
 

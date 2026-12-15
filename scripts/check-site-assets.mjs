@@ -6,6 +6,18 @@ import sharp from "sharp";
 
 const home = readFileSync("out/index.html", "utf8");
 
+test("the name links to the standalone About page and back without JavaScript", () => {
+  const about = readFileSync("out/about.html", "utf8");
+  const heading = (html) => html.match(/<h1\b[^>]*>(.*?)<\/h1>/s)?.[1];
+  const signature = heading(home);
+  assert.ok(signature);
+  assert.match(signature, /<a\b[^>]*href="\/about"/);
+  assert.equal(heading(about), signature.replace(/<\/?a\b[^>]*>/g, ""));
+  assert.doesNotMatch(signature, /<svg/);
+  assert.match(about, /<a\b[^>]*href="\/#garden"/);
+  assert.match(about, /<a\b[^>]*href="\/#projects"/);
+});
+
 test("the opening garden preloads sand and leaves both shoreline exposures for later", () => {
   assert.match(home, /<link[^>]+rel="preload"[^>]+href="\/sand\.webp"/);
   const bank = home.match(/<img [^>]*data-src="\/shore\/[^>]+>/g);

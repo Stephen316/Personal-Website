@@ -90,9 +90,13 @@ export function Blossoms() {
         </div>
       </div>
       <div className="suspension-shadow">
-        <div className="sun-shadow" style={{ ...shadows.lantern, backgroundImage: "url(/garden/lantern-shadow.webp)" }} />
         <div className="beam">
           <div className="sun-shadow" style={{ ...shadows.beam, backgroundImage: "url(/garden/beam-shadow.webp)" }} />
+        </div>
+        <div className="sun-shadow lantern-cast" style={shadows.lantern}>
+          <span className="lamp-rest" />
+          <span className="lamp-hover" />
+          <span className="lamp-press" />
         </div>
       </div>
       <div className="petal-field falling-petals">

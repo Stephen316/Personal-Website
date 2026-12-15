@@ -192,7 +192,7 @@ def save(image,base,path,quality=87):
     publish(image,path,quality=quality,method=5,exact=True)
     return dict(png='masters/'+base+'.png',webp='/'+path.relative_to('public').as_posix(),dimensions=image.size)
 
-def overhead_shadow(name):
+def overhead_shadow(name,cast='cast'):
     """Reconstruct a translucent colour from paired Cycles exposures.
 
     The darkest channel sets the minimum coverage. The remaining channels
@@ -202,7 +202,7 @@ def overhead_shadow(name):
     def exposure(kind):
         return np.asarray(Image.open(src/f'{name}-day-{kind}.png').convert('RGB'), dtype=np.float32)
     clear = exposure('clear')
-    loss = gaussian_filter(clear - exposure('cast'), (1, 1, 0))
+    loss = gaussian_filter(clear - exposure(cast), (1, 1, 0))
     alpha = np.max(loss / np.maximum(clear, 1), axis=2)
     alpha = np.clip(alpha * 1.08, 0, 1)
     # Estimate chroma over a larger footprint. Dividing by a nearly clear
@@ -217,6 +217,45 @@ def overhead_shadow(name):
     alpha *= smooth(.01, .025, alpha) * smooth(0, 12, border)
     rgba = np.dstack((tint, 255 * alpha))
     return Image.fromarray(np.uint8(np.rint(rgba.clip(0,255))))
+
+def paper_light(rest,pose):
+    """Keep the original paper texture. Store just the change in incident light."""
+    image=Image.open(src/f'lantern-day-{pose}.png').convert('RGB')
+    lit=np.asarray(image,dtype=np.float32)/255
+    # The crops track the shade, so the ribs cancel out. Average away
+    # sampling noise and keep the original silhouette at the rim.
+    rgb=gaussian_filter(rest[:,:,:3],(2,2,0))
+    delta=gaussian_filter(lit,(2,2,0))-rgb
+    # Solve (1-alpha)*rgb + alpha*tint = rgb + delta for the least
+    # coverage that can either lift a shadow or deepen it.
+    alpha=np.maximum(-delta/np.maximum(rgb,.01),delta/np.maximum(1-rgb,.01)).max(axis=2)
+    tint=rgb+delta/np.maximum(alpha[:,:,None],.001)
+    rim=distance_transform_edt(rest[:,:,3]>.95)
+    alpha*=smooth(.006,.018,np.abs(delta).max(axis=2))*smooth(2,7,rim)
+    rgba=np.dstack((tint,alpha))
+    return Image.fromarray(np.uint8(np.rint(rgba.clip(0,1)*255)))
+
+def soft_tile(image,size):
+    # These are penumbras, with no fine material detail. Filter each one
+    # separately and leave a clear guard row between adjacent poses.
+    pixels=np.array(image.resize(size,Image.Resampling.LANCZOS))
+    pixels[[0,-1]]=pixels[:,[0,-1]]=0
+    pixels[pixels[:,:,3]==0]=0
+    return Image.fromarray(pixels)
+
+def lantern_lighting():
+    # The five soft layers share a single download. CSS stretches each
+    # tile back over either the quartz receiver or the square paper crop.
+    size=112
+    poses=['hover','press']
+    rest=np.asarray(Image.open(src/'lantern-day.png').convert('RGBA'),dtype=np.float32)/255
+    tiles=[overhead_shadow('lantern')]
+    tiles.extend(overhead_shadow('lantern','cast-'+pose) for pose in poses)
+    tiles.extend(paper_light(rest,pose) for pose in poses)
+    sheet=Image.new('RGBA',(size,len(tiles)*size))
+    for i,tile in enumerate(tiles):
+        sheet.paste(soft_tile(tile,(size,size)),(0,i*size))
+    return sheet
 
 for name,item in layers.items():
     folder='stones' if name.startswith('stone-') else 'garden' if name in ['pebble','lantern','cherry','beam'] else 'shore'
@@ -251,8 +290,11 @@ for name,item in layers.items():
         else:
             item[mode]=save(im,base,path,90 if name in hero or name in ('lantern','beam','cherry') else 84)
 
-    if name in ('cherry','lantern','beam'):
-        im=overhead_shadow(name)
+    if name=='lantern':
+        im=lantern_lighting()
+    elif name in ('cherry','beam'):
+        full=overhead_shadow(name)
+        im=soft_tile(full,tuple(round(n/2) for n in full.size))
     else:
         shadow=Image.open(src/(name+'-shadow.png')).convert('L')
         alpha=shadow.point(lambda x:max(0,249-x)*.47).filter(ImageFilter.GaussianBlur(1.7))
@@ -260,12 +302,16 @@ for name,item in layers.items():
             alpha=submerged(alpha,item['shadowBox'])
         im=Image.new('RGBA',alpha.size,(18,35,53,0))
         im.putalpha(alpha)
-    base=name+'-shadow'
+    base='lantern-lighting' if name=='lantern' else name+'-shadow'
     item['shadow']=save(im,base,public/(base+'.webp'),74)
+    tw,th=im.size
+    if name=='lantern':
+        th=tw
+        item['shadow'].update(tiles=['rest','hover','press','shade-hover','shade-press'],tileSize=[tw,th])
     x,y=item['center']
     w,h=item['size']
     sx,sy,sw,sh=item['shadowBox']
-    item['shadow']['anchor']=[round(im.width*(.5+(x-sx)/sw),3),round(im.height*(.5+(y-sy)/sh),3)]
+    item['shadow']['anchor']=[round(tw*(.5+(x-sx)/sw),3),round(th*(.5+(y-sy)/sh),3)]
     if name not in hero:
         shadows[name]=dict(zip(['left','top','width','height'],[f'{100*t:.4f}%' for t in
             [(.5+(sx-x-sw/2)/w),(.5+(sy-y-sh/2)/h),sw/w,sh/h]]))

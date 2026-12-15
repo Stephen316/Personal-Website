@@ -25,12 +25,14 @@ export function Lantern() {
 
   return (
     <button type="button" className="lantern" aria-label="Night mode" aria-pressed={night}
-      onPointerEnter={(event) => prepareLantern(event.currentTarget)}
       onFocus={(event) => prepareLantern(event.currentTarget)}
       onPointerDown={(event) => prepareLantern(event.currentTarget)}
       onClick={(event) => toggle(event.currentTarget)}>
       <span className="lantern-paper exposures" aria-hidden="true">
-        <span className="sunlit" />
+        <span className="sunlit">
+          <span className="lamp-hover" />
+          <span className="lamp-press" />
+        </span>
         <span className="moonlit" />
       </span>
       <span className="beam" aria-hidden="true">

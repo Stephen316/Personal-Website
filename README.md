@@ -1,8 +1,11 @@
 # Personal website
 
-A one-page portfolio. The top of the page is a zen garden you rake by moving
-the cursor; it ends in a curved shoreline over a koi pond under a sheet of
-liquid glass, and both scroll with the page. The projects sit on foggy glass
+The portfolio opens in a zen garden you rake by moving the cursor. Select
+Stephen Harcourt to pan up to the About page at `/about`. You can edit the
+bio in the `site.about` array in `src/content/site.ts`.
+
+The garden ends in a curved shoreline over a koi pond. Both scroll with the
+page. The projects sit on foggy glass
 cards from [liquid-glass-react](https://github.com/rdev/liquid-glass-react)
 (refraction shows in Chromium; Safari and Firefox get the frost only).
 Next.js 16 and Tailwind CSS; the scene is canvas plus one WebGL shader.

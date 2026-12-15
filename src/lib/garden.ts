@@ -313,7 +313,8 @@ export function startGarden(
     if (sand.isDirty && !raf) raf = requestAnimationFrame(paint);
   };
 
-  const rakeButton = sandCanvas.closest(".garden")?.querySelector(".rake");
+  const garden = sandCanvas.closest<HTMLElement>(".garden");
+  const rakeButton = garden?.querySelector(".rake");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let lightingFrame = 0;
   const lighting = new MutationObserver(() => {
@@ -381,7 +382,7 @@ export function startGarden(
   };
   const onMove = (e: PointerEvent) => {
     if (!e.isPrimary) return;
-    const enabled = rakeButton?.getAttribute("aria-pressed") === "true";
+    const enabled = !garden?.inert && rakeButton?.getAttribute("aria-pressed") === "true";
     if (!enabled || (e.target instanceof Element && e.target.closest("a, button"))) {
       if (rake.position) end();
       return;

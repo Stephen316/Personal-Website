@@ -37,12 +37,11 @@ scene.cycles.diffuse_bounces = 3
 scene.cycles.glossy_bounces = 3
 scene.cycles.transparent_max_bounces = 16
 
-# Add the bough, paper and hanger in page stacking order. The second
-# exposure for each crop measures only the *additional* shadow. An arm
-# overlapping the lamp cannot take the same sunlight out of the sand twice.
+# Draw the stationary arm first. Every position of the moving shade then
+# removes only the sunlight left by the bough and arm at that point.
 scene.frame_set(1)
 r.film_transparent = False
-overhead = ('cherry', 'lantern', 'beam')
+overhead = ('cherry', 'beam', 'lantern')
 for name in overhead:
     x, y, w, h = layers[name]['shadowBox']
     camera.location = ((x-720)/100, (450-y)/100, 16)
@@ -56,6 +55,10 @@ for name in overhead:
         scene.cycles.samples = 256
         r.filepath = str((out / f'{name}-day-{exposure}.png').resolve())
         bpy.ops.render.render(write_still=True)
+    if name == 'lantern':
+        for pose, _ in run_path(str(Path(__file__).with_name('lantern.py')))['daylight_poses']():
+            r.filepath = str((out / f'lantern-day-cast-{pose}.png').resolve())
+            bpy.ops.render.render(write_still=True)
 for name in overhead:
     bpy.data.collections[name].hide_render = True
 

@@ -4,7 +4,32 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
+
+
+# The pin passes through the last chain link, 1.65 m above the quartz.
+# Moving about it leaves the bracket, chain and upper cherry shadow in place.
+PAPER_SCALES = {'hover': 1.045, 'press': .96}
+
+
+def suspension_point():
+    lamp = bpy.data.objects['Night | amber through paper']
+    return Vector((lamp.location.x, lamp.location.y, 1.65))
+
+
+def daylight_poses():
+    """Render the two ends of the interaction, then restore the artist's pose."""
+    pivot = suspension_point()
+    rest = {o: o.matrix_world.copy() for o in bpy.data.collections['lantern'].objects}
+    try:
+        for pose, scale in PAPER_SCALES.items():
+            transform = Matrix.Translation(pivot) @ Matrix.Scale(scale, 4) @ Matrix.Translation(-pivot)
+            for o, matrix in rest.items():
+                o.matrix_world = transform @ matrix
+            yield pose, scale
+    finally:
+        for o, matrix in rest.items():
+            o.matrix_world = matrix
 
 
 def reflections(sky, keys):

@@ -143,6 +143,14 @@ def colours(name):
     with surroundings():
         if name not in stones:
             render(name+'-day',192)
+        if name=='lantern':
+            # Match the crop to the moving shade so the paper fibres stay
+            # registered when blending the bough and hanger shadows.
+            width=camera.data.ortho_scale
+            for pose,scale in run_path(str(Path(__file__).with_name('lantern.py')))['daylight_poses']():
+                camera.data.ortho_scale=width*scale
+                render('lantern-day-'+pose,192)
+            camera.data.ortho_scale=width
         scene.frame_set(2)
         render(name+'-night',256)
         if name in stones:

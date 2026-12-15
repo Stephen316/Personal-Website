@@ -8,7 +8,7 @@
   --moss: #385139;
   --water: #20453c;
   --paper: #fffcf0;
-  --seal: #ad3824;
+  --accent: #ad3824;
   --gutter: clamp(24px, 5vw, 104px);
   --ease: cubic-bezier(.22, 1, .36, 1);
   color-scheme: light;
@@ -81,7 +81,7 @@ button { cursor: pointer; }
   bottom: 6px;
   width: 100%;
   height: 1.5px;
-  background: var(--seal);
+  background: var(--accent);
   scale: 0 1;
   transform-origin: left;
 }
@@ -137,14 +137,12 @@ button { cursor: pointer; }
   line-height: .87;
   margin-left: -.035em;
 }
-.signature em { display: block; position: relative; }
-.seal {
-  display: inline-block;
-  vertical-align: baseline;
-  transform: rotate(4deg);
-  width: .208em;
-  margin-left: .14em;
-  color: var(--seal);
+.signature a { display: block; width: fit-content; }
+.signature a > * { display: block; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .signature a > * { transition: translate .4s var(--ease); }
+  .signature a em { transition-delay: 50ms; }
+  .signature a:hover > * { translate: 0 -.03em; }
 }
 .introduction p {
   margin-top: clamp(24px, 4vh, 48px);
@@ -163,7 +161,7 @@ button { cursor: pointer; }
   font-weight: 500;
 }
 .garden-tools button { gap: 11px; min-height: 44px; }
-.garden-tools button:hover { color: var(--seal); }
+.garden-tools button:hover { color: var(--accent); }
 .rake-tools { gap: 17px; }
 .rake-tools::before { content: ""; order: 1; width: 1px; height: 16px; background: #28271d55; }
 .reset { order: 2; justify-content: center; padding-inline: 9px; margin-left: -9px; }
@@ -185,7 +183,7 @@ button { cursor: pointer; }
 .sound-wave i:nth-child(2n) { height: 12px; animation-delay: -.6s; }
 .sound-wave i:nth-child(3n) { height: 18px; animation-delay: -.25s; }
 .sound-wave i:nth-child(5) { height: 8px; animation-delay: -.45s; }
-.sound[aria-pressed=true] .sound-wave { color: var(--seal); }
+.sound[aria-pressed=true] .sound-wave { color: var(--accent); }
 
 /* The overhead cherry bough and petals lie above both canvases. */
 .blossoms {
@@ -486,10 +484,40 @@ footer.site-frame {
 .bough .sunlit { background-image: url(/garden/cherry.webp); }
 .bough .moonlit { background-image: url(/garden/cherry-night.webp); }
 .moonlit, .blue-hour { opacity: 0; }
+
+/* Animate one signed value on the shade and its projection. Reversing
+   mid-hover passes through rest without stacking two cast shadows. */
+@property --lamp-pose {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+.lantern-paper, .suspension-shadow {
+  --lamp-expanded: max(0, var(--lamp-pose, 0));
+  --lamp-pressed: max(0, 0 - var(--lamp-pose, 0));
+}
+/* Match PAPER_SCALES in scripts/blender/lantern.py. */
+.lantern-paper { scale: calc(1 + .045 * var(--lamp-expanded) - .04 * var(--lamp-pressed)); }
+.lamp-rest, .lamp-hover, .lamp-press {
+  position: absolute;
+  inset: 0;
+  background: url(/garden/lantern-lighting.webp) top / 100% 500% no-repeat;
+}
+/* The cast tiles contain the shadow left after the stationary arm and
+   blossoms. On the paper only the change in light covers the fibres. */
+.lantern-cast { isolation: isolate; }
+.lantern-cast > span { mix-blend-mode: plus-lighter; }
+.lamp-rest { opacity: calc(1 - var(--lamp-expanded) - var(--lamp-pressed)); }
+.lamp-hover { opacity: var(--lamp-expanded); background-position: 0 25%; }
+.lamp-press { opacity: var(--lamp-pressed); background-position: 0 50%; }
+.lantern-paper .lamp-hover { background-position: 0 75%; }
+.lantern-paper .lamp-press { background-position: bottom; }
+
 /* Opacity alone still downloads a hidden background. Keep the boxes in
    place so the first lantern fade uses the same transition as every other. */
 :root:not([data-night]) .garden:not([data-both-lights]) .moonlit,
 [data-night] .garden:not([data-both-lights]) .sunlit,
+[data-night] .garden:not([data-both-lights]) :is(.lamp-rest, .lamp-hover, .lamp-press),
 [data-night] .garden:not([data-both-lights])::before {
   background-image: none;
 }
@@ -514,7 +542,7 @@ footer.site-frame {
 .lantern:focus-visible .lantern-hint { opacity: 1; }
 @media (hover: hover) {
   .lantern:hover .lantern-hint { opacity: 1; }
-  .lantern:hover .lantern-paper { scale: 1.045; }
+  .garden:has(.lantern:hover) :is(.lantern-paper, .suspension-shadow) { --lamp-pose: 1; }
 }
 
 /* The night canvas includes skylight and the angled lantern. Keep the
@@ -544,7 +572,7 @@ footer.site-frame {
 :root[data-night] {
   --ink: #fff5df;
   --muted: #d3dae2;
-  --seal: #ff9774;
+  --accent: #ff9774;
   --moss: #ffbf78;
   --water: #0c202a;
   color-scheme: dark;
@@ -568,13 +596,16 @@ footer.site-frame {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .lantern-paper { transition: scale .45s var(--ease); }
-  .lantern:active .lantern-paper { scale: .96; transition-duration: .15s; }
+  .lantern-paper, .suspension-shadow { transition: --lamp-pose .45s var(--ease); }
+  .garden:has(.lantern:active) :is(.lantern-paper, .suspension-shadow) {
+    --lamp-pose: -1;
+    transition-duration: .15s;
+  }
   .lantern-hint { transition: opacity .25s; }
   .glass-panel { transition: background-color .9s, box-shadow .9s; }
   .garden::before, .shade, .sunlit, .moonlit, .sun-shadow,
   .still-shallows::before, .still-shallows::after { transition: opacity .9s ease-in-out; }
-  body, .introduction p, .seal { transition: color .85s; }
+  body, .introduction p { transition: color .85s; }
   :is(.pond-floor, .pond-page) canvas { transition: filter .9s; }
   .petal-daylight { transition: flood-opacity .9s ease-in-out; }
   /* Keep the light map for the return fade, then release both filters. */

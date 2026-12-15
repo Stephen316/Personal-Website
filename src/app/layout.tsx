@@ -23,21 +23,21 @@ const instrumentSerif = Instrument_Serif({
 
 export const metadata: Metadata = {
   title: site.name,
-  description: site.intro,
+  description: site.intro.join(" "),
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth" className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}>
       <head>
-        {/* Apply the saved lighting before the first paint, including direct project visits. */}
+        {/* Apply automatic lighting before the first paint, including direct project visits. */}
         <script dangerouslySetInnerHTML={{ __html:
           `(() => {
             const hour = new Date().getHours();
             let dark = hour < 6 || hour >= 18;
             try {
-              const saved = JSON.parse(localStorage.getItem("garden-light-v2"));
-              if (saved && saved.until > Date.now() && saved.zone === Intl.DateTimeFormat().resolvedOptions().timeZone) dark = saved.dark;
+              const saved = JSON.parse(localStorage.getItem("garden-solar"));
+              if (saved && saved.until > Date.now() && saved.zone === Intl.DateTimeFormat().resolvedOptions().timeZone) dark = saved.night;
             } catch {}
             document.documentElement.toggleAttribute("data-night", dark);
           })()`,

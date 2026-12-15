@@ -21,13 +21,13 @@ function loadBank(bank: HTMLElement, night: boolean) {
   return images;
 }
 
-// Keep both CSS exposures available once the visitor approaches the lantern.
+// Hover uses the current lighting. Warm the other exposure on press or focus.
 // The daytime branch is also the faint reflected canopy at night.
 function oppositeArtwork(night: boolean) {
   const canopy = matchMedia("(max-aspect-ratio: 4/5)").matches ? "canopy-portrait" : "canopy";
   const names = night
     ? ["lantern-night", "beam-night", "cherry-night"]
-    : ["lantern", "beam", "lantern-shadow", "beam-shadow", "cherry-shadow", canopy];
+    : ["lantern", "beam", "lantern-lighting", "beam-shadow", "cherry-shadow", canopy];
   return names.map((name) => {
     const image = new Image();
     image.src = `/garden/${name}.webp`;
