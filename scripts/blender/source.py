@@ -81,4 +81,3 @@ out = np.stack([value*(.94 - .02*moss), value*(.98 + .23*moss), value*(1.01 - .5
 # Pillow needs a large encoder buffer for the full-resolution scan.
 ImageFile.MAXBLOCK = max(ImageFile.MAXBLOCK, out.size)
 Image.fromarray(np.uint8(out.clip(0,255))).save(root/"Schist.jpg",quality=96,subsampling=0,optimize=True,progressive=True)
-np.save(root/"moss.npy", moss[::4,::4])

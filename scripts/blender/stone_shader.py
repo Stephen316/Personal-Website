@@ -10,6 +10,7 @@ from mathutils import Vector
 
 ROOT = Path("build/rock")
 BEDS = "Moss beds"
+PADS = "Moss cushion"
 LIMIT = "Relief limit"
 REST_POSITION = "Undisplaced stone"
 REST_NORMAL = "Undisplaced normal"
@@ -80,7 +81,8 @@ def paint_beds(obj):
             b = ((t-y)*c - (u-x)*s) / ry
             cover = max(cover, peak * exp(-.83 * (a*a + b*b)))
         fold = hollow[v.index] / max(1, count[v.index])
-        weight = .10 + cover + 1.65 * fold + .075 * v.normal.z
+        # Limit how much a single crease can depress the moss.
+        weight = .10 + cover + max(-.149, min(.207, 1.32 * fold)) + .075 * v.normal.z
         beds.add([v.index], min(1., max(0., weight)), 'REPLACE')
 
 
@@ -98,8 +100,7 @@ def subdivide(obj):
         if count != 2:
             pinned.update(edge.vertices)
     limit = obj.vertex_groups.get(LIMIT) or obj.vertex_groups.new(name=LIMIT)
-    # Keep the projection fixed to the pre-displacement mesh. Otherwise
-    # lifting a tuft changes which part of the scan shades its sides.
+    # Anchor mineral detail to the scan even when a moss bed is raised.
     values = array('f', [0.]) * (3 * len(data.vertices))
     for key, channel in ((REST_POSITION, 'co'), (REST_NORMAL, 'normal')):
         data.vertices.foreach_get(channel, values)
@@ -249,7 +250,7 @@ def scan_plane(tree, asset, cavities):
     return layer
 
 
-def triplanar(tree, asset, x, y, frequency, rotation=None, cavities=None):
+def triplanar(tree, asset, x, y, frequency, rotation=None, cavities=None, *, on_cushion=False):
     """Rotate the normal from each projection into a common object space."""
     outputs = [('Colour', 'Color'), ('Roughness', 'Float'), ('Height', 'Float'), ('Slope', 'Vector')]
     if rotation:
@@ -269,14 +270,23 @@ def triplanar(tree, asset, x, y, frequency, rotation=None, cavities=None):
         axis.inputs['Rotation'].default_value = rotation
         return connect(t, axis, value)
 
-    # One stable offset per stone. Use the same basis for the coordinates
-    # and blend weights, then rotate the sampled slopes back into place.
-    tex = node(t, 'Attribute', 'Local metres', -2120, 750)
-    tex.attribute_name = REST_POSITION
-    rest = node(t, 'Attribute', 'Unraised surface', -2120, -275)
-    rest.attribute_name = REST_NORMAL
+    # Keep the mineral grain registered to the original scan. Project the
+    # moss onto the sculpted surface so steep cushions retain leaf detail.
+    if on_cushion:
+        local = node(t, 'TexCoord', 'Moss surface', -2120, 750).outputs['Object']
+        face = node(t, 'NewGeometry', 'Cushion normals', -2424, -170).outputs['Normal']
+        normal = node(t, 'VectorTransform', 'Local surface', -2120, -315)
+        normal.vector_type = 'NORMAL'
+        normal.convert_from, normal.convert_to = 'WORLD', 'OBJECT'
+        basis = connect(t, normal, face)
+    else:
+        tex = node(t, 'Attribute', 'Local metres', -2120, 750)
+        tex.attribute_name = REST_POSITION
+        rest = node(t, 'Attribute', 'Unraised surface', -2120, -275)
+        rest.attribute_name = REST_NORMAL
+        local, basis = tex.outputs['Vector'], rest.outputs['Vector']
     offset = node(t, 'ObjectInfo', 'Per stone', -2120, 25).outputs['Random']
-    point = vector(t, 'ADD', 'Offset', -1870, 750, tex.outputs['Vector'], offset)
+    point = vector(t, 'ADD', 'Offset', -1870, 750, local, offset)
     scale = controls(t, -1870, 480, 'Scale')['Scale']
     p = vector(t, 'MULTIPLY', 'Grain scale', -1600, 750, point, scale)
     p = rotate(p, 'Patch orientation', -1320, 750)
@@ -285,7 +295,7 @@ def triplanar(tree, asset, x, y, frequency, rotation=None, cavities=None):
     pos = components(t, 'Local position', -1030, 750, p)
     # Blend by n^4 / sum(n^4). At the rim each side of the boulder
     # receives the same texel density as the crown.
-    n = rotate(rest.outputs['Vector'], 'Rotate weights', -1790, 65)
+    n = rotate(basis, 'Rotate weights', -1790, 65)
     n2 = vector(t, 'MULTIPLY', 'Squared normal', -1520, -60, n, n)
     n4 = vector(t, 'MULTIPLY', 'Axis emphasis', -1300, -60, n2, n2)
     total = vector(t, 'DOT_PRODUCT', 'Sum of weights', -1060, -365, n4, (1., 1., 1.))
@@ -525,24 +535,90 @@ def moss_colour(parent, fronds, uv, pigment, variation):
     return connect(parent, layer, fronds, uv, pigment, variation)
 
 
+def moss_pad(parent):
+    """Use the sculpt for volume. Keep the high frequencies in the bump."""
+    layer = group(parent, 'Moss cushions', 32, 1130, (.24, .33, .12), [
+        ('Coordinates', 'Vector'), ('Leaf height', 'Float'),
+    ], [('Profile', 'Float'), ('Crown', 'Float'), ('Tips', 'Float'), ('Loft', 'Float')])
+    t = layer.node_tree
+    out = node(t, 'NodeGroupOutput', 'Living relief', 1150, 248)
+    data = controls(t, -1350, 180, 'Coordinates', 'Leaf height')
+    attribute = node(t, 'Attribute', 'Sculpted cushions', -1129, 657)
+    attribute.attribute_name = PADS
+    crown = attribute.outputs['Factor']
+    t.links.new(crown, out.inputs['Crown'])
+    shape = node(t, 'MapRange', 'Moss on raised beds', -520, 670)
+    shape.interpolation_type = 'SMOOTHSTEP'
+    loft = connect(t, shape, crown, .055, .301, 0., 1.)
+    t.links.new(loft, out.inputs['Loft'])
+    n = node(t, 'TexNoise', 'Tufts', -862, 297)
+    n.inputs['Scale'].default_value = 15.34
+    n.inputs['Detail'].default_value = 1.4
+    n.inputs['Roughness'].default_value = .59
+    tuft = connect(t, n, data['Coordinates'])
+    grouping = node(t, 'MapRange', 'Soft tufts', -509, 295)
+    grouping.interpolation_type = 'SMOOTHSTEP'
+    rosettes = connect(t, grouping, tuft, .26, .71, .05, 1.)
+    relief = math(t, 'MULTIPLY', 'Measured leaf height', -536, -24, data['Leaf height'], .225)
+    clusters = math(t, 'MULTIPLY_ADD', 'Rising tufts', -104, 264, rosettes, .775, relief)
+    profile = math(t, 'MULTIPLY', 'Bodies of the shoots', 315, 483, loft, clusters)
+    t.links.new(profile, out.inputs['Profile'])
+    fine = node(t, 'TexNoise', 'Fine shoots', -788, -237)
+    fine.inputs['Scale'].default_value = 109.
+    fine.inputs['Detail'].default_value = 2.
+    fine.inputs['Roughness'].default_value = .608
+    shoots = connect(t, fine, data['Coordinates'])
+    heads = math(t, 'MULTIPLY_ADD', 'Tips above the leaves', 163, -196, shoots, .684, data['Leaf height'])
+    t.links.new(heads, out.inputs['Tips'])
+    return layer
+
+
+def moss_normals(parent):
+    """Lay the measured GL slopes along the raised bed, then bump the tips."""
+    layer = group(parent, 'Moss normals and bump', 398, -489, (.19, .29, .41), [
+        ('Stone', 'Vector'), ('Fronds', 'Vector'), ('Tips', 'Float'),
+        ('Moss normal', 'Float'), ('Moss bump', 'Float')], [('Normal', 'Vector')])
+    t = layer.node_tree
+    out = node(t, 'NodeGroupOutput', 'Leaf surface', 1286, 250)
+    base = node(t, 'NewGeometry', 'Raised surface', -1240, 467).outputs['Normal']
+    data = controls(t, -1225, -63, 'Stone', 'Fronds', 'Moss normal')
+    rock = vector(t, 'SUBTRACT', 'Rock detail', -925, 596, data['Stone'], base)
+    softened = vector(t, 'MULTIPLY', 'Buried grain', -651, 598, rock, (.127,)*3)
+    bed = vector(t, 'ADD', 'Under the tips', -367, 595, base, softened)
+    perp = vector(t, 'PROJECT', 'Perpendicular', -945, 198, data['Fronds'], base)
+    leaf = vector(t, 'SUBTRACT', 'Tangential slope', -684, 138, data['Fronds'], perp)
+    fine = vector(t, 'MULTIPLY', 'Frond strength', -403, 121, leaf, data['Moss normal'])
+    both = vector(t, 'ADD', 'Cushion and leaves', -126, 337, bed, fine)
+    normal = vector(t, 'NORMALIZE', 'Frond normal', 157, 326, both)
+    knobs = controls(t, 192, -157, 'Tips', 'Moss bump')
+    bump = node(t, 'Bump', 'Tips and leaf edges', 753, 268, 205)
+    bump.inputs['Distance'].default_value = .0072
+    t.links.new(knobs['Moss bump'], bump.inputs['Strength'])
+    t.links.new(knobs['Tips'], bump.inputs['Height'])
+    t.links.new(normal, bump.inputs['Normal'])
+    t.links.new(bump.outputs['Normal'], out.inputs['Normal'])
+    return layer
+
+
 def bryophytes(parent):
     layer = group(parent, 'Moss on ledges', -65, 92, (.20, .33, .13), [
         ('Lichen', 'Float'), ('Normal', 'Vector'),
-        ('Spread', 'Float', .302, 0., 1.),
-        ('Moss height (m)', 'Float', .020, 0., .04),
-        ('Moss normal', 'Float', .68, 0., 1.5),
-        ('Frond scale', 'Float', 1.61, .1, 4.),
-        ('Tip tint', 'Color', (.76, .86, .92, 1.)),
+        ('Spread', 'Float', .288, 0., 1.),
+        ('Moss height (m)', 'Float', .009, 0., .03),
+        ('Moss normal', 'Float', .62, 0., 1.5),
+        ('Moss bump', 'Float', .435, 0., 1.),
+        ('Frond scale', 'Float', 2.21, .1, 4.),
+        ('Tip tint', 'Color', (.704, .786, .925, 1.)),
         ('Colour variation', 'Float', .95, 0., 1.),
     ], [('Coverage', 'Float'), ('Moss', 'Shader'), ('Height', 'Float')])
     t = layer.node_tree
-    out = node(t, 'NodeGroupOutput', 'Living surface', 1510, 360)
+    out = node(t, 'NodeGroupOutput', 'Living surface', 1970, 413)
     beds = node(t, 'Attribute', 'Painted pockets', -1320, 720, 205)
     beds.attribute_name = BEDS
     roots = controls(t, -1320, 440, 'Lichen', 'Spread')
     seat = math(t, 'ADD', 'Growth sites', -1030, 650, beds.outputs['Factor'], roots['Lichen'])
     amount = math(t, 'ADD', 'Spread', -800, 645, seat, roots['Spread'])
-    scan = triplanar(t, 'Moss 001', -1450, 130, 1.61, (.14, -.19, .44))
+    scan = triplanar(t, 'Moss 001', -1450, 110, 2.21, (.14, -.19, .44), on_cushion=True)
     t.links.new(controls(t, -1720, 20, 'Frond scale')['Frond scale'], scan.inputs['Scale'])
     colour, rough, height, slope, uv = scan.outputs
     weather = node(t, 'TexNoise', 'Broken margins', -1030, 408, 185)
@@ -555,42 +631,70 @@ def bryophytes(parent):
     soften = node(t, 'MapRange', 'Tuft margins', -60, 670)
     soften.interpolation_type = 'SMOOTHSTEP'
     cover = connect(t, soften, field, 2.18, 2.41, 0., 1.)
-    t.links.new(cover, out.inputs['Coverage'])
+    pad = moss_pad(t)
+    profile = connect(t, pad, uv, height)
+    total = math(t, 'MAXIMUM', 'Cover the cushions', 381, 760, cover, pad.outputs['Loft'])
+    t.links.new(total, out.inputs['Coverage'])
 
     fronds = ramp(t, 'Roots to new growth', -660, -115, colour, [
-        (.035, (.004, .012, .003)), (.175, (.031, .057, .010)),
+        (.035, (.013, .023, .0045)), (.175, (.039, .069, .013)),
         (.355, (.134, .185, .029)), (.68, (.51, .48, .12))])
     tint = node(t, 'MixRGB', 'Leaf tips', -252, -100)
     tint.blend_type = 'MULTIPLY'
     tone = connect(t, tint, 1., fronds, controls(t, -620, -418, 'Tip tint')['Tip tint'])
     amount = controls(t, 40, -110, 'Colour variation')['Colour variation']
     tone = moss_colour(t, tone, uv, colour, amount)
-    gloss = math(t, 'MULTIPLY_ADD', 'Soft leaf highlights', 390, -172, rough, .62, .51)
+    gloss = math(t, 'MULTIPLY_ADD', 'Soft leaf highlights', 715, -152, rough, .62, .51)
 
-    # Keep the stone's broad slopes under the growth. The frond normals
-    # come from Moss 001 in exactly the same projection as its height.
-    base = node(t, 'NewGeometry', 'Surface normal', -1260, -385).outputs['Normal']
-    perpendicular = vector(t, 'PROJECT', 'Perpendicular', -970, -640, slope, base)
-    details = vector(t, 'SUBTRACT', 'Leaf slopes', -670, -625, slope, perpendicular)
-    knobs = controls(t, -655, -940, 'Normal', 'Moss normal')
-    fine = vector(t, 'MULTIPLY', 'Frond strength', -385, -610, details, knobs['Moss normal'])
-    both = vector(t, 'ADD', 'Stone and leaves', -90, -590, knobs['Normal'], fine)
-    tips = vector(t, 'NORMALIZE', 'Frond normal', 285, -580, both)
-    moss = shader(t, 'Velvet moss', 1090, 155, Base_Color=tone, Roughness=gloss, IOR=1.38,
-                  Sheen_Weight=.25, Sheen_Tint=(.465, .485, .12, 1), Sheen_Roughness=.56, Normal=tips)
-    t.links.new(moss, out.inputs['Moss'])
-
-    # Round off the bed below the finer fronds. Using a sharp leaf mask
-    # to move the entire cushion creates tall spikes at isolated stems.
-    shoulder = node(t, 'MapRange', 'Rounded margins', -50, 1085)
-    shoulder.interpolation_type = 'SMOOTHERSTEP'
-    envelope = connect(t, shoulder, clusters, 1.86, 2.38, 0., 1.)
-    pad = math(t, 'MULTIPLY_ADD', 'Cushion profile', 175, 342, height, .30, .87)
-    cushion = math(t, 'MULTIPLY', 'Rooted tufts', 465, 780, envelope, pad)
-    rise = math(t, 'MULTIPLY', 'Moss displacement', 1090, 680, cushion,
-                controls(t, 690, 403, 'Moss height (m)')['Moss height (m)'])
+    rise = math(t, 'MULTIPLY', 'Moss displacement', 1215, 849, profile,
+                controls(t, 767, 730, 'Moss height (m)')['Moss height (m)'])
     t.links.new(rise, out.inputs['Height'])
+
+    roots = ramp(t, 'Shaded roots to sunlit tips', 592, 498, pad.outputs['Crown'], [
+        (.03, (.60, .75, .60)), (.296, (.79, .89, .74)), (.772, (1.32, 1.321, 1.235)),
+        (1., (1.461, 1.414, 1.381))])
+    shade = node(t, 'MixRGB', 'Colour up the cushion', 972, 339)
+    shade.blend_type = 'MULTIPLY'
+    toned = connect(t, shade, .89, tone, roots)
+    knobs = controls(t, -89, -712, 'Normal', 'Moss normal', 'Moss bump')
+    normal = connect(t, moss_normals(t), knobs['Normal'], slope, pad.outputs['Tips'],
+                     knobs['Moss normal'], knobs['Moss bump'])
+    moss = shader(t, 'Velvet moss', 1482, 281, Base_Color=toned, Roughness=gloss, IOR=1.38,
+                  Sheen_Weight=.23, Sheen_Tint=(.465, .485, .12, 1), Sheen_Roughness=.56, Normal=normal)
+    t.links.new(moss, out.inputs['Moss'])
     return layer
+
+
+def stone_displacement(t, stone, moss):
+    """Stand the relief upright so a lifted ledge never widens the rock."""
+    layer = group(t, 'Moss + stone  /  m', 214, -62, (.27, .23, .15), [
+        ('Shoots', 'Float'), ('Rock', 'Float')], [('Height', 'Float'), ('Direction', 'Vector')])
+    layer.width = 193
+    tree = layer.node_tree
+    out = node(tree, 'NodeGroupOutput', 'Living relief', 935, 210)
+    cushion = node(tree, 'Attribute', 'Bed depth', -942, -230)
+    cushion.attribute_name = PADS
+    rim = node(tree, 'Attribute', 'Protect silhouette', -624, 124)
+    rim.attribute_name = LIMIT
+    weight = node(tree, 'MapRange', 'Buried mineral relief', -628, -230)
+    weight.interpolation_type = 'SMOOTHSTEP'
+    scale = connect(tree, weight, cushion.outputs['Factor'], 0., .231, .91, .088)
+    influence = math(tree, 'MULTIPLY', 'Exposed rock', -326, 38, scale, rim.outputs['Factor'])
+    height = controls(tree, -320, 420, 'Shoots', 'Rock')
+    total = math(tree, 'MULTIPLY_ADD', 'Rock and shoots', 130, 304, height['Rock'], influence, height['Shoots'])
+    upright = xyz(tree, 'Towards the sky', 338, -72, 0., 0., 1.)
+    tree.links.new(total, out.inputs['Height'])
+    tree.links.new(upright, out.inputs['Direction'])
+
+    under = node(t, 'NodeReroute', 'Stone height', -95, -267)
+    t.links.new(stone.outputs['Height'], under.inputs[0])
+    turn = node(t, 'NodeReroute', 'To displacement', 180, -267)
+    turn.label = ''
+    t.links.new(under.outputs[0], turn.inputs[0])
+    height = connect(t, layer, moss.outputs['Height'], turn.outputs[0])
+    disp = node(t, 'Displacement', 'Physical displacement', 461, -40, 173)
+    disp.space = 'WORLD'
+    return connect(t, disp, height, 0., 1., layer.outputs['Direction'])
 
 
 def stone_light(name, colour, angle, direction, energy):
@@ -617,17 +721,25 @@ def blue_hour():
 
 def install():
     stones = [bpy.data.objects[key] for key in STROKES]
-    mat = stones[0].active_material
-    assert all(o.active_material == mat for o in stones) and mat.users == 3
     bpy.context.view_layer.update()
     for obj in stones:
         join_scan(obj)
         paint_beds(obj)
         subdivide(obj)
+    shade(stones)
+    blue_hour()
+
+
+def shade(stones):
+    """Build the shared material without modifying the scan meshes."""
+    mat = stones[0].active_material
+    assert all(o.active_material == mat for o in stones) and mat.users == 3
     mat.name = "Tide | weathered stone and living moss"
     mat.diffuse_color = (.067, .082, .092, 1.)
-    mat.displacement_method = 'BOTH'
-    mat.max_vertex_displacement = .08
+    # Cycles' automatic bump would differentiate the entire displacement
+    # a second time. Apply the mineral and moss bump separately.
+    mat.displacement_method = 'DISPLACEMENT'
+    mat.max_vertex_displacement = .12
     t = mat.node_tree
     t.nodes.clear()
     normal = image(t, 'textures/rock_moss_set_01_nor_gl_8k.jpg', 'Rock Moss Set 01  /  Normal GL', -835, 210)
@@ -638,30 +750,17 @@ def install():
     assert all(o.data.uv_layers.active.name == tangent.uv_map for o in stones)
     stone = mineral(t)
     moss = bryophytes(t)
-    stone.width = moss.width = 215
+    stone.width, moss.width = 215, 228
     t.links.new(connect(t, tangent, .81, normal), stone.inputs['Scan normal'])
     for name in ('Normal', 'Lichen'):
         t.links.new(stone.outputs[name], moss.inputs[name])
-    mix = node(t, 'MixShader', 'Moss coverage', 417, 210, 175)
+    mix = node(t, 'MixShader', 'Moss coverage', 461, 210, 173)
     surface = connect(t, mix, moss.outputs['Coverage'], stone.outputs['Stone'], moss.outputs['Moss'])
-    under = node(t, 'NodeReroute', 'Stone height', -95, -234)
-    t.links.new(stone.outputs['Height'], under.inputs[0])
-    turn = node(t, 'NodeReroute', 'To displacement', 148, -234)
-    turn.label = ''
-    t.links.new(under.outputs[0], turn.inputs[0])
-    lift = math(t, 'ADD', 'Moss + stone  /  m', 200, 15, moss.outputs['Height'], turn.outputs[0])
-    rim = node(t, 'Attribute', 'Protect silhouette', 200, -165)
-    rim.attribute_name = LIMIT
-    for socket in rim.outputs:
-        socket.hide = socket.name != 'Factor'
-    disp = node(t, 'Displacement', 'Physical displacement', 417, -48, 175)
-    disp.space = 'WORLD'
-    vector = connect(t, disp, lift, 0., rim.outputs['Factor'])
-    output = node(t, 'OutputMaterial', 'Garden stones', 645, 135, 175)
+    lift = stone_displacement(t, stone, moss)
+    output = node(t, 'OutputMaterial', 'Garden stones', 686, 135, 162)
     t.links.new(surface, output.inputs['Surface'])
-    t.links.new(vector, output.inputs['Displacement'])
-    t.nodes.active = stone
-    blue_hour()
+    t.links.new(lift, output.inputs['Displacement'])
+    t.nodes.active = moss
 
 
 def prepare_editor():
@@ -700,16 +799,18 @@ Minerals brings out ochre traces and pale inclusions. Fissures links
 the shaded recesses to their colour, roughness, normal and depth.
 Blue hour | soft skylight lights only the stones at dusk.
 The 8K tangent normal follows each scan's UVs. Grain normal controls
-Rock 050's second OpenGL normal in three projections. Its 16-bit height
-and the moss cushions drive Material Output > Displacement in metres.
-Moss on ledges has separate Moss normal and Moss height (m) controls
-for the Moss 001 normal, roughness, colour and 16-bit height maps.
-Colour variation follows the scanned leaf pigment and sheltered slopes.
+Rock 050's second OpenGL normal in three projections.
+Weight paint Moss beds on one stone to move the growth. In the modifier
+Soft moss | raised beds, Moss depth (m) raises the mat over the rock.
+Shoots per m² sets the peak density of the short leafy stems.
+Moss on ledges sets the fringe (Spread) and the separate leaf details.
+Moss height (m) displaces the tufts with the 16-bit Moss 001 scan.
+Moss normal controls the OpenGL map. Moss bump shapes the leaf tips.
+Colour variation follows the scanned pigment and sheltered slopes.
+Use the separate bump nodes with true displacement on rock and moss.
 Sand contact in Weathered stone controls dust on the lowest faces.
 Select a Sand rise object to edit Grit and Contact in Settled quartz.
-Paint Moss beds on an individual stone to direct growth. The joined
-scan keeps its UV islands. Relief limit pins the quartz contact and
-steep faces. Render with F12 for full Catmull-Clark detail.
+Relief limit protects the sand line. Render with F12 for full detail.
 
 Lennart Demes / ambientCG • Rock 050 and Moss 001 • CC0
 https://ambientcg.com/view?id=Rock050

@@ -141,32 +141,36 @@ def clay_relief(source):
     tree.links.new(shader.outputs[0], tree.get_output_node('CYCLES').inputs['Surface'])
     return material
 
-stone_study = clay_relief(bpy.data.objects['stone-1'].active_material)
-
 @contextmanager
 def clay_pass(name):
     """Keep the displaced outlines of both rock and wood in the grey masters."""
     plain = bpy.data.materials['Study | unglazed grey']
-    if name != 'cherry':
-        view.material_override = stone_study if name in stones else plain
+    if name not in stones and name != 'cherry':
+        view.material_override = plain
         try:
             yield
         finally:
             view.material_override = None
         return
 
-    bark = bpy.data.materials['Cherry | striated wood']
-    wood = clay_relief(bark)
     meshes = {obj.data for obj in groups[name].objects}
+    if name in stones:
+        # A view-layer override would displace every tiny shoot as rock.
+        # Change the prototype once and leave the instances on their beds.
+        meshes.add(bpy.data.objects['Moss | young shoot'].data)
+        surface = bpy.data.objects[name].active_material
+    else:
+        surface = bpy.data.materials['Cherry | striated wood']
+    relief = clay_relief(surface)
     slots = [(mesh, i, m) for mesh in meshes for i, m in enumerate(mesh.materials)]
     try:
         for mesh, i, m in slots:
-            mesh.materials[i] = wood if m == bark else plain
+            mesh.materials[i] = relief if m == surface else plain
         yield
     finally:
         for mesh, i, m in slots:
             mesh.materials[i] = m
-        bpy.data.materials.remove(wood)
+        bpy.data.materials.remove(relief)
 
 @contextmanager
 def surroundings():

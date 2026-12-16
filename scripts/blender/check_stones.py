@@ -33,8 +33,11 @@ for image in bpy.data.images:
 
 def check_surface(obj):
     """UV islands may split texture coordinates but must share geometry."""
-    assert any(m.type == 'SUBSURF' and m.subdivision_type == 'CATMULL_CLARK'
-               and m.show_render for m in obj.modifiers), obj.name
+    sub = next(m for m in obj.modifiers if m.type == 'SUBSURF')
+    assert sub.subdivision_type == 'CATMULL_CLARK' and sub.show_render, obj.name
+    growth = obj.modifiers['Soft moss | raised beds']
+    assert growth.type == 'NODES' and growth.show_render, obj.name
+    assert obj.modifiers.find(sub.name) < obj.modifiers.find(growth.name), obj.name
     mesh = bmesh.new()
     try:
         mesh.from_mesh(obj.data)
@@ -121,26 +124,63 @@ with TemporaryDirectory() as folder:
         scene.camera.data.ortho_scale = w/100
         aspect = round(layer['pixels']*h/w)/layer['pixels']
         r.pixel_aspect_x, r.pixel_aspect_y = max(1., 1/aspect), max(1., aspect)
-        material = bpy.data.objects[name].active_material
-        assert material.displacement_method == 'BOTH', name
+        obj = bpy.data.objects[name]
+        material = obj.active_material
+        # The two explicit bump nodes replace Cycles' automatic bump pass.
+        assert material.displacement_method == 'DISPLACEMENT', name
         moss = material.node_tree.nodes['Moss on ledges'].inputs
+        # Drop the cached render mesh when changing the modifier stack.
+        # Otherwise Cycles can reuse the raised bed as its own baseline.
+        growth = obj.modifiers['Soft moss | raised beds']
+        socket = growth.node_group.interface.items_tree['Shoots per m²']
+        density = getattr(growth.properties.inputs, socket.identifier)
+        amount = density.value
+        r.use_persistent_data = False
+        try:
+            growth.show_render = False
+            obj.update_tag(refresh={'DATA'})
+            view.update()
+            base = probe('Position', moss['Moss height (m)'])
+            # Keep the bed and its shader in place to isolate the actual
+            # leaves. A connected prototype buried in the rock must fail.
+            growth.show_render = True
+            density.value = 0.
+            obj.update_tag(refresh={'DATA'})
+            view.update()
+            bare = probe('Position')
+        finally:
+            growth.show_render = True
+            density.value = amount
+            obj.update_tag(refresh={'DATA'})
+            view.update()
+            r.use_persistent_data = True
         z = probe('Position')
-        bare = probe('Position', moss['Moss height (m)'])
+        sculpt = probe('Position', moss['Moss height (m)'])
         normal = probe('Normal')
         smooth = probe('Normal', moss['Moss normal'])
+        unbumped = probe('Normal', moss['Moss bump'])
         colour = probe('Diffuse Color')
         plain = probe('Diffuse Color', moss['Colour variation'])
-        raised = (z - bare) * 1000
+        raised = (z - base) * 1000
+        sculpted = (sculpt - base) * 1000
+        displaced = (z - sculpt) * 1000
         # Ignore submillimetre numerical differences and outlying edge rays.
-        tuft = (bare > 0) & (raised > .5)
+        bed = (base > .025) & (raised > .5)
+        leaves = bed & (bare > .025) & (z - bare > .001)
+        tuft = bed & (sculpted > 2.) & (displaced > .5)
         changed = np.linalg.norm(normal - smooth, axis=2) > .01
-        assert tuft.sum() > 100, (name, 'no physical moss displacement')
+        bumped = np.linalg.norm(normal - unbumped, axis=2) > .01
+        assert bed.sum() > 100 and np.median(raised[bed]) > 4., (name, 'flat moss beds')
+        assert leaves.sum() > 30, (name, 'no visible shoots above the moss')
+        assert tuft.sum() > 100, (name, 'no independent shoot displacement on the cushions')
         assert (tuft & changed).sum() > 100, (name, 'no moss normal on the raised surface')
+        assert (tuft & bumped).sum() > 100, (name, 'no tip bump on the raised surface')
         shift = greenness(colour) - greenness(plain)
         assert (tuft & (shift > .02)).sum() > 30, (name, 'no fresh moss')
         assert (tuft & (shift < -.02)).sum() > 30, (name, 'no dry moss')
         check_minerals(name, material.node_tree.nodes['Weathered stone'].inputs,
                        z, raised, normal, colour)
-        print(name, 'raised samples', tuft.sum(), 'median lift (mm)', round(float(np.median(raised[tuft])), 2),
-              'raised samples with normal detail', (tuft & changed).sum(), flush=True)
+        print(name, 'bed samples', bed.sum(), 'median lift (mm)', round(float(np.median(raised[bed])), 2),
+              'visible leaves', leaves.sum(), 'shoot displacement', tuft.sum(), 'normal detail', (tuft & changed).sum(),
+              'tip bump', (tuft & bumped).sum(), flush=True)
         collection.hide_render = True

@@ -159,7 +159,6 @@ clay=material("Study | unglazed grey",(.36,.36,.36))
 clay.use_fake_user=True
 rock=material("Schist",(.067,.082,.092))
 src=root/'build/rock'
-mossmap=np.load(src/'moss.npy')
 bpy.ops.import_scene.gltf(filepath=str(next(src.glob('*8k.gltf'))))
 scans=sorted(bpy.context.selected_objects,key=lambda o:o.name)
 greens=[material("Bryophyte | "+n,col) for n,col in [
@@ -206,24 +205,14 @@ def stone(name,idx,turn,x,y,w,px,group):
     data.transform(Matrix.Scale(scale,4) @ Matrix.Translation((-mid[0],-mid[1],-base)))
     o=obj(name,data,c,xy(x,y))
     o["scan_index"],o["screen_degrees"],o["burial_fraction"]=idx,turn,.32
-    # Short blades root in scanned lichen, with extra tufts on moist low edges.
-    fibres=Fibres()
-    uv=data.uv_layers.active.data
-    for face in data.polygons:
-        if face.normal.z<-.15: continue
-        u,v=uv[face.loop_start].uv
-        cover=float(mossmap[int((1-v)*2048)%2048,int(u*2048)%2048])
-        near=face.center.z < extent[2]*scale*.18
-        wet=.64 if group==bank and near else .04 if near else 0
-        if rng.random() < wet+cover**2*(.49 if group==bank else .22):
-            fibres.tuft(face.center+o.location,uni(.009,.027)*min(1,w/160),rng.choice([0,1,1,2]),7)
-    fibres.finish(c)
 
 stone('stone-1',3,144,1071,472,271,800,garden)
 stone('stone-2',0,106,847,526,166,520,garden)
 stone('pebble',2,-105,942,643,71,280,garden)
 stone_shader=run_path(str(Path(__file__).with_name('stone_shader.py')))
 stone_shader['install']()
+# Plant the shoots on the subdivided stones. The shoreline keeps its fibres.
+run_path(str(Path(__file__).with_name('moss_growth.py')))['install']()
 # Suhama, Kyoto Sento Imperial Palace. The beach slopes away from
 # the quartz, with two clipped shoulders and a shorter returning tongue.
 rng=Random(471)

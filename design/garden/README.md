@@ -6,28 +6,29 @@ The locked Hero camera looks along −Z, with +Y up, an orthographic width of 14
 
 ## Tide stone and moss
 
-See the three stones in [daylight](proofs/tide-day.png), [lantern light](proofs/tide-night.png) and the [homepage thumbnail](proofs/tide-homepage.png). The close-ups show the [exposed rock](proofs/tide-rock.png) and a [moss bed](proofs/tide-moss.png) on the main boulder.
+See the three stones in [daylight](proofs/tide-day.png), [lantern light](proofs/tide-night.png) and the [homepage thumbnail](proofs/tide-homepage.png). The close-ups show the [exposed rock](proofs/tide-rock.png) and a [moss bed](proofs/tide-moss.png) on the main boulder. [Individual shoots](proofs/tide-shoots.png) show how the leaves taper off at the edge of a patch.
 
 Open **Shading** with `stone-1` selected. Press Home over the [Shader Editor](proofs/tide-shader.png) to frame the nodes. The three stones share one [material](../../scripts/blender/stone_shader.py).
 
-- **Moss on ledges** controls the moss independently. `Moss height (m)` starts at 0.020 and scales the raised bed. `Moss normal` starts at 0.68 and sets how strongly the scanned leaves catch light. Set either to zero to isolate its contribution. `Spread` changes the coverage on all three stones. Weight paint `Moss beds` to move patches on just one stone.
+- **Soft moss | raised beds** is an editable [Geometry Nodes modifier](../../scripts/blender/moss_growth.py) after subdivision. Weight paint `Moss beds` on a stone to move its patches. `Moss depth (m)` scales the continuous layer along the folds. It starts at 0.068 on the boulder, 0.043 on the smaller stone and 0.032 on the pebble. `Shoots per m²` sets the peak density of the instanced nine-leaf stems. They grow shorter and farther apart towards the edge. Set the density to zero to inspect the surface underneath.
+- **Moss on ledges** adds individual tufts in the Shader Editor. `Moss height (m)` starts at 0.009 and drives true displacement from the tuft profile and the 16-bit Moss 001 height scan. `Moss normal` starts at 0.62 and controls the OpenGL slopes. `Moss bump` starts at 0.435 and picks out the finer leaf edges. Set each control to zero to isolate its contribution. `Spread` changes the fine fringe beyond the modeled beds.
 - **Colour variation** combines the leaf colours in Moss 001 with the slope of each ledge. Sheltered patches stay deep green and the more exposed tips turn olive and gold. Lower the slider to reduce the variation without moving the moss.
 - **Weathered stone** uses the individual markings in each 8K scan. `Minerals` controls the ochre traces and pale flecks. `Fissures` darkens, roughens and lowers the recesses measured in Rock 050. Both controls are inside the [stone shader](../../scripts/blender/stone_shader.py).
 - **Roughness** starts at 0.595 for a dry surface. Set it to 0.565 to remove the dry offset from the underlying scan. The specular IOR level of 0.38 inside **Weathered basalt** softens sun glints on bare rock.
-- **Grain normal** blends the mineral detail into the 8K tangent normal. `Relief (m)` scales the 16-bit rock height and the depth of the fissures. Both scans project from the original mesh so lifting the moss keeps its maps aligned.
-- **Physical displacement** adds the two heights in metres. The scans share vertices across UV seams. Catmull–Clark smooths the triangular faces before Cycles applies displacement and bump. The viewport uses level 2. Final renders use level 4 for the main boulder and level 3 for both companions.
+- **Grain normal** blends the mineral detail into the 8K tangent normal. `Relief (m)` scales the 16-bit rock height and the depth of the fissures. The mineral maps stay anchored to the original mesh. The moss maps follow the raised surface and its changing normals.
+- **Physical displacement** adds the two heights in metres and softens mineral relief under dense moss. The lift follows the camera axis to preserve the outline and sand contact. Cycles uses Displacement Only with explicit bump nodes for minerals and moss. This keeps small changes in height from producing a second, exaggerated bump. The joined scans share vertices across UV seams. Catmull–Clark runs at level 2 in the viewport, level 4 for the final boulder and level 3 for both companions.
 - **Sand contact** inside **Weathered stone** controls dust on the lowest faces. Select any `Sand rise` mesh to adjust `Grit` and `Contact` in **Settled quartz**. The [sand close-up](proofs/tide-contact.png) shows where the [banks](../../scripts/blender/bank_surface.py) rise against the rock.
 - **Blue hour | soft skylight** illuminates the three stones from the left at night. It stays fixed as the lantern swings. Light linking keeps it off the sand, cherry and paper shade.
 
 After saving the scene, run `python scripts/blender/render.py --stones` with `ffmpeg` and `ffprobe` on the path. This refreshes the three stones, sand contacts, shadows, height atlas and moving lantern reflection. The page uses the rendered layers, so it never downloads the source maps.
 
-Run `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/stone_proofs.py` to refresh the [five reference views](../../scripts/blender/stone_proofs.py) without moving the cameras in the saved file. The homepage thumbnail and Shader Editor screenshot are separate captures.
+Run `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/stone_proofs.py` to refresh the [six reference views](../../scripts/blender/stone_proofs.py) without moving the cameras in the saved file. The homepage thumbnail and Shader Editor screenshot are separate captures.
 
-Run `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/check_stones.py` to test the stones. The [check](../../scripts/blender/check_stones.py) looks for open seams above the sand. It switches off the mineral, fissure and moss controls independently and checks the Cycles colour, position and normal passes on each stone. It leaves the saved file unchanged.
+Run `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/check_stones.py` to test the stones. The [check](../../scripts/blender/check_stones.py) looks for open seams above the sand and measures the height above the unmodified rock. It compares renders with and without the shoots to check that the leaves stand above the moss. It also tests displacement, the OpenGL normal map, tip bump, pigment and exposed mineral detail independently in Cycles. It leaves the saved file unchanged.
 
 ## Review
 
-The full camera renders and page proofs below predate Tide, the current daylight, lantern and arm. See the current [sun](masters/lantern-day.png), [crescent](masters/lantern-night.png) and [rosewood arm](masters/beam-day.png) in the transparent masters.
+The [Hero day](cycles/hero-day.webp) and [night](cycles/hero-night.webp) renders include the updated stones. The earlier web studies below record previous versions of the garden. See the current [sun](masters/lantern-day.png), [crescent](masters/lantern-night.png) and [rosewood arm](masters/beam-day.png) in the transparent masters.
 
 ### Denoised Cycles renders
 
