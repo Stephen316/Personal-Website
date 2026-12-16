@@ -23,9 +23,13 @@ shader.inputs['Base Color'].default_value = (.79, .71, .56, 1)
 shader.inputs['Roughness'].default_value = .8
 plane.data.materials[0] = quartz
 banks = bpy.data.collections['Quartz | raised stone edges']
+# Retain the loose mineral grains and occlusion from the artist file.
+# The site supplies the finer sand texture and the live rake grooves.
+bank_material = run_path(str(Path(__file__).with_name('bank_surface.py')))['material']
 for obj in banks.objects:
     obj.hide_render = True
-    obj.data.materials[0] = quartz
+    settings = obj.data.materials[0].node_tree.nodes['Settled quartz']
+    obj.data.materials[0] = bank_material(quartz, settings)
 camera = scene.camera
 r = scene.render
 r.use_persistent_data = True

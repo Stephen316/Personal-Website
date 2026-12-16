@@ -109,6 +109,9 @@ render('stone', 128)
 # Measure only the moving disk on a uniform diffuse plane, like the spill
 # pass in export.py. The page supplies sky, grain, grooves and occlusion
 # at the actual responsive stone positions. Keep the beam scene-linear.
+# The fill is linked to the rocks, but leaving it in Cycles' light sampler
+# changes the noise in the otherwise unchanged lantern projection.
+bpy.data.objects['Blue hour | soft skylight'].hide_render = True
 for name in layers:
     bpy.data.collections[name].hide_render = True
 bpy.data.collections['Quartz | raised stone edges'].hide_render = True

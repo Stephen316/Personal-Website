@@ -1,6 +1,7 @@
 """Build editable banks on the locked XY grid from the actual scan silhouettes."""
 import json
 from pathlib import Path
+from runpy import run_path
 from mathutils import Vector
 import bpy
 import numpy as np
@@ -9,12 +10,17 @@ from mathutils.bvhtree import BVHTree
 scene = bpy.context.scene
 layers = json.loads(scene['web_layers'])
 sand = bpy.data.objects['Quartz sand • Z = 0']
+surface = run_path(str(Path(__file__).with_name('bank_surface.py')))
+settled = surface['material'](sand.active_material)
 group = bpy.data.collections.new('Quartz | raised stone edges')
 scene.collection.children.link(group)
 
 def build_bank(name, seed):
     scan = bpy.data.objects[name]
-    tree = BVHTree.FromObject(scan, bpy.context.evaluated_depsgraph_get())
+    # Keep the bank footprint independent of the viewport subdivision level.
+    # Cycles resolves the final intersection with the smoothed rock at export.
+    tree = BVHTree.FromPolygons([v.co for v in scan.data.vertices],
+                               [f.vertices[:] for f in scan.data.polygons])
     inverse = scan.matrix_world.inverted()
     w, h = layers[name]['size']
     x, y = layers[name]['center']
@@ -71,13 +77,14 @@ def build_bank(name, seed):
     verts = np.column_stack([f.ravel()[used] for f in (xx,yy,z)])/100
     mesh = bpy.data.meshes.new('Banked quartz | '+name)
     mesh.from_pydata(verts.tolist(),[],idx.reshape(-1,4).tolist())
-    mesh.materials.append(sand.active_material)
+    mesh.materials.append(settled)
+    surface['settle'](mesh, scale, seed + 200)
     mesh.polygons.foreach_set('use_smooth',np.ones(len(quads),dtype=bool))
     mesh.update()
     obj = bpy.data.objects.new('Sand rise | '+name,mesh)
     obj.location = center
     group.objects.link(obj)
-    print(name,len(quads),'quads, peak cm',round(float(z.max()),2),flush=True)
+    print(name,len(quads),'quads, peak cm',round(max(v.co.z for v in mesh.vertices)*100,2),flush=True)
 
 for i,name in enumerate(('stone-1','stone-2','pebble')):
     build_bank(name,517+i)

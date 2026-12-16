@@ -1,23 +1,29 @@
 # Stephen Harcourt’s garden
 
-Open [Harcourt.blend](Harcourt.blend) in Blender 5.2. All 18 texture files are packed. Frame 1 shows a gold sun in daylight. Frame 2 shows a crescent in lantern light. Use rendered viewport shading or F12 to see the materials. Use the Outliner to select a stone, pebble, flower mesh, bamboo spiral, chain link or light. The linked shoreline pebbles share 48 worn forms. Make a mesh single-user before sculpting an individual copy.
+Open [Harcourt.blend](Harcourt.blend) in Blender 5.2. All 19 texture files are packed. Frame 1 shows a gold sun in daylight. Frame 2 shows a crescent in lantern light. Use rendered viewport shading or F12 to see the materials. Use the Outliner to select a stone, pebble, flower mesh, bamboo spiral, chain link or light. The linked shoreline pebbles share 48 worn forms. Make a mesh single-user before sculpting an individual copy.
 
 The locked Hero camera looks along −Z, with +Y up, an orthographic width of 14.4 m and a 1440 × 900 frame. The Bank camera has the same orientation and scale. The quartz bed is the Z = 0 receiver. The waterline curve is a viewport guide. A still surface gives the Bank camera a depth reference and is disabled during layer export. Sand grooves, loose petals, water, fish, interface and sound remain live on the page.
 
 ## Tide stone and moss
 
-See the three stones in [daylight](proofs/tide-day.png), [lantern light](proofs/tide-night.png) and the [homepage thumbnail](proofs/tide-homepage.png). The [close-up](proofs/tide-moss.png) shows a moss bed on the main boulder.
+See the three stones in [daylight](proofs/tide-day.png), [lantern light](proofs/tide-night.png) and the [homepage thumbnail](proofs/tide-homepage.png). The close-ups show the [exposed rock](proofs/tide-rock.png) and a [moss bed](proofs/tide-moss.png) on the main boulder.
 
 Open **Shading** with `stone-1` selected. Press Home over the [Shader Editor](proofs/tide-shader.png) to frame the nodes. The three stones share one [material](../../scripts/blender/stone_shader.py).
 
 - **Moss on ledges** controls the moss independently. `Moss height (m)` starts at 0.020 and scales the raised bed. `Moss normal` starts at 0.68 and sets how strongly the scanned leaves catch light. Set either to zero to isolate its contribution. `Spread` changes the coverage on all three stones. Weight paint `Moss beds` to move patches on just one stone.
-- **Weathered stone** keeps Rock 050’s scanned roughness at the default `Roughness` of 0.565. Lower it for a wetter finish. Inside the group, **Weathered basalt** uses a specular IOR level of 0.38 to soften the sun glints. These settings affect only exposed stone.
-- **Grain normal** blends the mineral detail into the 8K tangent normal. `Relief (m)` scales the 16-bit rock height. Both scans project from the original mesh so lifting the moss keeps its maps aligned.
-- **Physical displacement** adds the two heights in metres. Cycles uses Displacement and Bump on subdivided meshes. The `Relief limit` weights protect the outline and sand contact. F12 uses finer subdivision than the viewport.
+- **Colour variation** combines the leaf colours in Moss 001 with the slope of each ledge. Sheltered patches stay deep green and the more exposed tips turn olive and gold. Lower the slider to reduce the variation without moving the moss.
+- **Weathered stone** uses the individual markings in each 8K scan. `Minerals` controls the ochre traces and pale flecks. `Fissures` darkens, roughens and lowers the recesses measured in Rock 050. Both controls are inside the [stone shader](../../scripts/blender/stone_shader.py).
+- **Roughness** starts at 0.595 for a dry surface. Set it to 0.565 to remove the dry offset from the underlying scan. The specular IOR level of 0.38 inside **Weathered basalt** softens sun glints on bare rock.
+- **Grain normal** blends the mineral detail into the 8K tangent normal. `Relief (m)` scales the 16-bit rock height and the depth of the fissures. Both scans project from the original mesh so lifting the moss keeps its maps aligned.
+- **Physical displacement** adds the two heights in metres. The scans share vertices across UV seams. Catmull–Clark smooths the triangular faces before Cycles applies displacement and bump. The viewport uses level 2. Final renders use level 4 for the main boulder and level 3 for both companions.
+- **Sand contact** inside **Weathered stone** controls dust on the lowest faces. Select any `Sand rise` mesh to adjust `Grit` and `Contact` in **Settled quartz**. The [sand close-up](proofs/tide-contact.png) shows where the [banks](../../scripts/blender/bank_surface.py) rise against the rock.
+- **Blue hour | soft skylight** illuminates the three stones from the left at night. It stays fixed as the lantern swings. Light linking keeps it off the sand, cherry and paper shade.
 
 After saving the scene, run `python scripts/blender/render.py --stones` with `ffmpeg` and `ffprobe` on the path. This refreshes the three stones, sand contacts, shadows, height atlas and moving lantern reflection. The page uses the rendered layers, so it never downloads the source maps.
 
-Run `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/check_stones.py` to test the moss. The [check](../../scripts/blender/check_stones.py) switches height and normal strength off independently and compares Cycles positions and normals on each stone. It leaves the saved file unchanged.
+Run `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/stone_proofs.py` to refresh the [five reference views](../../scripts/blender/stone_proofs.py) without moving the cameras in the saved file. The homepage thumbnail and Shader Editor screenshot are separate captures.
+
+Run `blender -b design/garden/Harcourt.blend --python-exit-code 1 -P scripts/blender/check_stones.py` to test the stones. The [check](../../scripts/blender/check_stones.py) looks for open seams above the sand. It switches off the mineral, fissure and moss controls independently and checks the Cycles colour, position and normal passes on each stone. It leaves the saved file unchanged.
 
 ## Review
 
@@ -147,7 +153,7 @@ The height atlas is raw 8-bit data. Each vertical 256 × 256 tile represents the
 The [Poly Haven](https://polyhaven.com/license) and [ambientCG](https://docs.ambientcg.com/license/) assets are CC0.
 
 - [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) by Kless Gyzen supplies the meshes, stone colour, lichen distribution and 8K tangent normal.
-- [Rock 050](https://ambientcg.com/view?id=Rock050) and [Moss 001](https://ambientcg.com/view?id=Moss001) by Lennart Demes supply separate colour, roughness, OpenGL normal and 16-bit displacement maps for the mineral grain and moss.
+- [Rock 050](https://ambientcg.com/view?id=Rock050) and [Moss 001](https://ambientcg.com/view?id=Moss001) by Lennart Demes supply separate colour, roughness, OpenGL normal and 16-bit displacement maps for the mineral grain and moss. The [source script](../../scripts/blender/source.py) extracts the recessed areas of Rock 050’s ambient occlusion map for the fissure mask.
 - [Sand 02](https://polyhaven.com/a/sand_02) by Charlotte Baglioni supplies the quartz grain, normals and ambient occlusion.
 - [Sakura Bark](https://polyhaven.com/a/sakura_bark) by Charlotte Baglioni supplies bark maps.
 - [Rosewood Veneer 02](https://polyhaven.com/a/rosewood_veneer_02) by Jenelle van Heerden supplies the arm's colour, roughness and normal maps.

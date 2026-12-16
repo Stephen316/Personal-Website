@@ -49,9 +49,15 @@ for file in [gltf, *gltf["include"].values()]:
 # Use the lossless roughness and 16-bit displacement maps from each PNG
 # archive. The matching JPEG colour and normals keep the scene portable.
 channels("Rock050_1K-PNG.zip", {
+    "Rock050_1K-PNG_AmbientOcclusion.png": "bf8faedd248f998045f7edf697ab50307cae2a1c3f5dd196a160f3013a76a329",
     "Rock050_1K-PNG_Displacement.png": "0ce3a7a8e3023c460cc8810a985d666efb6507a97801767f1125625db31efaa8",
     "Rock050_1K-PNG_Roughness.png": "3300a849660649170e52080842b7a8e74345a41ef66e91c6dfc5571737e30fba",
 })
+# Keep the full resolution and precision of the occluded samples. The shader
+# uses only the deficit below 230/255, so open surfaces can share one value.
+with Image.open(root / "Rock050_1K-PNG_AmbientOcclusion.png") as ao:
+    recesses = np.maximum(230 - np.asarray(ao.convert("L"), dtype=np.int16), 0)
+    Image.fromarray(recesses.astype(np.uint8)).save(root / "Rock050-cavities.png", optimize=True)
 channels("Rock050_1K-JPG.zip", {
     "Rock050_1K-JPG_Color.jpg": "6d0e6458909008a46efe1b2dffe92bfde48880c8f7003aa2174e1153478ab2a1",
     "Rock050_1K-JPG_NormalGL.jpg": "d2e47f8a790d8185cee45ff888e59c730cf001c37908ca6f15585fe8d5ac20e9",

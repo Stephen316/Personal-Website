@@ -1,13 +1,14 @@
-"""Verify that Cycles renders both normal and height detail on all three stones.
+"""Verify the scan surfaces, exposed mineral detail and living moss.
 
 Run in a background Blender process with the packed garden open. Nothing is
-saved to the blend. The four probes per stone share a camera and sample seed.
+saved to the blend. The probes per stone share a camera and sample seed.
 """
 import json
 from pathlib import Path
 from runpy import run_path
 from tempfile import TemporaryDirectory
 
+import bmesh
 import bpy
 import numpy as np
 
@@ -26,12 +27,50 @@ bpy.data.objects['Still water | review only'].hide_render = True
 for image in bpy.data.images:
     if image.source == 'FILE' and image.users:
         assert image.packed_file, image.name
-        if any(tag in image.name for tag in ('NormalGL', 'nor_gl', 'Displacement', 'Roughness')):
+        if any(tag in image.name for tag in ('NormalGL', 'nor_gl', 'Displacement', 'Roughness', 'cavities')):
             assert image.colorspace_settings.name == 'Non-Color', image.name
 
-# Read actual shaded normals and world positions. A connected socket alone
-# cannot tell us whether the moss mask, normal basis or subdivision works.
+
+def check_surface(obj):
+    """UV islands may split texture coordinates but must share geometry."""
+    assert any(m.type == 'SUBSURF' and m.subdivision_type == 'CATMULL_CLARK'
+               and m.show_render for m in obj.modifiers), obj.name
+    mesh = bmesh.new()
+    try:
+        mesh.from_mesh(obj.data)
+        assert all(face.smooth for face in mesh.faces), obj.name
+        assert not bmesh.ops.find_doubles(mesh, verts=mesh.verts[:], dist=0.)['targetmap'], obj.name
+        for edge in mesh.edges:
+            if not edge.is_manifold:
+                assert edge.is_boundary and all(abs(v.co.z) < .00001 for v in edge.verts), (
+                    obj.name, 'open edge above sand', edge.index)
+    finally:
+        mesh.free()
+
+
+def greenness(rgb):
+    """Compare chromaticity independently of overall brightness."""
+    return (rgb[:, :, 1] - rgb[:, :, 0]) / np.maximum(rgb.sum(axis=2), 1.e-6)
+
+
+def check_minerals(name, rock, z, raised, normal, colour):
+    """Measure exposed stone separately from the displaced moss cushions."""
+    uncut = probe('Position', rock['Fissures'])
+    smooth = probe('Normal', rock['Fissures'])
+    untinted = probe('Diffuse Color', rock['Minerals'])
+    exposed = (z > .02) & (uncut > .02) & (np.abs(raised) < .1)
+    pits = exposed & (uncut - z > .0002)
+    changed = np.linalg.norm(normal - smooth, axis=2) > .01
+    pigments = np.linalg.norm(colour - untinted, axis=2) > .004
+    assert (pits & changed).sum() > 100, (name, 'no relief and normal detail in the rock fissures')
+    assert (exposed & pigments).sum() > 100, (name, 'no mineral colour on exposed stone')
+    print(name, 'recessed rock samples with normal detail', (pits & changed).sum(),
+          'mineral colours', (exposed & pigments).sum(), flush=True)
+
+
+# Measure the actual passes so a connected but ineffective control fails.
 view.use_pass_position = view.use_pass_normal = True
+view.use_pass_diffuse_color = True
 view.cycles.use_denoising = scene.cycles.use_denoising = False
 scene.cycles.use_adaptive_sampling = False
 scene.cycles.samples = 1
@@ -72,6 +111,7 @@ def probe(channel, disabled=None):
 with TemporaryDirectory() as folder:
     r.filepath = str(Path(folder) / 'probe.exr')
     for name in ('stone-1', 'stone-2', 'pebble'):
+        check_surface(bpy.data.objects[name])
         collection = bpy.data.collections[name]
         collection.hide_render = False
         layer = layers[name]
@@ -88,12 +128,19 @@ with TemporaryDirectory() as folder:
         bare = probe('Position', moss['Moss height (m)'])
         normal = probe('Normal')
         smooth = probe('Normal', moss['Moss normal'])
+        colour = probe('Diffuse Color')
+        plain = probe('Diffuse Color', moss['Colour variation'])
         raised = (z - bare) * 1000
         # Ignore submillimetre numerical differences and outlying edge rays.
         tuft = (bare > 0) & (raised > .5)
         changed = np.linalg.norm(normal - smooth, axis=2) > .01
         assert tuft.sum() > 100, (name, 'no physical moss displacement')
         assert (tuft & changed).sum() > 100, (name, 'no moss normal on the raised surface')
+        shift = greenness(colour) - greenness(plain)
+        assert (tuft & (shift > .02)).sum() > 30, (name, 'no fresh moss')
+        assert (tuft & (shift < -.02)).sum() > 30, (name, 'no dry moss')
+        check_minerals(name, material.node_tree.nodes['Weathered stone'].inputs,
+                       z, raised, normal, colour)
         print(name, 'raised samples', tuft.sum(), 'median lift (mm)', round(float(np.median(raised[tuft])), 2),
               'raised samples with normal detail', (tuft & changed).sum(), flush=True)
         collection.hide_render = True
