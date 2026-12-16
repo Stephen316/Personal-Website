@@ -17,14 +17,19 @@ review.add_argument('--sand',action='store_true',help='Compare displaced quartz 
 review.add_argument('--lantern-motion',action='store_true',help='Create an editable close-up of the lantern interaction')
 review.add_argument('--lantern-swing',action='store_true',help='Bake and encode the night light during the About pan')
 review.add_argument('--mobile-cherry',action='store_true',help='Render and publish the taller phone bough and its shadow')
+review.add_argument('--cherry',action='store_true',help='Render both boughs and their shadows on the sand, lantern and arm')
 review.add_argument('--stones',action='store_true',help='Rebake just the three garden stones, contacts, heights and moving light')
 args=cli.parse_args()
-if (args.stills or args.compare or args.sand or args.lantern_motion or args.lantern_swing or args.mobile_cherry or args.stones) and (args.rebuild or args.study or args.pack_only):
+if (args.stills or args.compare or args.sand or args.lantern_motion or args.lantern_swing or args.mobile_cherry or args.cherry or args.stones) and (args.rebuild or args.study or args.pack_only):
     cli.error('Use review renders independently of web export options')
 scripts=Path('scripts/blender')
 model=Path('design/garden/Harcourt.blend')
 blender=[args.blender,'-b','--factory-startup','--python-exit-code','1']
-if args.mobile_cherry:
+if args.cherry:
+    run([*blender,model,'-P',scripts/'export.py','--','cherry','beam','lantern'],check=True)
+    run([*blender,model,'-P',scripts/'receivers.py','--','--cherry'],check=True)
+    run([executable,scripts/'pack.py','--cherry'],check=True)
+if args.mobile_cherry or args.cherry:
     run([*blender,model,'-P',scripts/'mobile_cherry.py'],check=True)
     run([executable,scripts/'pack.py','--mobile-cherry'],check=True)
     raise SystemExit

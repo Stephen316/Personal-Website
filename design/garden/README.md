@@ -1,6 +1,6 @@
 # Stephen Harcourt’s garden
 
-Open [Harcourt.blend](Harcourt.blend) in Blender 5.2. All 19 texture files are packed. Frame 1 shows a gold sun in daylight. Frame 2 shows a crescent in lantern light. Use rendered viewport shading or F12 to see the materials. Use the Outliner to select a stone, pebble, flower mesh, bamboo spiral, chain link or light. The linked shoreline pebbles share 48 worn forms. Make a mesh single-user before sculpting an individual copy.
+Open [Harcourt.blend](Harcourt.blend) in Blender 5.2. All 20 texture files are packed. Frame 1 shows a gold sun in daylight. Frame 2 shows a crescent in lantern light. Use rendered viewport shading or F12 to see the materials. Use the Outliner to select a stone, pebble, flower mesh, bamboo spiral, chain link or light. The linked shoreline pebbles share 48 worn forms. Make a mesh single-user before sculpting an individual copy.
 
 The locked Hero camera looks along −Z, with +Y up, an orthographic width of 14.4 m and a 1440 × 900 frame. The Bank camera has the same orientation and scale. The quartz bed is the Z = 0 receiver. The waterline curve is a viewport guide. A still surface gives the Bank camera a depth reference and is disabled during layer export. Sand grooves, loose petals, water, fish, interface and sound remain live on the page.
 
@@ -131,6 +131,18 @@ Run `node scripts/build-shore-variants.cjs` after replacing the bank or shallows
 
 The rake samples movement in page pixels. Slow passes dig deeper, fast passes skim the surface, and pen pressure adjusts the depth. The seven teeth leave displaced sand on either side of the groove. Each tooth lifts independently where it meets an opaque stone or moss patch. The rake uses the same spacing as the initial hero grooves on each layout. Reset restores the authored height field.
 
+## Cherry blossoms and bark
+
+The Yoshino tab in [the gallery](Proofs.html) shows [a single blossom](proofs/yoshino-detail.webp), [the stems in daylight](proofs/yoshino-stems.webp), [the petals by lantern light](proofs/yoshino-petals.webp) and [the bark with the flowers hidden](proofs/yoshino-bark.webp).
+
+Select `Cherry | limb 00` in the Outliner and press Home over the Shader Editor. The woody limbs share [Cherry | striated wood](../../scripts/blender/cherry_materials.py). Its `Bark` UV follows each fork. **Pores** reads the OpenGL normal in tangent space. **Flakes between ridges** adds fine bump from the height scan. **Relief scale (m)** sets the physical displacement around the scan’s median height. The point attribute `Bark relief` fades that displacement on fine twigs and along the seam under each branch.
+
+Each [Yoshino blossom](../../scripts/blender/blossoms.py) has five individually posed petals drawn from 18 different meshes. The centre has two rings of curved filaments with pollen sacs, a pistil and five sepals around the cup. Four bud shapes show different stages of opening. Select a spur to edit `Cherry | flower stalks`. Its `Stem length` attribute follows the curved stem from the scales at the woody joint to the cup beneath the flower.
+
+Expand `Cherry | blossom` in the Outliner and select a `Cherry | petal` child. Each petal pivots at its base. Its object colour sets the tint and the `Throat blush` custom property blends a pale centre (0) into rose (1). Make the mesh single-user before sculpting a unique edge. In `Somei | rose silk`, the `Petal` UV runs from the throat to the notch. Open the **Petal veins** node group to adjust the pattern that controls pigment, bump and translucency. Frame 2 lights the petals through the back and skims the bark with reflected lantern light. These lights are linked to the bough.
+
+After editing the packed scene, run `python scripts/blender/render.py --cherry` to refresh both crops, their shadows and the light falling on the lantern and arm. To change the original placement in a source rebuild, edit [the limb joints and sprays](../../scripts/blender/cherry.py) in Hero camera centimetres. The placement step checks the flowers and stems against their neighbours in 3D.
+
 The cherry bough and its shadow turn together around a pivot beyond the right edge. Keep them above the two sand beds and below the lantern. The sand blends during the About pan, so placing the bough inside either bed would fade or clip it before it swings out of view.
 
 Below 760 px the site uses a 25 × 29 portrait crop. Run `python scripts/blender/render.py --mobile-cherry` to rebuild the [day](masters/cherry-mobile-day.png), [night](masters/cherry-mobile-night.png) and [shadow](masters/cherry-mobile-shadow.png) passes and their WebPs. The [mobile script](../../scripts/blender/mobile_cherry.py) adds flowering forks around the lantern in a temporary copy of the packed scene. Its coordinates follow the page, with Y increasing down the screen. The desktop artwork and saved Blender file stay unchanged.
@@ -155,7 +167,7 @@ The [Poly Haven](https://polyhaven.com/license) and [ambientCG](https://docs.amb
 - [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) by Kless Gyzen supplies the meshes, stone colour, lichen distribution and 8K tangent normal.
 - [Rock 050](https://ambientcg.com/view?id=Rock050) and [Moss 001](https://ambientcg.com/view?id=Moss001) by Lennart Demes supply separate colour, roughness, OpenGL normal and 16-bit displacement maps for the mineral grain and moss. The [source script](../../scripts/blender/source.py) extracts the recessed areas of Rock 050’s ambient occlusion map for the fissure mask.
 - [Sand 02](https://polyhaven.com/a/sand_02) by Charlotte Baglioni supplies the quartz grain, normals and ambient occlusion.
-- [Sakura Bark](https://polyhaven.com/a/sakura_bark) by Charlotte Baglioni supplies bark maps.
+- [Sakura Bark](https://polyhaven.com/a/sakura_bark) by Charlotte Baglioni supplies the colour, roughness, OpenGL normal and 16-bit EXR height scan for the wood.
 - [Rosewood Veneer 02](https://polyhaven.com/a/rosewood_veneer_02) by Jenelle van Heerden supplies the arm's colour, roughness and normal maps.
 - [Studio Garden](https://polyhaven.com/a/studio_garden) by Sergej Majboroda supplies the foliage for the daylight maps. The colour layers use the same world as the locked cameras.
 

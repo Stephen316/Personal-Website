@@ -60,7 +60,10 @@ def suspension_point():
 def daylight_poses():
     """Render the two ends of the interaction, then restore the artist's pose."""
     pivot = suspension_point()
-    rest = {o: o.matrix_world.copy() for o in bpy.data.collections['lantern'].objects}
+    # The hidden night inlay has no evaluated world matrix on frame 1.
+    # Restoring that identity matrix would bury the crescent in the cap.
+    rest = {o: o.matrix_world.copy() for o in bpy.data.collections['lantern'].objects
+            if not o.hide_render}
     try:
         for pose, scale in PAPER_SCALES.items():
             transform = Matrix.Translation(pivot) @ Matrix.Scale(scale, 4) @ Matrix.Translation(-pivot)

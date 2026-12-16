@@ -38,6 +38,17 @@ for name,layer in {**layers,'suhama':manifest['shoreStrip'],'shallows':manifest[
             if ref is None: ref=alpha
             assert np.array_equal(alpha,ref), (name,mode)
 
+# Twig tips can shrink away from their neighbours under subdivision.
+# Ignore isolated antialiasing pixels but catch a disconnected bud or spray.
+for name in ('cherry', 'cherry-mobile'):
+    day = Image.open(f'public/garden/{name}.webp').getchannel('A')
+    night = Image.open(f'public/garden/{name}-night.webp').getchannel('A')
+    assert np.array_equal(day, night), (name, 'moving outline between exposures')
+    components, _ = label(np.asarray(day) > 95, structure=np.ones((3, 3)))
+    areas = np.bincount(components.ravel())[1:]
+    assert (areas > 20).sum() == 1, (name, 'detached blossom or stem', areas[areas > 20])
+    assert not components[-1].any(), (name, 'clipped lower branch')
+
 # Check the *delivered* translucent shadows against the paired Cycles
 # receivers, including the places where branch and lantern overlap.
 def daylight(name,suffix=''):
@@ -64,6 +75,13 @@ for name in ('cherry','beam'):
 # different passes. Verify both at the actual hover and press endpoints.
 lamp=layers['lantern']
 paper=Image.open('public'+lamp['day']['webp'])
+# The hover poses must leave the night-only gold crescent above the dark cap.
+night=np.asarray(Image.open('public'+lamp['night']['webp']).convert('RGB'))
+h,w=night.shape[:2]
+band=night[round(.48*h):round(.52*h)]
+gold=band[:,round(.41*w):round(.44*w)]
+lacquer=band[:,round(.56*w):round(.59*w)]
+assert gold.mean() > lacquer.mean()+80, 'missing crescent on the night lantern'
 sheet=Image.open('public'+lamp['shadow']['webp'])
 w,h=lamp['shadow']['tileSize']
 assert sheet.size==(w,5*h)

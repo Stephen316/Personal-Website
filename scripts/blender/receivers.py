@@ -17,7 +17,6 @@ plane = bpy.data.objects['Quartz sand • Z = 0']
 plane.hide_render = False
 # Uniform quartz keeps the scan's fine grain out of the lighting ratio.
 quartz = bpy.data.materials.new('Quartz | uniform receiver')
-quartz.use_nodes = True
 shader = quartz.node_tree.nodes.get('Principled BSDF')
 shader.inputs['Base Color'].default_value = (.79, .71, .56, 1)
 shader.inputs['Roughness'].default_value = .8
@@ -67,7 +66,8 @@ for name in overhead:
 for name in overhead:
     bpy.data.collections[name].hide_render = True
 
-for name in ('stone-1', 'stone-2', 'pebble'):
+stones = () if '--cherry' in sys.argv else ('stone-1', 'stone-2', 'pebble')
+for name in stones:
     group = bpy.data.collections[name]
     bank = banks.objects['Sand rise | '+name]
     x, y = layers[name]['center']

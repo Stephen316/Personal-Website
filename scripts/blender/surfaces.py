@@ -22,6 +22,8 @@ def download(path,record):
 
 for name in ['sand_02','sakura_bark','rosewood_veneer_02']:
     files=json.loads(fetch('https://api.polyhaven.com/files/'+name))
+    if name=='sakura_bark':
+        download(folder/'sakura_bark-Displacement.exr',files['Displacement']['1k']['exr'])
     for channel in (['Diffuse','nor_gl','AO'] if name=='sand_02' else ['Diffuse','Rough','nor_gl']):
         f=files[channel]['1k']['jpg']
         path=folder/(name+'-'+channel+'.jpg')

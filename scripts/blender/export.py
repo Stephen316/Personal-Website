@@ -129,11 +129,11 @@ def visible_stones(c,name,info):
 courses=[c for name,c in groups.items() if name.startswith('shore-pebbles-')]
 stones=('stone-1','stone-2','pebble')
 
-def clay_stone():
+def clay_relief(source):
     # A plain view-layer override discards displacement as well as colour.
-    # Replace just the surface shader on a copy of the stone material.
+    # Replace just the surface shader on a copy of the relief material.
     clay = bpy.data.materials['Study | unglazed grey'].node_tree.nodes['Principled BSDF']
-    material = bpy.data.objects['stone-1'].active_material.copy()
+    material = source.copy()
     tree = material.node_tree
     shader = tree.nodes.new('ShaderNodeBsdfPrincipled')
     for key in ('Base Color', 'Roughness'):
@@ -141,7 +141,32 @@ def clay_stone():
     tree.links.new(shader.outputs[0], tree.get_output_node('CYCLES').inputs['Surface'])
     return material
 
-stone_study = clay_stone()
+stone_study = clay_relief(bpy.data.objects['stone-1'].active_material)
+
+@contextmanager
+def clay_pass(name):
+    """Keep the displaced outlines of both rock and wood in the grey masters."""
+    plain = bpy.data.materials['Study | unglazed grey']
+    if name != 'cherry':
+        view.material_override = stone_study if name in stones else plain
+        try:
+            yield
+        finally:
+            view.material_override = None
+        return
+
+    bark = bpy.data.materials['Cherry | striated wood']
+    wood = clay_relief(bark)
+    meshes = {obj.data for obj in groups[name].objects}
+    slots = [(mesh, i, m) for mesh in meshes for i, m in enumerate(mesh.materials)]
+    try:
+        for mesh, i, m in slots:
+            mesh.materials[i] = wood if m == bark else plain
+        yield
+    finally:
+        for mesh, i, m in slots:
+            mesh.materials[i] = m
+        bpy.data.materials.remove(wood)
 
 @contextmanager
 def surroundings():
@@ -220,9 +245,8 @@ for name,c in groups.items():
     if c in courses:
         visible_stones(c,name,info)
         cut_buried_parts(True)
-    view.material_override=stone_study if name in stones else bpy.data.materials['Study | unglazed grey']
-    render(name+'-grey',64)
-    view.material_override=None
+    with clay_pass(name):
+        render(name+'-grey',64)
     colours(name)
     c.hide_render=True
     if c in courses: cut_buried_parts(False)
@@ -256,7 +280,6 @@ scene.view_settings.view_transform='Raw'
 scene.view_settings.look='None'
 scene.cycles.max_bounces=0
 mat=bpy.data.materials.new('Lambert • unit receiver')
-mat.use_nodes=True
 nodes=mat.node_tree.nodes
 diffuse=nodes.new('ShaderNodeBsdfDiffuse')
 diffuse.inputs['Color'].default_value=(1,1,1,1)

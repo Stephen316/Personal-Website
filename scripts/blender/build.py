@@ -387,12 +387,6 @@ for i in range(6):
 shore = run_path(str(root/'scripts/blender/shore_stones.py'))
 shore['lay_stones'](layers,layout['water'])
 
-# Preserve the original hero's blossom placement across bank revisions.
-# Advance MT19937 to the first drawing of the original flowering bough.
-rng=Random(1071)
-rng.getrandbits(32*5316918)
-uni=rng.uniform
-
 def tube(c,name,points,radii,m,res=10,guide=(0,0,1)):
     v,f=[],[]
     for i,p in enumerate(points):
@@ -453,126 +447,8 @@ for prop in ('hide_render','hide_viewport'):
     keys(day_mark,prop,False,True)
     keys(night_mark,prop,True,False)
 
-branch=layer('cherry',spring,1177,168,612,408,1392)
-bark=material("Cherry | striated wood",(.11,.04,.019))
-grain(bark,20,(.023,.008,.006),(.19,.084,.035),.025)
-blush=[material('Somei | '+n,c) for n,c in [
-    ('carmine',(.6,.045,.112)),('rose',(.92,.185,.32)),('silk',(1,.41,.53)),
-    ('sakura',(1,.6,.65)),('porcelain',(1,.77,.73)),('pollen',(.98,.54,.07)),
-    ('bud',(.46,.036,.091)),('ochre leaf',(.35,.155,.029))]]
-for m in blush[:5]:
-    color=m.diffuse_color[:3]
-    grain(m,95,tuple(v*.66 for v in color),tuple(min(1,v*1.22) for v in color),.002)
-    translucent=node(m,'BsdfTranslucent','Thin petals',100,235)
-    translucent.inputs[0].default_value=m.diffuse_color
-    mix=node(m,'MixShader','Back light',380,60)
-    mix.inputs[0].default_value=.28
-    output=m.node_tree.nodes.get('Material Output')
-    output.location=(640,0)
-    link(m,m.node_tree.nodes.get('Principled BSDF').outputs[0],mix.inputs[1])
-    link(m,translucent.outputs[0],mix.inputs[2])
-    link(m,mix.outputs[0],output.inputs[0])
-v,f,mi=[],[],[]
-petal_colours={}
-def face(ids,t):
-    f.append(ids)
-    mi.append(t)
-def bead(p,r,t):
-    k=len(v)
-    if t!=5:
-        for i in range(9):
-            a=pi*(i/8-.5)
-            for j in range(10):
-                b=tau*j/10
-                v.append(p+Vector((cos(b)*cos(a),sin(b)*cos(a),sin(a)*1.25))*r)
-                u=k+i*10+j
-                w=k+i*10+(j+1)%10
-                if i: face((u-10,w-10,w,u),t)
-        return
-    for offset in [(1,0,0),(0,1,0),(-1,0,0),(0,-1,0),(0,0,1.53),(0,0,-1.23)]:
-        v.append(p+Vector(offset)*r)
-    for i in range(4):
-        face((k+i,k+(i+1)%4,k+4),t)
-        face((k+(i+1)%4,k+i,k+5),t)
-def flower(p,r):
-    rot=Matrix.Rotation(uni(0,tau),3,'Z') @ Matrix.Rotation(uni(-1.16,1.16),3,'X')
-    tone=rng.choice([2,2,3,3,3,4])
-    for n in range(5):
-        a=tau*n/5+uni(-.09,.09)
-        mat=rot @ Matrix.Rotation(a,3,'Z')
-        lift=uni(-.12,.4)
-        scale=uni(.8,1.12)*r
-        color=max(2,tone+rng.choice([-1,0,0,0]))
-        for i in range(10):
-            t=i/9
-            for j in range(9):
-                u=j/4-1
-                width=.515*sin(pi*t*.998)**.62
-                notch=.095*(1-abs(u))**6*t**6
-                pt=Vector((t-notch,u*width,t*lift+.23*t*t+.115*u*u*sin(pi*t)+uni(-.012,.012)))
-                k=len(v)
-                v.append(p+mat@pt*scale)
-                blend=t**.62
-                vein=.92+.08*cos(u*21+t*2)
-                petal_colours[k]=tuple(vein*(base*(1-blend)+tip*blend) for base,tip in zip((.72,.012,.055),blush[color].diffuse_color[:3]))+(1,)
-                if i*j:face((k-10,k-1,k,k-9),color)
-    bead(p,r*.135,0)
-    for i in range(15):
-        a=tau*i/15
-        tip=p+rot@Vector((cos(a)*uni(.13,.33),sin(a)*uni(.13,.33),uni(.23,.41)))*r
-        k=len(v)
-        v.extend([p,tip+Vector((.003,.002,0)),tip-Vector((.003,.002,0))])
-        face((k,k+1,k+2),4)
-        bead(tip,.033*r,5)
-
-# Branches attach to the same scaffold, with short, forked flowering spurs.
-paths=[
- (23,[(1510,-12),(1430,32),(1372,48),(1325,80),(1256,91),(1208,123),(1145,133),(1080,180),(1013,201)]),
- (10,[(1372,48),(1312,28),(1259,35),(1191,9),(1110,24),(1060,13),(982,42),(910,35)]),
- (6,[(1208,123),(1164,98),(1102,100),(1055,71),(994,78),(952,54)]),
- (7,[(1256,91),(1225,49),(1166,25),(1123,-24)]),
- (10,[(1430,32),(1405,112),(1426,154),(1422,216),(1455,292),(1430,351)]),
- (6,[(1372,48),(1369,98),(1332,137),(1262,164),(1223,205),(1186,222)]),
- (4,[(1422,216),(1388,198),(1365,166),(1340,157)]),
- (3,[(1102,100),(1075,115),(1032,121),(985,163)]),
- (3,[(1325,80),(1290,115),(1239,122)]),
- (3,[(1426,154),(1452,130),(1479,82)]),
- (3,[(1145,133),(1146,175),(1120,194)]),
- (4,[(1405,112),(1391,147),(1401,173)])]
-flowers=[]
-for num,(thick,path) in enumerate(paths):
-    pts,radii=[],[]
-    for i,(a,b) in enumerate(zip(path,path[1:])):
-        for step in range(6):
-            t=step/6
-            pt=xy(a[0]*(1-t)+b[0]*t,a[1]*(1-t)+b[1]*t,1.82+.025*sin(pi*t))
-            if step: pt+=Vector((uni(-.024,.024),uni(-.024,.024),uni(-.018,.018)))
-            pts.append(pt)
-            radii.append((thick*(1-(i+t)/(len(path)-1))**1.25+.94)*uni(.83,1.12)/100)
-        if b[0]>1460 or b[1]<-8: continue
-        base=xy(*b,1.82)
-        for side in range(rng.randint(2,4)):
-            a=uni(0,tau)
-            end=base+Vector((cos(a)*uni(.13,.42),sin(a)*uni(.13,.43),uni(.015,.26)))
-            end.x=min(7.37,max(end.x,1.8))
-            end.y=min(4.54,max(end.y,1.12))
-            spur=tube(branch,'Spur',[base,base.lerp(end,.48)+Vector((.03,.02,.025)),end],[.019,.014,.006],bark,5)
-            first=len(v)
-            if rng.random()<.66:
-                flower(end,uni(.117,.248))
-            else:
-                bead(end,uni(.033,.073),6)
-                bead(end+Vector((.026,.025,.02)),.042,1)
-            flowers.append((spur,first,len(v)))
-    tube(branch,'Cherry | limb %02d'%num,pts+[xy(*path[-1],1.82)],radii+[.008],bark)
-blooms=mesh("Blossoms • cupped petals and stamens",branch,v,f,blush,mi)
-pigment=blooms.data.color_attributes.new(name="Petal pigment",type='FLOAT_COLOR',domain='POINT')
-for i,col in petal_colours.items(): pigment.data[i].color=col
-for m in blush[2:5]:
-    detail=node(m,'VertexColor','Rose throat to pale edge',-540,477)
-    detail.layer_name="Petal pigment"
-    link(m,detail.outputs[0],bsdf(m)['Base Color'])
-    link(m,detail.outputs[0],m.node_tree.nodes.get('Translucent BSDF').inputs['Color'])
+layer('cherry',spring,1177,168,612,408,1392)
+run_path(str(Path(__file__).with_name('cherry.py')))['install']()
 
 # Tapered carved arm, pinned brass shoes and a suspended bail.
 beam=layer('beam',spring,1475,258,404,136,1010)
@@ -653,47 +529,8 @@ for j in range(4):
 # The collar rises from the centre of the cap into the bottom eye.
 lathe("Load bearing brass finial",[(.047,1.243),(.046,1.254),(.033,1.26),(.022,1.275),(.008,1.291)],brass)
 for o in lantern.objects: o.location.z+=.37
-for o in branch.objects: o.location.z+=.78
 bpy.data.objects['Night | amber through paper'].location.z+=.37
 
-# Triplanar image mapping keeps the end grain and forks free of UV seams.
-def mapped(m,filename,axis,scale,origin=-1250):
-    tc=node(m,'TexCoord','Local metres',origin-400,-100)
-    ratio=node(m,'VectorMath','Grain direction',origin-190,-100)
-    ratio.operation='MULTIPLY'
-    ratio.inputs[1].default_value=scale
-    link(m,tc.outputs[axis],ratio.inputs[0])
-    def channel(key,y):
-        tex=node(m,'TexImage',key,origin+40,y)
-        tex.image=bpy.data.images.load(str(root/'build/textures'/(filename+'-'+key+'.jpg')))
-        if key!='Diffuse': tex.image.colorspace_settings.name='Non-Color'
-        tex.projection='BOX'
-        tex.projection_blend=.23
-        link(m,ratio.outputs[0],tex.inputs[0])
-        return tex.outputs[0]
-    return channel
-
-def timber(m,filename,scale,gain):
-    channel=mapped(m,filename,'Object',scale)
-    tint=node(m,'MixRGB','Wood stain',-770,430)
-    tint.blend_type='MULTIPLY'
-    tint.inputs[0].default_value=1
-    tint.inputs[2].default_value=(*gain,1)
-    link(m,channel('Diffuse',460),tint.inputs[1])
-    link(m,tint.outputs[0],bsdf(m)['Base Color'])
-    link(m,channel('Rough',90),bsdf(m)['Roughness'])
-    # The scanned relief augments the bark's coarse procedural bump.
-    rgb=node(m,'SeparateColor','Fine pores',-785,-510)
-    link(m,channel('nor_gl',-310),rgb.inputs[0])
-    bump=node(m,'Bump','Wood pores',-285,-587)
-    bump.inputs['Strength'].default_value=.31
-    bump.inputs['Distance'].default_value=.002
-    link(m,rgb.outputs[1],bump.inputs['Height'])
-    link(m,m.node_tree.nodes.get('Bump').outputs[0],bump.inputs['Normal'])
-    link(m,bump.outputs[0],bsdf(m)['Normal'])
-
-timber(bark,'sakura_bark',(.92,.92,.92),(.49,.345,.27))
-run_path(str(Path(__file__).with_name('cherry.py')))['finish'](branch,blooms,flowers,bark)
 tex=node(quartz,'TexImage','Sand 02 | graded quartz',-680,410)
 tex.image=bpy.data.images.load(str(dest/'masters/quartz.png'))
 source=node(quartz,'TexCoord','Sand | 10.24 m repeat',-1150,400)
@@ -757,6 +594,23 @@ for area in bpy.context.screen.areas:
         area.spaces.active.region_3d.view_perspective='CAMERA'
         area.spaces.active.overlay.show_overlays=False
 stone_shader['prepare_editor']()
+notes.from_string(notes.as_string().rstrip() + """
+
+CHERRY BOUGH  /  Cycles
+In Shading, select Cherry | limb 00 and press Home over the Shader Editor.
+Pores uses the OpenGL normal. Flakes between ridges adds the fine bump.
+Relief scale (m) feeds Physical bark relief. The Bark relief attribute
+tapers the scanned height on the twigs and closes the seam underneath.
+Select a spur to adjust the fresh stem in Cherry | flower stalks.
+Stem length runs from the woody joint to the red cup beneath the flower.
+Each Cherry | blossom has five independent Cherry | petal children.
+Rotate or scale a petal around its base. Object colour sets its tint.
+Throat blush in Custom Properties sets how much red shows at the base.
+For a unique sculpt, make the petal's mesh single-user before editing.
+In Somei | rose silk, Petal veins drives both pigment and surface relief.
+Frame 2 adds lantern light through the lower petals and along the bark.
+https://polyhaven.com/a/sakura_bark
+""")
 bpy.ops.outliner.orphans_purge(do_recursive=True)
 bpy.ops.file.pack_all()
 bpy.context.preferences.filepaths.save_version=0

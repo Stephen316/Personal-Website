@@ -194,7 +194,7 @@ def save(image,base,path,quality=87,*,lossless=False):
     if lossless:
         publish(image,path,lossless=True,method=6,exact=True)
     else:
-        publish(image,path,quality=quality,method=5,exact=True)
+        publish(image,path,quality=quality,method=6 if base.startswith('cherry') else 5,exact=True)
     return dict(png='masters/'+base+'.png',webp='/'+path.relative_to('public').as_posix(),dimensions=image.size)
 
 def overhead_shadow(name,cast='cast'):
@@ -262,6 +262,15 @@ def lantern_lighting():
         sheet.paste(soft_tile(tile,(size,size)),(0,i*size))
     return sheet
 
+# At 390 px the phone branch has over four samples per CSS pixel.
+# Keep its extra clusters within the original download size at both exposures.
+bough_quality={'cherry':{'day':88,'night':86},'cherry-mobile':{'day':87,'night':85}}
+
+def bough_coverage(alpha):
+    # Shared 6-bit antialiasing keeps the fine stems attached and avoids
+    # encoding subpixel sample noise twice. Maximum change is 2 / 255.
+    return alpha.point([round(round(x*63/255)*255/63) for x in range(256)])
+
 def exposure(name,mode,common):
     im=Image.open(src/f'{name}-{mode}.png').convert('RGBA')
     if mode!='day':
@@ -279,11 +288,11 @@ if '--mobile-cherry' in sys.argv:
     # This crop can be built on its own without the full shoreline export.
     name='cherry-mobile'
     public=Path('public/garden')
-    common=Image.open(src/f'{name}-day.png').getchannel('A')
+    common=bough_coverage(Image.open(src/f'{name}-day.png').getchannel('A'))
     for mode in ('day','night'):
         base=f'{name}-{mode}'
         path=public/((name if mode=='day' else base)+'.webp')
-        save(exposure(name,mode,common),base,path,90)
+        save(exposure(name,mode,common),base,path,bough_quality[name][mode])
     full=overhead_shadow(name)
     shadow=soft_tile(full,tuple(round(n/2) for n in full.size))
     save(shadow,name+'-shadow',public/(name+'-shadow.webp'),74)
@@ -292,7 +301,9 @@ if '--mobile-cherry' in sys.argv:
 layers=json.loads((src/'layers.json').read_text())
 study='--study' in sys.argv
 stones_only='--stones' in sys.argv
+cherry_only='--cherry' in sys.argv
 hero=['stone-1','stone-2','pebble']
+overhead=('cherry','beam','lantern')
 manifest={'source':'Kless Gyzen / Poly Haven, Rock Moss Set 01, CC0',
           'url':'https://polyhaven.com/a/rock_moss_set_01',
           'coordinates':'page px at 1440 x 900, centres from top left, 100 px/m',
@@ -303,9 +314,12 @@ water=np.array(json.loads((src/'water.json').read_text()))
 
 for name,item in layers.items():
     if stones_only and name not in hero: continue
+    if cherry_only and name not in overhead: continue
     folder='stones' if name.startswith('stone-') else 'garden' if name in ['pebble','lantern','cherry','beam'] else 'shore'
     public=Path('public')/folder
     common=Image.open(src/(name+'-day.png')).getchannel('A')
+    if name=='cherry':
+        common=bough_coverage(common)
     beach=name=='shoreline'
     if beach:
         common=submerged(common,(*item['center'],*item['size']))
@@ -323,8 +337,10 @@ for name,item in layers.items():
             publish(im,masters/(base+'.png'))
             item[mode]={'png':'masters/'+base+'.png','dimensions':im.size}
             if study: publish(im,public/(name+'.webp'),quality=87,method=4)
+        elif name=='cherry':
+            item[mode]=save(im,base,path,bough_quality[name][mode])
         else:
-            item[mode]=save(im,base,path,90 if name in hero or name in ('lantern','beam','cherry') else 84)
+            item[mode]=save(im,base,path,90 if name in hero or name in ('lantern','beam') else 84)
 
     if name=='lantern':
         im=lantern_lighting()
@@ -351,6 +367,19 @@ for name,item in layers.items():
     if name not in hero:
         shadows[name]=dict(zip(['left','top','width','height'],[f'{100*t:.4f}%' for t in
             [(.5+(sx-x-sw/2)/w),(.5+(sy-y-sh/2)/h),sw/w,sh/h]]))
+
+if cherry_only:
+    # The mobile camera reuses these relative shadow bounds. Publish the
+    # three overlapping layers together, leaving stones and bank alone.
+    for path,entries,key in [
+        (masters.parent/'manifest.json', layers, 'layers'),
+        (Path('src/lib/garden-shadows.json'), shadows, None),
+    ]:
+        previous=json.loads(path.read_text())
+        group=previous[key] if key else previous
+        group.update({name:entries[name] for name in overhead})
+        path.write_text(json.dumps(previous,indent=2)+'\n')
+    raise SystemExit
 
 # Derive two independent layers from the same three Cycles exposures.
 # Raised / flat contains slope lighting. Cast / raised isolates the stone.
