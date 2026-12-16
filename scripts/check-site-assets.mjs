@@ -97,9 +97,10 @@ test("the loading preview includes the garden, shoreline and pond in both lights
   // enlarging a capture just to reach the sand layer's resolution.
   for (const [layout, sandWidth, pondWidth] of [
     ["", 1120, 960], ["-narrow", 390, 390], ["-compact", 600, 450],
-    ["-portrait", 820, 615], ["-wide", 1120, 960],
+    ["-portrait", 820, 615], ["-wide", 1120, 960], ["-panorama", 2000, null],
   ]) {
     for (const layer of ["sand", "pond"]) {
+      if (layer === "pond" && !pondWidth) continue; // Both ultrawide crops use the same pond.
       const sizes = [];
       for (const light of ["", "-night"]) {
         const file = `/garden/preview/${layer}${light}${layout}.webp`;

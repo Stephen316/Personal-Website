@@ -89,7 +89,10 @@ export function Scene() {
           <div className="light-pool mix-blend-plus-lighter">
             <canvas className="lamp-spill absolute left-1/2 top-1/2 -translate-1/2" width={0} height={0} />
           </div>
-          <div className="night-vignette"><div className="moon-vignette" /></div>
+          <div className="night-vignette">
+            <div className="lamp-vignette" />
+            <div className="moon-vignette" />
+          </div>
         </div>
         <canvas ref={stones} className="garden-stones absolute inset-0 h-full w-full" />
         <Blossoms />

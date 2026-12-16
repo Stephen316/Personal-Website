@@ -33,7 +33,7 @@ function rake(points, bed = flat(), batch = 1, spacing = 14.04) {
   return bed;
 }
 
-test("the cream day bed and the tilted lantern keep their calibrated colours", () => {
+test("the cream bed and the lantern keep the original left-hand colours in every direction", () => {
   const bed = flat();
   const img = pixels(bed);
   const sample = (x, y) => {
@@ -42,12 +42,19 @@ test("the cream day bed and the tilted lantern keep their calibrated colours", (
   };
   bed.shade(img, full(bed));
   assert.deepEqual(sample(350, 160), [224, 215, 196]);
-  // Hero camera medians from the open sky, then one lamp height left
-  // and below the emitter. Allow a few levels for the quartz grain.
-  const lamp = createSandLamp({ x: 540, y: 160, height: 80 }, [], null);
+  const lamp = createSandLamp({ x: 360, y: 170, height: 30 }, [], null);
   bed.shade(img, full(bed), lamp);
-  for (const [x, y, rgb] of [[10, 160, [80, 97, 114]], [460, 160, [230, 187, 159]], [540, 240, [212, 168, 140]]]) {
-    assert.ok(sample(x, y).every((v, i) => Math.abs(v - rgb[i]) <= 3), `colour at ${x}, ${y}`);
+  assert.deepEqual(sample(10, 160), [79, 97, 114]);
+  // Sample the old left-hand falloff from the inner glow out to its tail.
+  // Include off-axis points so a square or elliptical pool would fail.
+  for (const [r, rgb] of [
+    [15, [247, 213, 188]], [30, [232, 189, 160]], [60, [176, 137, 119]],
+    [90, [128, 113, 111]], [120, [104, 104, 111]], [150, [93, 101, 112]],
+  ]) {
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [.6, .8], [-.8, -.6]]) {
+      const colour = sample(lamp.x + dx * r, lamp.y + dy * r);
+      assert.ok(colour.every((v, i) => Math.abs(v - rgb[i]) <= 1), `colour at ${dx}, ${dy}, radius ${r}`);
+    }
   }
 });
 
@@ -157,25 +164,22 @@ test("the sand fades throughout the swing and the warm spill trails the lamp off
   }
 });
 
-test("the baked field and the fallback both follow the lamp past a fixed stone", () => {
+test("the moving pool stays radial apart from the shadow of a fixed stone", () => {
   const source = { x: 500, y: 160, height: 100 };
   const stone = { x: 370, y: 160, r: 45, aspect: 1 };
   const atlas = { w: 1, h: 1, data: [255, 255, 255, 255] };
-  const field = new Uint8Array(SIDE * SIDE).fill(200);
   const center = (SIDE * SIDE - 1) / 2;
   const behind = center - 2 * CELLS;
   const spill = pixels({ w: SIDE, h: SIDE });
-  for (const data of [field, undefined]) {
-    writeSpill(spill, createSandLamp(source, [stone], atlas, data));
-    assert.equal(spill.data[4 * behind], 0);
-    assert.ok(spill.data[4 * center] > 100);
-    writeSpill(spill, createSandLamp({ ...source, y: 310 }, [stone], atlas, data, -Math.PI / 4));
-    assert.ok(spill.data[4 * behind] > 60);
-    assert.equal(spill.data[0], 0, "feather the outer edge to black");
-  }
-  field[center] = 0;
-  writeSpill(spill, createSandLamp(source, [], null, field));
-  assert.equal(spill.data[4 * center], 0, "use the encoded energy at the source");
+  const opposite = center + 2 * CELLS;
+  writeSpill(spill, createSandLamp(source, [stone], atlas));
+  assert.equal(spill.data[4 * behind], 0);
+  assert.ok(spill.data[4 * center] > 100);
+  assert.ok(spill.data[4 * opposite] > 90);
+  writeSpill(spill, createSandLamp({ ...source, y: 310 }, [stone], atlas));
+  assert.equal(spill.data[4 * behind], spill.data[4 * opposite]);
+  assert.ok(spill.data[4 * behind] > 90);
+  assert.equal(spill.data[0], 0, "feather the outer edge to black");
 });
 
 test("outside the lantern pool, opposite sides of a stone face different open sky", () => {

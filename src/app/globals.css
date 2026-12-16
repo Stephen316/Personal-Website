@@ -119,7 +119,14 @@ button { cursor: pointer; }
   --light-y: calc(var(--garden-height) * 302 / 900);
   isolation: isolate;
 }
-.garden-sand { height: var(--sand-height); background: var(--sand); }
+.garden-sand {
+  height: var(--sand-height);
+  background: var(--sand);
+  /* Match the old left-hand exposure close to the paper. Keep the
+     viewport vignette outside the pool so it can't dim just one side. */
+  --lamp-stops: #ededf1 6%, white 20% 35%, #ffffffed 40%, #fff6 56%, #fff0 75%;
+  --sky-shade: radial-gradient(ellipse at 68% 28%, white 12%, #9495ab 47%, #43516a 90%);
+}
 /* The open centre and cool tree shade span the same bed as the rake.
    Multiply after the bank and stones, below the text and controls. */
 .garden::before {
@@ -619,7 +626,7 @@ footer.site-frame {
   .garden:has(.lantern:hover) :is(.lantern-paper, .suspension-shadow) { --lamp-pose: 1; }
 }
 
-/* The night canvas includes skylight and the angled lantern. Keep the
+/* The night canvas includes skylight and the paper lantern. Keep the
    garden's cool vignette separate so it doesn't flatten the lit walls. */
 .blue-hour {
   position: absolute;
@@ -632,7 +639,8 @@ footer.site-frame {
   inset: 0;
 }
 .night-vignette {
-  background: radial-gradient(ellipse at 68% 28%, white 12%, #9495ab 47%, #43516a 90%);
+  overflow: clip;
+  background: var(--sky-shade);
   mix-blend-mode: multiply;
 }
 /* Fade Home's top edge into the lower half of About's moonlight. Its
@@ -648,13 +656,19 @@ footer.site-frame {
   .moon-vignette { --moon-shade: color-mix(in srgb, #a6aec2 72%, white); }
 }
 /* Shared layout reference for the sand light and the moving petals. */
-.light-pool {
+.light-pool, .lamp-vignette {
   position: absolute;
   width: var(--glow);
   aspect-ratio: 1;
   left: var(--lamp-x);
   top: var(--light-y);
   translate: -50% -50%;
+}
+/* The clear area in the vignette travels with the pool. Its radius is
+   the last transparent stop, 75% of the width of the receiver. */
+.lamp-vignette {
+  width: calc(1.5 * var(--glow));
+  background: radial-gradient(circle var(--glow), var(--lamp-stops));
 }
 :root[data-night] {
   --ink: #fff5df;

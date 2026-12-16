@@ -27,8 +27,8 @@ for socket in ('Base Color', 'Normal'):
         quartz.node_tree.links.remove(link)
 shader.inputs['Base Color'].default_value = (.79, .71, .56, 1)
 
-# Centimetres in page coordinates. Include the dark side of the tilted disk
-# beyond the desktop crop, since the lamp moves relative to the mobile frame.
+# Centimetres in page coordinates. Extend past the desktop crop to measure
+# the light on both sides of the lantern.
 cx, cy = 1152, 302
 width, height = 1024, 832
 pitch = 14.04

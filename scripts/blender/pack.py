@@ -189,9 +189,12 @@ def publish(image,path,**options):
             if attempt==5: raise
             time.sleep(.25*(attempt+1))
 
-def save(image,base,path,quality=87):
+def save(image,base,path,quality=87,*,lossless=False):
     publish(image,masters/(base+'.png'))
-    publish(image,path,quality=quality,method=5,exact=True)
+    if lossless:
+        publish(image,path,lossless=True,method=6,exact=True)
+    else:
+        publish(image,path,quality=quality,method=5,exact=True)
     return dict(png='masters/'+base+'.png',webp='/'+path.relative_to('public').as_posix(),dimensions=image.size)
 
 def overhead_shadow(name,cast='cast'):
@@ -392,9 +395,11 @@ for name in hero:
     shadow.paste((12,31,48,0),(0,0,w,h))
     shadow.putalpha(Image.fromarray(np.vstack(tiles)))
     folder = 'garden' if name == 'pebble' else 'stones'
+    # These masks have only a few ink colours. Lossless WebP is smaller
+    # and preserves the exact tint and opacity at the edge of each ridge.
     for kind,sheet in [('receiver',shadow), ('relief',Image.fromarray(np.vstack(relief)))]:
         base = name+'-'+kind
-        layers[name][kind] = dict(**save(sheet,base,Path('public')/folder/(base+'.webp')),
+        layers[name][kind] = dict(**save(sheet,base,Path('public')/folder/(base+'.webp'),lossless=True),
             tiles=modes,tileSize=[w,h],anchor=[w/2,h/2],size=[2*d for d in layers[name]['size']])
 
 atlas=np.vstack([np.load(src/(n+'.npy')) for n in hero])
@@ -501,7 +506,7 @@ edge=np.clip((470-np.hypot(x-469.5,y-469.5))/145,0,1)
 a=1-np.exp(-.56*light)
 spill=Image.new('RGBA',light.shape,(255,151,56,0))
 spill.putalpha(Image.fromarray(np.uint8(224*a*edge)).filter(ImageFilter.GaussianBlur(5)))
-manifest['spill']=dict(**save(spill,'spill',Path('public/garden/spill.webp')),center=[1296,302],anchor=[470,470],size=[940,940])
+manifest['spill']=dict(**save(spill,'spill',Path('public/garden/spill.webp'),lossless=True),center=[1296,302],anchor=[470,470],size=[940,940])
 manifest['sand']=dict(png='masters/quartz.png',webp='/sand.webp',dimensions=[1024,1024],anchor=[0,0])
 sky=np.load(src/'canopy-sky.npy')
 manifest['canopy']={}

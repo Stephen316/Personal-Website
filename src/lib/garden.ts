@@ -14,13 +14,15 @@ const STONE_IMAGES = [
   { src: "/garden/pebble.webp", aspect: 291 / 280 },
 ];
 
-// Place the whole group as a single composition, with the smaller stones
-// tucked against the sunny boulder. On phones the group sits below the name.
-function layoutStones(w: number, vh: number): (Stone & { img: number })[] {
+type LampPosition = { x: number; y: number; unit: number };
+
+// On ultrawide screens, keep the boulder at its Blender offset from the
+// lamp. The size of the light pool gives the scale of the whole group.
+function layoutStones(w: number, vh: number, lamp?: LampPosition): (Stone & { img: number })[] {
   const narrow = w < 760;
-  const r = boulderRadius(w, vh);
-  const x = w * (narrow ? 0.61 : 0.744);
-  const y = vh * (narrow ? 0.708 : 0.524);
+  const r = lamp ? 130.5 * lamp.unit : boulderRadius(w, vh);
+  const x = lamp ? lamp.x - 225 * lamp.unit : w * (narrow ? 0.61 : 0.744);
+  const y = lamp ? lamp.y + 170 * lamp.unit : vh * (narrow ? 0.708 : 0.524);
   const at = (dx: number, dy: number, radius: number, img: number) => ({
     x: x + dx * r, y: y + dy * r, r: radius * r, img, aspect: STONE_IMAGES[img].aspect,
   });
@@ -80,6 +82,8 @@ export function startGarden(
   let img: ImageData;
   let lamp: SandLamp | undefined;
   let swing: LanternSwing | undefined;
+  let wideLamp: LampPosition | undefined;
+  let pitch: number;
   let stones: ReturnType<typeof layoutStones> = [];
   let tile = grainTile(SAND);
   let raf = 0;
@@ -205,7 +209,6 @@ export function startGarden(
 
   const arrange = () => {
     const vh = gardenHeight(sand.w, innerHeight);
-    const pitch = rakePitch(sand.w);
     sand.rakeGarden(stones, pitch, vh);
     const frame = shore.frame();
     sand.rakeShore(x => groovesTop(x, frame), x => shoreAt(x, frame), pitch);
@@ -239,15 +242,19 @@ export function startGarden(
 
   // The petals and the lamp use the same CSS box. In Blender the disk is
   // 124 cm above a receiver 940 cm wide. Read layout only when it changes.
-  const measureLamp = () => {
+  const lampPosition = (w: number, h: number): LampPosition => {
     const bed = sandCanvas.parentElement!.getBoundingClientRect();
     const glow = pool.getBoundingClientRect();
+    return {
+      x: (glow.left + glow.width / 2 - bed.left) * w / bed.width,
+      y: (glow.top + glow.height / 2 - bed.top) * h / bed.height,
+      unit: glow.width / 940 * w / bed.width,
+    };
+  };
+  const measureLamp = () => {
+    const { x, y, unit } = wideLamp ?? lampPosition(sand.w, sand.h);
     const atlas = elevations.complete && elevations.naturalWidth ? readTile(elevations) : null;
-    const source = createSandLamp({
-      x: (glow.left + glow.width / 2 - bed.left) * sand.w / bed.width,
-      y: (glow.top + glow.height / 2 - bed.top) * sand.h / bed.height,
-      height: (124 / 940) * glow.width * sand.w / bed.width,
-    }, stones, atlas);
+    const source = createSandLamp({ x, y, height: 124 * unit }, stones, atlas);
     if (!reduced.matches) {
       swing ??= new LanternSwing(garden);
       swing.prepare(source, atlas, sand.w, sand.h, !narrow.matches);
@@ -303,11 +310,14 @@ export function startGarden(
     lamp = undefined;
     stoneCanvas.width = w * dpr;
     stoneCanvas.height = h * dpr;
-    const pitch = rakePitch(w);
+    wideLamp = getComputedStyle(garden).getPropertyValue("--wide-unit") ? lampPosition(w, h) : undefined;
+    // Scale preset and hand-drawn grooves together. Limit the span of
+    // the seven-tooth rake on very large displays.
+    pitch = rakePitch(w) * (wideLamp ? Math.max(.85, Math.min(1.7, wideLamp.unit)) : 1);
     sand = new Sand(w, h, tile, pitch);
     rake = new Rake(sand, TINES, pitch);
     img = sandCtx.createImageData(w, h);
-    stones = layoutStones(w, gardenHeight(w, innerHeight));
+    stones = layoutStones(w, gardenHeight(w, innerHeight), wideLamp);
     arrange();
     cancelAnimationFrame(maskFrame);
     maskBank();

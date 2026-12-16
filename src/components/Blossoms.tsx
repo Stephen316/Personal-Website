@@ -93,7 +93,7 @@ export function Blossoms() {
       <div className="petal-field settled-petals">
         {petals.map(([x, y, sprite, size, angle], i) => (
           <i key={i} className="petal" style={{
-            left: `${x}%`, top: `${y}%`, width: `${size}px`, rotate: `${angle}deg`,
+            left: `${x}%`, top: `${y}%`, width: `calc(${size} * var(--petal-unit, 1px))`, rotate: `${angle}deg`,
             backgroundImage: `url(/garden/petal-${sprite}.webp)`,
           }} />
         ))}

@@ -27,6 +27,24 @@ async function receiver(name) {
 for (const mode of ["day", "night"]) {
   const source = mode === "night" ? light : undefined;
   const clear = await receiver(mode + "-flat-0");
+  if (source) {
+    // Sample matching patches on the four axes, away from the grooves.
+    // Reference colours come from the original left side of the disk.
+    for (const [radius, rgb] of [[1, [234, 195, 171]], [2, [182, 147, 131]]]) {
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const cx = Math.round(light.x + .5 + dx * radius * light.height);
+        const cy = Math.round(light.y + .5 + dy * radius * light.height);
+        const sum = [0, 0, 0];
+        for (let y = cy - 6; y < cy + 6; y++) {
+          for (let x = cx - 6; x < cx + 6; x++) {
+            for (let c = 0; c < 3; c++) sum[c] += clear[3 * (y * w + x) + c];
+          }
+        }
+        assert.ok(sum.every((v, i) => Math.abs(v / (144 * 257) - rgb[i]) < 3),
+          `Cycles lantern colour at ${cx}, ${cy}`);
+      }
+    }
+  }
   const flat = frame(), image = frame();
   sand.height.fill(0);
   sand.shade(flat, region, source);

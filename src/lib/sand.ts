@@ -109,7 +109,6 @@ function bilinear(z: Float32Array, w: number, x: number, y: number) {
 // swing the shadow starts at the actual responsive position of each rock.
 export function createSandLamp(
   lamp: Dir & { height: number }, stones: Stone[], atlas: SandTile | null,
-  field?: Uint8Array, angle = 0,
 ): SandLamp {
   const top = new Float32Array(SIDE * SIDE);
   const scale = CELLS / lamp.height;
@@ -135,10 +134,6 @@ export function createSandLamp(
       }
     }
   }
-  // At rest and while the clip loads, aim the fitted disk with the arm.
-  // Video samples use the inverse of pack_swing.py's exposure curve.
-  const tiltX = .682 * Math.cos(angle) - .094 * Math.sin(angle);
-  const tiltY = .682 * Math.sin(angle) + .094 * Math.cos(angle);
   const light = new Float32Array(top.length);
   for (let y = 0; y < SIDE; y++) {
     const dy = (y - CENTER) / CELLS;
@@ -147,10 +142,9 @@ export function createSandLamp(
       const radius2 = dx * dx + dy * dy;
       if (radius2 >= LAMP_REACH ** 2) continue;
       const k = y * SIDE + x;
-      const beam = field
-        ? .08 * field[k] / Math.max(1, 255 - field[k])
-        : (1 - tiltX * dx - tiltY * dy) / (1 + radius2) ** 2;
-      if (beam <= 0) continue;
+      // Sweep the old left-hand profile around the lamp. The same disk
+      // illuminates the bed at rest and throughout the swing (lantern.py).
+      const beam = (1 + .682 * Math.sqrt(radius2)) / (1 + radius2) ** 2;
       // Sample the 76 cm disk. Each step towards it climbs one grid cell.
       // Skip rays that never reach the first row of the stone scans.
       let blocked = 0;

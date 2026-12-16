@@ -8,8 +8,6 @@ import { CELLS, createSandLamp, LAMP_REACH, SIDE, stoneBox, writeSpill, type San
 export const swingLights = new WeakMap<Element, (progress: number, pin: number, shift: number) => void>();
 
 const TILE = 192;
-const CROP = Math.ceil((TILE - SIDE) / 2);
-type Frame = { field: Uint8Array; rock?: ImageData };
 
 function surface(size: number) {
   const canvas = document.createElement("canvas");
@@ -17,32 +15,22 @@ function surface(size: number) {
   return canvas;
 }
 
-function addField(frames: Frame[], beam: Uint8ClampedArray, rock?: ImageData) {
-  const field = new Uint8Array(SIDE * SIDE);
-  for (let i = 0; i < field.length; i++) field[i] = beam[i * 4 + 1];
-  if (rock) {
-    // Keep the high-resolution mineral texture everywhere the amber
-    // reflection hasn't changed. Discard small codec fluctuations.
-    const pixels = rock.data;
-    const still = frames[0]?.rock?.data ?? pixels;
-    for (let i = 0; i < pixels.length; i += 4) {
-      pixels[i + 3] = (Math.abs(pixels[i] - still[i]) - 2) * 24;
-    }
+function addFrame(frames: ImageData[], rock: ImageData) {
+  // Keep the high-resolution mineral texture everywhere the amber
+  // reflection hasn't changed. Discard small codec fluctuations.
+  const pixels = rock.data;
+  const still = frames[0]?.data ?? pixels;
+  for (let i = 0; i < pixels.length; i += 4) {
+    pixels[i + 3] = (Math.abs(pixels[i] - still[i]) - 2) * 24;
   }
-  frames.push({ field, rock });
+  frames.push(rock);
 }
 
-async function readFrame(frame: VideoFrame, includeRock: boolean) {
+async function readFrame(frame: VideoFrame) {
   try {
-    const beam = new Uint8ClampedArray(SIDE * SIDE * 4);
-    const rect = { x: CROP, y: CROP, width: SIDE, height: SIDE };
-    const [plane] = await frame.copyTo(beam, { format: "RGBA", rect });
-    if (plane.stride !== SIDE * 4) return null;
-    const rock = includeRock ? new ImageData(TILE, TILE) : undefined;
-    if (rock) {
-      await frame.copyTo(rock.data, { format: "RGBA", rect: { x: TILE, y: 0, width: TILE, height: TILE } });
-    }
-    return { beam, rock };
+    const rock = new ImageData(TILE, TILE);
+    const [plane] = await frame.copyTo(rock.data, { format: "RGBA" });
+    return plane.stride === TILE * 4 ? rock : null;
   } finally {
     frame.close();
   }
@@ -50,12 +38,12 @@ async function readFrame(frame: VideoFrame, includeRock: boolean) {
 
 // The encoder indexed the packets in this one small MP4. Decode each once
 // and copy directly to CPU memory, avoiding a GPU readback on every seek.
-async function unpack(blob: Blob, frames: Frame[], includeRock: boolean, signal: AbortSignal) {
+async function unpack(blob: Blob, frames: ImageData[], signal: AbortSignal) {
   const bytes = await blob.arrayBuffer();
   if (signal.aborted) return false;
   const copies: ReturnType<typeof readFrame>[] = [];
   const decoder = new VideoDecoder({
-    output: (frame) => copies.push(readFrame(frame, includeRock).catch(() => null)),
+    output: (frame) => copies.push(readFrame(frame).catch(() => null)),
     error() { /* flush rejects and the video element takes over. */ },
   });
   const close = () => { if (decoder.state !== "closed") decoder.close(); };
@@ -72,7 +60,7 @@ async function unpack(blob: Blob, frames: Frame[], includeRock: boolean, signal:
     await decoder.flush();
     const samples = await Promise.all(copies);
     if (signal.aborted || samples.length !== swing.frames || !samples.every((sample) => sample !== null)) return false;
-    for (const { beam, rock } of samples) addField(frames, beam, rock);
+    for (const rock of samples) addFrame(frames, rock);
     return true;
   } finally {
     signal.removeEventListener("abort", close);
@@ -82,7 +70,7 @@ async function unpack(blob: Blob, frames: Frame[], includeRock: boolean, signal:
 
 // Decode offscreen once. Seeking during a half-second pan would miss frames,
 // especially on the way home. Fetch one small file even on range-based hosts.
-async function decode(frames: Frame[], includeRock: boolean, signal: AbortSignal) {
+async function decode(frames: ImageData[], signal: AbortSignal) {
   const video = document.createElement("video");
   if (!video.canPlayType("video/mp4") && typeof VideoDecoder === "undefined") return;
   const response = await fetch("/garden/lantern-swing.mp4", { signal, priority: "low" });
@@ -90,12 +78,11 @@ async function decode(frames: Frame[], includeRock: boolean, signal: AbortSignal
   const blob = await response.blob();
   if (signal.aborted) return;
   if (typeof VideoDecoder !== "undefined" && blob.size === track.bytes) {
-    const done = await unpack(blob, frames, includeRock, signal).catch(() => false);
+    const done = await unpack(blob, frames, signal).catch(() => false);
     if (done || signal.aborted) return;
   }
   // Browsers without WebCodecs, or a cached MP4 from an older build.
   const sheet = surface(TILE);
-  if (includeRock) sheet.width = TILE * 2;
   const ctx = sheet.getContext("2d", { willReadFrequently: true });
   if (!ctx) return;
   const url = URL.createObjectURL(blob);
@@ -108,17 +95,14 @@ async function decode(frames: Frame[], includeRock: boolean, signal: AbortSignal
   };
   signal.addEventListener("abort", release);
   const seek = () => {
-    if (video.videoWidth !== TILE * 2 || video.videoHeight !== TILE || !Number.isFinite(video.duration)) return release();
+    if (video.videoWidth !== TILE || video.videoHeight !== TILE || !Number.isFinite(video.duration)) return release();
     video.currentTime = (frames.length + .5) * video.duration / swing.frames;
   };
   video.onloadedmetadata = seek;
   video.onerror = release;
   video.onseeked = () => {
-    // The ground camera follows the lamp. Copy the decoded video once
-    // and read both crops at native resolution without a second GPU draw.
     ctx.drawImage(video, 0, 0);
-    const beam = ctx.getImageData(CROP, CROP, SIDE, SIDE).data;
-    addField(frames, beam, includeRock ? ctx.getImageData(TILE, 0, TILE, TILE) : undefined);
+    addFrame(frames, ctx.getImageData(0, 0, TILE, TILE));
     if (frames.length === swing.frames) release();
     else seek();
   };
@@ -128,9 +112,8 @@ async function decode(frames: Frame[], includeRock: boolean, signal: AbortSignal
 }
 
 export class LanternSwing {
-  private frames: Frame[] = [];
+  private frames: ImageData[] = [];
   private controller?: AbortController;
-  private includeRock = false;
   private sky = surface(0);
   private spill: HTMLCanvasElement;
   private petals: SVGFEImageElement | null;
@@ -157,15 +140,11 @@ export class LanternSwing {
     const bottom = Math.min(h, Math.ceil(lamp.y + reach));
     this.moon = { x, y, image: new ImageData(w - x, bottom - y) };
     this.atlas = atlas;
-    // Phones only retain the light fields. Decode the stone too if
-    // rotating the device brings the group inside the lit desktop layout.
-    if (!this.controller || (includeRock && !this.includeRock)) {
-      this.controller?.abort();
-      this.includeRock = includeRock;
-      this.frames = [];
+    // The light follows the paper without a video. Only the desktop
+    // boulder needs the changing reflection, even after a rotation.
+    if (includeRock && !this.controller) {
       this.controller = new AbortController();
-      // The analytic lamp keeps moving even if media decoding is unavailable.
-      decode(this.frames, includeRock, this.controller.signal).catch(() => {});
+      decode(this.frames, this.controller.signal).catch(() => {});
     }
   }
 
@@ -194,15 +173,15 @@ export class LanternSwing {
     this.petals?.setAttribute("y", String(offset.y));
     const source = createSandLamp({
       x: lamp.x + offset.x, y: lamp.y + offset.y, height: lamp.height,
-    }, lamp.stones, this.atlas, frame?.field, offset.angle);
+    }, lamp.stones, this.atlas);
     writeSpill(this.pixels, source);
     this.spill.getContext("2d")!.putImageData(this.pixels, 0, 0);
 
     // The phone's stones are outside the pool and already use moonlight.
     if (!photo?.naturalWidth) return false;
     this.away = progress * progress * (3 - 2 * progress);
-    if (!frame?.rock && !moon.hasAttribute("src")) moon.src = photo.src.replace("-night.webp", "-moon.webp");
-    if (!frame?.rock && !moon.naturalWidth) return false;
+    if (!frame && !moon.hasAttribute("src")) moon.src = photo.src.replace("-night.webp", "-moon.webp");
+    if (!frame && !moon.naturalWidth) return false;
     if (!this.stone.width) {
       const box = stoneBox(lamp.stones[0]);
       this.stone.width = Math.min(photo.naturalWidth, Math.ceil(box.w * Math.min(devicePixelRatio, 2)));
@@ -215,10 +194,10 @@ export class LanternSwing {
     ctx.globalCompositeOperation = "copy";
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(photo, 0, 0, width, height);
-    if (frame?.rock) this.tile.getContext("2d", { willReadFrequently: true })!.putImageData(frame.rock, 0, 0);
+    if (frame) this.tile.getContext("2d", { willReadFrequently: true })!.putImageData(frame, 0, 0);
     ctx.globalCompositeOperation = "source-atop";
-    ctx.globalAlpha = frame?.rock ? weight : this.away;
-    ctx.drawImage(frame?.rock ? this.tile : moon, 0, 0, width, height);
+    ctx.globalAlpha = frame ? weight : this.away;
+    ctx.drawImage(frame ? this.tile : moon, 0, 0, width, height);
     ctx.globalAlpha = 1;
     this.rock = this.stone;
     return true;

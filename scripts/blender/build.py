@@ -97,7 +97,7 @@ def light(name,kind,p,color,day,night,ray):
 
 sun = light("Day | broad sun","SUN",(-4,5,8),(1,.894,.736),5,0,(.288,-.526,-.8))
 sun.angle = radians(6.4)
-lamp = light("Night | amber through paper","AREA",xy(1296,302,.87),(1,.414,.115),0,100,(-.58,.08,-.85))
+lamp = light("Night | amber through paper","AREA",xy(1296,302,.87),(1,.414,.115),0,100,(0,0,-1))
 lamp.shape, lamp.size = 'DISK',.76
 uplight=light("Night | light through crown","AREA",xy(1296,302,1.26),(1,.355,.105),0,58,(0,0,1))
 uplight.shape, uplight.size='DISK',.67
@@ -428,6 +428,7 @@ def rivet(group,centre,rise,radius):
 lantern=layer('lantern',spring,1296,302,135,135,468)
 origin=xy(1296,302)
 finishes=run_path(str(Path(__file__).with_name('lantern.py')))
+finishes['radial_light'](lamp)
 brass,iron,black,gold,cane=finishes['fittings'](material,keys)
 paper=material("Washi | mulberry paper",(.93,.8,.58))
 skin=finishes['globe'](lantern,origin,mesh,tube,paper,cane,keys)

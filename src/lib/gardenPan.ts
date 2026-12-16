@@ -94,9 +94,9 @@ export function panGarden(garden: HTMLElement, layer: HTMLElement, returnFrom: n
     const arm = swingArm(garden.querySelector(".lantern")!);
     swingArm(garden.querySelector(".suspension-shadow")!);
     if (isNight() || swingLights.has(garden)) {
-      // Let the compositor carry the pool with the paper even between
-      // video frames. The rotation of the tilted disk is in the bake.
+      // Let the compositor carry the pool with the paper between samples.
       swingArm(garden.querySelector(".lamp-spill")!, true);
+      swingArm(garden.querySelector(".lamp-vignette")!, true);
       const { moon, spill } = swingLightFrames(pin, gap);
       withArm(garden.querySelector(".moon-vignette")!, moon);
       withArm(garden.querySelector(".light-pool")!, spill);

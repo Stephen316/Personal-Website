@@ -5,6 +5,73 @@ import { chromium } from "playwright-core";
 import { POND_PARALLAX, shoreFrame } from "../src/lib/shoreline.ts";
 import { origin, previewPage } from "./loading-preview-page.mjs";
 
+test("the garden keeps its proportions on ultrawide screens and only loads the assets in use", async t => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  let reference;
+  for (const [width, height, night, crop] of [
+    [390, 844, false, "sand-narrow"],
+    [390, 844, true, "sand-night-narrow"],
+    [1440, 900, false, "sand"],
+    [1920, 960, true, "sand-night"],
+    [1920, 810, false, "sand-wide"],
+    [1920, 810, true, "sand-night-wide"],
+    [2560, 720, true, "sand-night-panorama"],
+  ]) {
+    const page = await previewPage(browser, { width, height, night, reducedMotion: "no-preference" });
+    const requests = new Set();
+    let reflection = false;
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/garden/preview/sand")) requests.add(path);
+      if (path === "/garden/lantern-swing.mp4") reflection = true;
+    });
+    await page.goto(origin);
+    await page.waitForSelector(".garden[data-garden-ready]");
+    assert.deepEqual([...requests], [`/garden/preview/${crop}.webp`]);
+    assert.equal(reflection, night && width >= 760, `reflection at ${crop}`);
+    if (night) {
+      const error = await page.evaluate(() => {
+        const centre = selector => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return [box.x + box.width / 2, box.y + box.height / 2];
+        };
+        const [x, y] = centre(".lantern");
+        return Math.max(...[".light-pool", ".lamp-vignette"].map(selector => {
+          const [cx, cy] = centre(selector);
+          return Math.hypot(cx - x, cy - y);
+        }));
+      });
+      assert.ok(error < .1, `lantern off centre by ${error}px at ${crop}`);
+    }
+    if (crop === "sand" || width > 2 * height) {
+      // Measure the opaque stone silhouettes, excluding translucent cast
+      // shadows. Express every distance in lantern diameters.
+      const group = await page.evaluate(() => {
+        const box = selector => document.querySelector(selector).getBoundingClientRect();
+        const lamp = box(".lantern");
+        const canvas = document.querySelector(".garden-stones");
+        const w = canvas.width;
+        const { data } = canvas.getContext("2d").getImageData(0, 0, w, innerHeight);
+        let left = w, top = innerHeight, right = 0, bottom = 0;
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] !== 255) continue;
+          const x = (i >> 2) % w, y = Math.floor((i >> 2) / w);
+          left = Math.min(left, x); right = Math.max(right, x);
+          top = Math.min(top, y); bottom = Math.max(bottom, y);
+        }
+        return [box(".bough-pivot").width, box(".light-pool").width,
+          left - lamp.left, top - lamp.top, right - lamp.left, bottom - lamp.top]
+          .map(distance => distance / lamp.width);
+      });
+      reference ??= group;
+      group.forEach((value, i) => assert.ok(Math.abs(value - reference[i]) < .025,
+        `${width} × ${height} changed the garden proportions: ${group}`));
+    }
+    await page.close();
+  }
+});
+
 for (const viewport of [
   { width: 1440, height: 900, reducedMotion: "no-preference" },
   { width: 390, height: 844, scale: 2, reducedMotion: "no-preference" },

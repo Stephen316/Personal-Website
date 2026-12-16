@@ -12,6 +12,46 @@ from mathutils import Matrix, Vector
 PAPER_SCALES = {'hover': 1.045, 'press': .96}
 
 
+def radial_light(lamp):
+    """Match the original left-hand falloff at every azimuth below the shade."""
+    tree = lamp.node_tree
+    link = tree.links.new
+    def node(kind, label, x, y, operation=None):
+        n = tree.nodes.new('ShaderNode' + kind)
+        n.label = label
+        n.location = x, y
+        if operation:
+            n.operation = operation
+        return n
+
+    # A level disk already supplies cos(theta). Multiply by the ratio of
+    # the old west-facing cosine to it, bounded for nearly horizontal rays.
+    rays = node('NewGeometry', 'Ray at the paper', -1450, 100)
+    horizontal = node('VectorMath', 'Across', -1230, 140, 'MULTIPLY')
+    horizontal.inputs[1].default_value = (1, 1, 0)
+    link(rays.outputs['Incoming'], horizontal.inputs[0])
+    length = node('VectorMath', 'Horizontal distance', -1010, 140, 'LENGTH')
+    link(horizontal.outputs[0], length.inputs[0])
+    xyz = node('SeparateXYZ', 'Vertical component', -1230, -180)
+    link(rays.outputs['Incoming'], xyz.inputs[0])
+    vertical = node('Math', 'Down', -1010, -180, 'ABSOLUTE')
+    link(xyz.outputs['Z'], vertical.inputs[0])
+    slope = node('Math', 'Radius / height', -800, 100, 'DIVIDE')
+    link(length.outputs['Value'], slope.inputs[0])
+    link(vertical.outputs[0], slope.inputs[1])
+    limit = node('Math', 'Grazing limit', -590, 100, 'MINIMUM')
+    link(slope.outputs[0], limit.inputs[0])
+    limit.inputs[1].default_value = 10
+    gain = node('Math', 'Amber falloff', -380, 100, 'MULTIPLY_ADD')
+    link(limit.outputs[0], gain.inputs[0])
+    gain.inputs[1].default_value = .561943
+    gain.inputs[2].default_value = .823537
+    emit = tree.nodes['Emission']
+    emit.location = -160, 100
+    tree.nodes['Light Output'].location = 60, 100
+    link(gain.outputs[0], emit.inputs['Strength'])
+
+
 def suspension_point():
     lamp = bpy.data.objects['Night | amber through paper']
     return Vector((lamp.location.x, lamp.location.y, 1.65))

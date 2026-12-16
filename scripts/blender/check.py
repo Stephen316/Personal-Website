@@ -172,6 +172,15 @@ for mode,alpha in zip(sheet['tiles'],np.split(np.asarray(shallow.getchannel('A')
             assert (bank_at(x+.5+dx)>=sheet['topLeft'][1]+y+1+3.4).all(), mode
     print(mode,'pond coverage (cm from waterline)',round(coverage.min(),1),round(coverage.max(),1))
 
+def lossless_mask(entry):
+    with Image.open(root/entry['png']) as master, Image.open('public'+entry['webp']) as web:
+        assert np.array_equal(master,web), (entry['webp'],'changed mask colour or opacity')
+        return np.asarray(web.getchannel('A'))
+
+spill = lossless_mask(manifest['spill']).astype(float)
+# The petal filter uses a separate Cycles pass. Allow for sampling noise
+# when comparing it to the same pool rotated by a quarter turn.
+assert spill.max() > 200 and np.abs(spill - np.rot90(spill)).mean() < .5, 'Uneven lantern spill'
 atlas=np.asarray(Image.open('public/stones/heights.webp'))
 assert atlas.shape==(768,256,3) and np.all(atlas==atlas[:,:,:1])
 assert np.array_equal(atlas[:,:,0],Image.open(root/'masters/heights.png'))
@@ -188,16 +197,14 @@ for i,name in enumerate(manifest['heights']['tiles']):
     rw, rh = receiver['tileSize']
     assert receiver['anchor'] == [rw/2, rh/2]
     assert receiver['size'] == [2*d for d in layers[name]['size']]
-    sheet = np.asarray(Image.open('public'+receiver['webp']).getchannel('A'))
+    sheet = lossless_mask(receiver)
     assert sheet.shape == (3*rh, rw)
-    assert np.array_equal(sheet, Image.open(root/receiver['png']).getchannel('A'))
     _,lit,sky=np.split(sheet,3)
     assert (lit<=sky).all() and (lit<sky).any(), (name,'lantern blocked twice')
     relief = layers[name]['relief']
     for key in ('tiles','tileSize','size','anchor','dimensions'):
         assert relief[key] == receiver[key]
-    slopes = np.asarray(Image.open('public'+relief['webp']).getchannel('A'))
-    assert np.array_equal(slopes, Image.open(root/relief['png']).getchannel('A'))
+    slopes = lossless_mask(relief)
     assert slopes[:rh].max() > 5, (name,'missing daylight relief')
     # Adjacent tiles must never bleed through the resampling filter.
     for tile in np.split(sheet, 3):

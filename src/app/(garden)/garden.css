@@ -58,13 +58,82 @@ html:has(.garden-pan) { overflow: hidden; overflow-anchor: none; overscroll-beha
 }
 @media (width > 960px) and (aspect-ratio > 2/1) {
   .garden {
+    /* One centimetre in the Blender hero camera. Limit the zoom by the
+       height so the small stone and the last rake marks stay in frame. */
+    --wide-unit: min(100cqw / 1700, var(--garden-height) / 630);
+    --lamp-width: calc(135 * var(--wide-unit));
+    --glow: calc(940 * var(--wide-unit));
+    /* Keep the rock at 74.4% until the 360 cm arm needs more overlap
+       with the edge. The canvas reads the projected light pool. */
+    --lamp-gap: min(25.6cqw - 225 * var(--wide-unit), 340 * var(--wide-unit));
+    --lamp-x: calc(100% - var(--lamp-gap));
+    --light-y: calc(.545 * var(--garden-height) - 170 * var(--wide-unit));
+    --tool-unit: clamp(1px, .85 * var(--wide-unit), 1.8px);
+    --petal-unit: clamp(1px, var(--wide-unit), 2px);
     --sand-still: url(/garden/preview/sand-wide.webp);
+    --sand-crop: center 54.5% / 100% auto;
     --pond-still: url(/garden/preview/pond-wide.webp);
   }
   [data-night] .garden {
     --sand-still: url(/garden/preview/sand-night-wide.webp);
     --pond-still: url(/garden/preview/pond-night-wide.webp);
   }
+  /* The vignette follows the viewport, even while the still is cropped. */
+  [data-night] .garden:not([data-garden-ready]) .blossoms::before {
+    background:
+      var(--sand-still) var(--sand-crop) no-repeat,
+      radial-gradient(circle var(--glow) at var(--lamp-x) var(--light-y), var(--lamp-stops)),
+      var(--sky-shade);
+    background-blend-mode: multiply, normal;
+  }
+  /* Turn the blossom tips into view about the lamp, preserving the
+     separate offscreen hinge for the pan to About. */
+  .garden .bough-pivot {
+    --branch: calc(612 * var(--wide-unit));
+    --pin-x: calc(425 * var(--wide-unit));
+    --pin-y: calc(338 * var(--wide-unit));
+    left: calc(var(--lamp-x) - var(--pin-x));
+    right: auto;
+    top: calc(var(--light-y) - var(--pin-y));
+  }
+  .garden .bough {
+    left: 0;
+    transform-origin: var(--pin-x) var(--pin-y);
+    rotate: -13deg;
+  }
+  .garden .introduction { margin-left: calc(44% - 500 * var(--wide-unit)); }
+  .garden .signature { font-size: calc(166 * var(--wide-unit)); }
+  .garden .introduction p { font-size: clamp(16px, 20 * var(--wide-unit), 42px); }
+  .garden .settled-petals > .petal:first-child { margin-top: -6dvh; }
+  .garden .settled-petals > .petal:nth-child(17) { margin-top: 5dvh; }
+
+  .garden > .masthead, .garden .garden-tools { width: min(90%, 54cqw + 70dvh); }
+  .garden > .masthead { font-size: calc(15 * var(--tool-unit)); }
+  .garden > .masthead nav { gap: 2.7em; }
+  .garden .garden-tools { font-size: calc(14 * var(--tool-unit)); }
+  .garden .garden-tools button { gap: .8em; min-height: max(44px, 2.9em); }
+  .garden .rake-tools { gap: 1.2em; }
+  .garden .rake-tools::before { height: 1.15em; }
+  .garden .rake svg { width: 1.65em; height: auto; }
+  .garden .reset svg { width: 1.28em; height: auto; }
+  .garden .sound-wave { gap: .14em; }
+  .garden .sound-wave i { width: .14em; }
+  .garden .scroll-cue {
+    --cue-size: calc(46 * var(--tool-unit));
+    font-size: calc(20 * var(--tool-unit));
+  }
+  .garden .scroll-cue span { font-size: 1.15em; }
+  .garden .about-cue { top: max(12px, 2.4dvh); }
+}
+/* Once height limits the zoom (1700 / 630), crop horizontally around
+   the lamp instead. The wider still has 340 cm of arm to its right.
+   The garden's minimum height is 480px, so this starts at 1296px. */
+@media (width >= 1296px) and (aspect-ratio > 170/63) {
+  .garden {
+    --sand-still: url(/garden/preview/sand-panorama.webp);
+    --sand-crop: right calc(var(--lamp-gap) - 340 * var(--wide-unit)) top 0 / max(100%, 5 * var(--garden-height)) auto;
+  }
+  [data-night] .garden { --sand-still: url(/garden/preview/sand-night-panorama.webp); }
 }
 /* Frames from the actual canvases, below the same responsive HTML as the
    live page. Each disappears independently, once its renderer is ready. */
@@ -73,7 +142,7 @@ html:has(.garden-pan) { overflow: hidden; overflow-anchor: none; overscroll-beha
   position: absolute;
   inset: 0 0 auto;
   height: var(--sand-height);
-  background: var(--sand-still) center / 100% 100% no-repeat;
+  background: var(--sand-still) var(--sand-crop, center / 100% 100%) no-repeat;
 }
 .garden:not([data-garden-ready]) :is(.bough, .fall, .fall .petal) {
   animation-play-state: paused;

@@ -14,15 +14,20 @@ const layouts = [
   { name: "-narrow", width: 390, height: 844, scale: 2 },
   { name: "-compact", width: 600, height: 770 },
   { name: "-portrait", width: 820, height: 1060 },
-  { name: "-wide", width: 2240, height: 960 },
+  // Capture the tall end of the width-limited crop and the wide end of
+  // the height-limited crop. Both compositions share the wide pond.
+  { name: "-wide", width: 2240, height: 1119 },
+  { name: "-panorama", width: 4000, height: 800, sandOnly: true },
 ];
 const browser = await chromium.launch({ channel: "chrome" });
 
-async function render({ name, width, height, scale = 1 }, night) {
+async function render({ name, width, height, scale = 1, sandOnly }, night) {
   const suffix = `${night ? "-night" : ""}${name}`;
   const page = await previewPage(browser, { width, height, scale, night });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
+  // A new crop has no placeholder yet. Always capture the live canvases.
+  await page.route("**/garden/preview/*.webp", route => route.abort());
   await page.goto(origin);
   await page.waitForSelector(".garden[data-garden-ready] .pond-floor canvas[data-painted]", { state: "attached" });
   await page.waitForFunction(() => document.querySelector(".garden-bank img[data-loaded]") &&
@@ -41,25 +46,29 @@ async function render({ name, width, height, scale = 1 }, night) {
   await sharp(await screenshot())
     .webp({ quality: 92, smartSubsample: true }).toFile(`${captures}/home${suffix}.webp`);
 
-  const water = await page.locator(".pond-floor canvas").evaluate(canvas => canvas.toDataURL().split(",")[1]);
+  const water = !sandOnly && await page.locator(".pond-floor canvas").evaluate(canvas => canvas.toDataURL().split(",")[1]);
   // Keep the original shadow, branch, petals, lantern and controls in their
   // responsive CSS positions. Only capture what the canvases normally paint.
   await page.addStyleTag({ content: `
     .garden::before, .garden .masthead, .hero, .garden .blossoms, .garden-bank,
     #projects, .garden footer { visibility: hidden !important; }
     .garden-sand { clip-path: none !important; }
+    /* The ultrawide preview reapplies the vignette after cropping. */
+    @media (width > 960px) and (aspect-ratio > 2/1) {
+      .night-vignette { visibility: hidden !important; }
+    }
   ` });
   const sand = sharp(await screenshot()).extract({
     left: 0, top: 0, width: Math.round(box.width * scale), height: Math.round(box.height * scale),
   });
   assert.deepEqual(errors, []);
   await page.close();
-  const save = (image, layer, limit) => image.resize({ width: Math.min(width, limit), withoutEnlargement: true })
-    .webp({ quality: 85, effort: 5, smartSubsample: true }).toFile(`${assets}/${layer}${suffix}.webp`);
-  const files = await Promise.all([
-    save(sand, "sand", 1120),
-    save(sharp(Buffer.from(water, "base64")), "pond", 960),
-  ]);
+  const save = (image, layer, limit, quality = 85) => image.resize({ width: Math.min(width, limit), withoutEnlargement: true })
+    .webp({ quality, effort: 5, smartSubsample: true }).toFile(`${assets}/${layer}${suffix}.webp`);
+  // Keep the larger pool of illuminated grain within the initial download.
+  const layers = [save(sand, "sand", sandOnly ? 2000 : 1120, night ? 82 : 85)];
+  if (water) layers.push(save(sharp(Buffer.from(water, "base64")), "pond", 960));
+  const files = await Promise.all(layers);
   console.log(`home${suffix}`, files.map(image => `${image.width}×${image.height} (${image.size} bytes)`).join(", "));
 }
 

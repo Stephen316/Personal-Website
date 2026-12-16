@@ -211,6 +211,9 @@ for name,c in groups.items():
     info['zMetres']=[round(min(bounds),4),round(max(bounds),4)]
     if selected and name not in selected: continue
     c.hide_render=False
+    # Rebuild the cherry shaders after the clay override. Reusing the
+    # Cycles scene across passes can turn the burgundy buds black.
+    scene.render.use_persistent_data = name != 'cherry'
     crop(*info['center'],*info['size'],info['pixels'])
     scene.frame_set(1)
     if name in stones: heights(name)
@@ -224,6 +227,7 @@ for name,c in groups.items():
     c.hide_render=True
     if c in courses: cut_buried_parts(False)
 
+scene.render.use_persistent_data = True
 # Keep inter-course occlusion across all five internal boundaries. The
 # closer web view needs finer stone edges than the individual edit layers.
 bank_selected=not selected or any(c.name in selected for c in courses)

@@ -24,8 +24,8 @@ export function swingLightFrames(pin: number, gap: number) {
   };
 }
 
-// Matching transform lists interpolate only the angle. The pool already
-// contains the rotation of the tilted disk, so keep its axes on the sand.
+// Matching transform lists interpolate only the angle. Keep the shadow
+// grid aligned with the sand as the centre follows the paper.
 export function swingFrames(pin: number, pool = false) {
   const y = -swing.slope * pin;
   const hinge = `translate3d(${pin}px,${y}px,0)`;
