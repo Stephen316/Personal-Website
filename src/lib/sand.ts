@@ -468,6 +468,7 @@ export class Sand {
   private strokeId = 0;
   private strokeSeed = 0; // fixed for a whole stroke, unlike the id
   private base = new Float32Array(0);
+  private displacement = new Float32Array(0);
   private owner = new Uint32Array(0);
   private best = new Float32Array(0);
   private nearest = new Float32Array(0);
@@ -475,6 +476,7 @@ export class Sand {
   beginStroke(x: number, y: number) {
     if (this.base.length !== this.height.length) {
       this.base = new Float32Array(this.height.length);
+      this.displacement = new Float32Array(this.height.length);
       this.owner = new Uint32Array(this.height.length);
     }
     this.strokeId++;
@@ -552,7 +554,7 @@ export class Sand {
     if (rx1 < rx0 || ry1 < ry0) return;
     const rw = rx1 - rx0 + 1;
     const cells = rw * (ry1 - ry0 + 1);
-    if (this.best.length < cells) {
+    if (this.nearest.length < cells) {
       this.best = new Float32Array(cells * 2);
       this.nearest = new Float32Array(cells * 2);
     }
@@ -650,10 +652,54 @@ export class Sand {
         // shows through the freshly levelled sand between the teeth.
         const mix = contact * fade;
         const moved = tineProfile(d, radius, outside) * contact + tip * ramp(entered / spacing);
-        height[k] = base[k] * (1 - mix) + load * moved;
+        this.displacement[k] = load * moved - base[k] * mix;
       }
     }
-    this.mark(rx0, ry0, rx1, ry1);
+    this.softenStroke(rx0, ry0, rx1, ry1);
+  }
+
+  // At a crossing, adjacent cells can choose different passes of the rake.
+  // Feather the change in relief before lighting it. Always sample the raw
+  // stroke so revisiting a bend on successive frames can't blur it again.
+  private softenStroke(x0: number, y0: number, x1: number, y1: number) {
+    const { w, h, height, base, displacement, owner, strokeId, mask } = this;
+    x0 = Math.max(0, x0 - 2);
+    x1 = Math.min(w - 1, x1 + 2);
+    y0 = Math.max(0, y0 - 2);
+    y1 = Math.min(h - 1, y1 + 2);
+    const width = x1 - x0 + 1;
+    const cells = width * (y1 - y0 + 5);
+    // The nearest-segment search is finished, so reuse its distance buffer.
+    if (this.best.length < cells) this.best = new Float32Array(cells * 2);
+    const rows = this.best;
+    const sample = (k: number) => owner[k] === strokeId ? displacement[k] : 0;
+    let j = 0;
+    for (let y = y0 - 2; y <= y1 + 2; y++) {
+      const row = Math.max(0, Math.min(h - 1, y)) * w;
+      for (let x = x0; x <= x1; x++) {
+        const k = row + x;
+        rows[j++] = (sample(x >= 2 ? k - 2 : row) + 4 * sample(x ? k - 1 : k)
+          + 6 * sample(k) + 4 * sample(x + 1 < w ? k + 1 : k)
+          + sample(x + 2 < w ? k + 2 : row + w - 1)) / 16;
+      }
+    }
+    j = 0;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++, j++) {
+        const k = y * w + x;
+        if (mask[k]) continue;
+        const delta = (rows[j] + 4 * rows[j + width] + 6 * rows[j + 2 * width]
+          + 4 * rows[j + 3 * width] + rows[j + 4 * width]) / 16;
+        if (owner[k] !== strokeId) {
+          if (!delta) continue;
+          owner[k] = strokeId;
+          base[k] = height[k];
+          displacement[k] = 0;
+        }
+        height[k] = base[k] + delta;
+      }
+    }
+    this.mark(x0, y0, x1, y1);
   }
 
   // Grooves raked along the shore: parallel to `top` (the y where they begin
