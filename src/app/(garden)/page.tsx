@@ -5,6 +5,7 @@ import thumbnail from "@/content/homepage.jpg";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://stephenharcourt.com"),
+  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: "/",

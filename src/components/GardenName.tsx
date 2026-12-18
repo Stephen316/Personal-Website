@@ -1,7 +1,6 @@
 "use client";
 
 import Link, { type LinkProps } from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { site } from "@/content/site";
@@ -16,7 +15,6 @@ type Pan = { returnFrom?: number };
 
 export function GardenName() {
   const [pan, setPan] = useState<Pan | null>(null);
-  const router = useRouter();
   const layer = useRef<HTMLDivElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -34,11 +32,11 @@ export function GardenName() {
     const finish = (toAbout: boolean) => {
       if (toAbout) {
         if (pan.returnFrom === undefined) {
-          router.push("/about");
+          location.hash = "about";
         } else {
           // A reversed return should land at the same line of the bio.
           scrollTo({ top: pan.returnFrom, behavior: "instant" });
-          router.replace("/about", { scroll: false });
+          location.replace("#about");
         }
         return;
       }
@@ -47,18 +45,21 @@ export function GardenName() {
       title.current?.focus({ preventScroll: true });
     };
     return panGarden(garden, layer.current, pan.returnFrom, finish);
-  }, [pan, router]);
+  }, [pan]);
 
   const open: LinkProps["onNavigate"] = (event) => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     event.preventDefault();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      location.hash = "about";
+      return;
+    }
     if (!pan) setPan({});
   };
 
   return (
     <>
       <Link
-        href="/about"
+        href="/#about"
         prefetch={false}
         onNavigate={open}
         className="scroll-cue about-cue"
@@ -69,7 +70,7 @@ export function GardenName() {
       <h1 className="signature" ref={onMount} tabIndex={-1}>
         <Link
           ref={link}
-          href="/about"
+          href="/#about"
           prefetch={false}
           aria-label={`About ${site.name}`}
           onNavigate={open}

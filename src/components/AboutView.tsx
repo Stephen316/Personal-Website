@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { site } from "@/content/site";
 import { Arrow } from "./SiteFrame";
 import { Signature } from "./Signature";
@@ -7,14 +6,14 @@ import { AboutStone } from "./AboutStone";
 import { PhotosLink } from "./PhotosNavigation";
 import "./AboutView.css";
 
-// The same composition fills the camera at the end of the pan and on /about.
-export function AboutView() {
+// The same composition fills the camera at the end of the pan and at #about.
+export function AboutView({ active = true }: { active?: boolean }) {
   return (
     <main className="about-page">
-      <AboutSand />
+      {active && <AboutSand />}
       <article className="about-profile">
         <p className="about-label">About me</p>
-        <h1 className="about-name"><Signature /></h1>
+        <h2 className="about-name"><Signature /></h2>
         <div className="about-bio">
           {site.about.map((paragraph, index) => (
             <p key={paragraph} className={index === 1 ? "about-events" : undefined}>
@@ -23,12 +22,12 @@ export function AboutView() {
             </p>
           ))}
           <nav aria-label="Projects and links">
-            <Link href="/#projects" prefetch={false}>Projects <Arrow direction="down" /></Link>
+            <a href="#projects">Projects <Arrow direction="down" /></a>
             <a href={site.github} target="_blank" rel="noreferrer">GitHub <Arrow /></a>
           </nav>
         </div>
       </article>
-      <BackToGarden />
+      <BackToGarden active={active} />
     </main>
   );
 }

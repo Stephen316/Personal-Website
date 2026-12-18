@@ -5,7 +5,10 @@ html:has(.garden-viewport, .about-page) {
 }
 html[data-night]:has(.garden-viewport, .about-page) { background-color: #435367; }
 html:has(.garden-pan) { overflow: hidden; overflow-anchor: none; overscroll-behavior: none; }
+#about:not(:target, [data-active]) { display: none; }
+#about:focus { outline: none; }
 .garden-viewport { overflow: clip; }
+.garden-viewport:has(+ #about:target),
 .garden-viewport[inert] {
   position: fixed;
   inset: 0;

@@ -15,7 +15,7 @@ export function PhotosNavigation({ children }: { children: ReactNode }) {
   const busy = useRef(false);
 
   useLayoutEffect(() => {
-    if (pending.current?.href !== pathname) return;
+    if (pending.current?.href.split("#")[0] !== pathname) return;
     pending.current.resolve();
     pending.current = null;
   }, [pathname]);
@@ -45,7 +45,7 @@ export function PhotosLink({ back = false, children, className, label }: {
   label?: string;
 }) {
   const navigate = useContext(Navigate);
-  const href = back ? "/about" : "/about/photos";
+  const href = back ? "/#about" : "/about/photos";
   return (
     <Link href={href} className={className} aria-label={label} onNavigate={(event) => {
       if (!navigate || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return;

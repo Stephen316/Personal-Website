@@ -10,22 +10,23 @@ const styles = [...home.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/
   .map(([, href]) => readFileSync("out" + href, "utf8")).join("");
 
 test("the name and up arrow link to About and the down arrow still links to Projects without JavaScript", () => {
-  const about = readFileSync("out/about.html", "utf8");
+  const about = home.split('id="about"')[1];
+  assert.ok(about);
   const heading = (html) => html.match(/<h1\b[^>]*>(.*?)<\/h1>/s)?.[1];
   const signature = heading(home);
   assert.ok(signature);
-  assert.match(signature, /<a\b[^>]*href="\/about"/);
-  assert.equal(heading(about), signature.replace(/<\/?a\b[^>]*>/g, ""));
+  assert.match(signature, /<a\b[^>]*href="\/#about"/);
+  assert.equal(about.match(/<h2\b[^>]*>(.*?)<\/h2>/s)?.[1], signature.replace(/<\/?a\b[^>]*>/g, ""));
   assert.doesNotMatch(signature, /<svg/);
   const cues = [...home.matchAll(/<a\b[^>]*class="[^"]*\bscroll-cue\b[^"]*"[^>]*>.*?<\/a>/gs)].map(([a]) => a);
-  const up = cues.find(a => a.includes('href="/about"'));
+  const up = cues.find(a => a.includes('href="/#about"'));
   assert.ok(up);
   assert.match(up, /class="arrow up".*<\/svg>\s*<span>About me<\/span>/s);
   const down = cues.find(a => a.includes('href="#projects"'));
   assert.ok(down);
   assert.match(down, /<span>Projects<\/span>\s*<svg[^>]*class="arrow down"/);
-  assert.match(about, /<a\b[^>]*href="\/#garden"/);
-  assert.match(about, /<a\b[^>]*href="\/#projects"/);
+  assert.match(about, /<a\b[^>]*href="#garden"/);
+  assert.match(about, /<a\b[^>]*href="#projects"/);
 });
 
 test("the About shadows extend both canopies without changing any garden pixels", async () => {

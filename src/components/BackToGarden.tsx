@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
 import { watchGardenScroll } from "@/lib/gardenScroll";
 import { Arrow } from "./SiteFrame";
@@ -17,12 +16,12 @@ export function takeGardenReturn() {
   return back;
 }
 
-export function BackToGarden() {
+export function BackToGarden({ active }: { active: boolean }) {
   const link = useRef<HTMLAnchorElement>(null);
   useLayoutEffect(() => {
     const target = link.current;
     // The inert copy used during the pan has its own gesture handler.
-    if (!target || target.closest(".garden-pan")) return;
+    if (!active || !target || target.closest(".garden-pan")) return;
     const stop = watchGardenScroll("about", () => target.click());
     return () => {
       stop();
@@ -30,17 +29,18 @@ export function BackToGarden() {
       // Capture the offset while the original article is still in the DOM.
       if (returning === undefined && location.pathname === "/" && (!location.hash || location.hash === "#garden")) remember();
     };
-  }, []);
+  }, [active]);
 
   return (
-    <Link
+    <a
       ref={link}
-      href="/#garden"
-      prefetch={false}
+      href="#garden"
       className="back-to-garden"
-      onNavigate={remember}
+      onClick={(event) => {
+        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) remember();
+      }}
     >
       <span><Arrow direction="down" /></span> Back to garden
-    </Link>
+    </a>
   );
 }
