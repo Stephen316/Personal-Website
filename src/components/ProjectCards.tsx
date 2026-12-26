@@ -93,11 +93,40 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
     const animations: Animation[] = [];
     let left = false;
     let live = true;
+    let completed = false;
+    const name = card.querySelector<HTMLElement>(".project-name")!;
+    const hold = (e: Event) => e.preventDefault();
+    const release = () => {
+      removeEventListener("wheel", hold);
+      removeEventListener("touchmove", hold);
+    };
+    const finish = () => {
+      if (!live || completed) return;
+      completed = true;
+      clearTimeout(deadline);
+      release();
+      if (back) {
+        close(name);
+        return;
+      }
+      left = true;
+      const url = href(project);
+      // The portal is only an animation, never a usable project page.
+      // If client navigation stalls, request the exported document directly.
+      deadline = window.setTimeout(() => {
+        if (!live) return;
+        close(name);
+        if (location.pathname !== url) location.assign(url);
+      }, 1500);
+      router.push(url);
+    };
+    // Paused animations may never resolve or reject their finished promises.
+    let deadline = window.setTimeout(finish, DURATION + 250);
     const play = () => {
+      if (!live || completed) return;
       if (back && card.getBoundingClientRect().bottom > innerHeight) {
         card.scrollIntoView({ block: "center", behavior: "instant" });
       }
-      const name = card.querySelector<HTMLElement>(".project-name")!;
       const from = name.getBoundingClientRect();
       const title = root.querySelector<HTMLElement>("h1")!;
       const to = title.getBoundingClientRect();
@@ -191,29 +220,20 @@ function ProjectFlight({ flight, close }: { flight: Flight; close: (target?: HTM
         run(el, [{ opacity: 0, transform: move(0, i < 2 ? -10 : 24) }, { opacity: 1, transform: "none" }], 290 + i * 30, 320, "ease-out");
       });
 
-      Promise.all(animations.map((animation) => animation.finished)).then(() => {
-        if (!live) return;
-        if (back) {
-          close(name);
-        } else {
-          left = true;
-          router.push(href(project));
-        }
-      }, () => {});
+      Promise.all(animations.map((animation) => animation.finished)).then(finish, finish);
     };
     // On return Next first restores the hash position. Measure after that
     // scroll, with the project still covering the list.
-    const frame = back ? requestAnimationFrame(play) : 0;
-    if (!back) play();
-    const hold = (e: Event) => e.preventDefault();
     addEventListener("wheel", hold, { passive: false });
     addEventListener("touchmove", hold, { passive: false });
+    const frame = back ? requestAnimationFrame(play) : 0;
+    if (!back) play();
     return () => {
       live = false;
+      clearTimeout(deadline);
       cancelAnimationFrame(frame);
       animations.forEach((animation) => animation.cancel());
-      removeEventListener("wheel", hold);
-      removeEventListener("touchmove", hold);
+      release();
       unpin?.();
       if (left) close();
     };
