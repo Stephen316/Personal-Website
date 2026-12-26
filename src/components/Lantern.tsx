@@ -24,7 +24,7 @@ export function Lantern() {
   }
 
   return (
-    <button type="button" className="lantern" aria-label="Night mode" aria-pressed={night}
+    <button suppressHydrationWarning type="button" className="lantern" aria-label="Night mode" aria-pressed={night}
       onFocus={(event) => prepareLantern(event.currentTarget)}
       onPointerDown={(event) => prepareLantern(event.currentTarget)}
       onClick={(event) => toggle(event.currentTarget)}>

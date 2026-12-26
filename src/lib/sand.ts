@@ -6,7 +6,7 @@ export type Stone = { x: number; y: number; r: number; aspect: number };
 export type Rgb = { r: number; g: number; b: number };
 
 // The sand's colour and grain: an RGBA tile repeated across the garden.
-export type SandTile = { w: number; h: number; data: Uint8ClampedArray };
+export type SandTile = { w: number; h: number; data: Uint8ClampedArray; startX?: number };
 
 const GRAIN = 512;
 
@@ -391,7 +391,7 @@ export class Sand {
     this.tile = tile;
     // The quartz scan starts at the Blender world origin, in the middle
     // of the 1440 × 900 camera. Keep the same grains under both exposures.
-    const start = tile.w - 720 % tile.w;
+    const start = tile.startX ?? (tile.w - 720 % tile.w);
     this.tileCol = Int32Array.from({ length: this.w }, (_, x) => ((x + start) % tile.w) * 4);
     this.mark(0, 0, this.w - 1, this.h - 1);
   }
@@ -461,15 +461,15 @@ export class Sand {
   // snapshot of the previous surface.
   //
   // The snapshot is lazy: a cell copies its height into `base` the first time
-  // a stroke touches it (tracked by stroke id), so starting a stroke costs
-  // nothing however big the garden is.
+  // a stroke touches it. Recycle byte-sized tags independently of the
+  // noise seed, clearing stale tags only when the counter wraps.
   private stroke: PathPoint[] | null = null;
   private start: RakePoint[] = [];
   private strokeId = 0;
-  private strokeSeed = 0; // fixed for a whole stroke, unlike the id
+  private strokeSeed = 0;
   private base = new Float32Array(0);
   private displacement = new Float32Array(0);
-  private owner = new Uint32Array(0);
+  private owner = new Uint8Array(0);
   private best = new Float32Array(0);
   private nearest = new Float32Array(0);
 
@@ -477,10 +477,14 @@ export class Sand {
     if (this.base.length !== this.height.length) {
       this.base = new Float32Array(this.height.length);
       this.displacement = new Float32Array(this.height.length);
-      this.owner = new Uint32Array(this.height.length);
+      this.owner = new Uint8Array(this.height.length);
+    }
+    if (this.strokeId === 255) {
+      this.owner.fill(0);
+      this.strokeId = 0;
     }
     this.strokeId++;
-    this.strokeSeed = this.strokeId * 2;
+    this.strokeSeed += 2;
     this.stroke = [{ x, y, load: 1, s: 0 }];
     this.start = [];
   }

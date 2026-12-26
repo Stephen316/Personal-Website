@@ -118,11 +118,12 @@ test("the loading preview includes the garden, shoreline and pond in both lights
   }
 });
 
-test("every visible screenshot has a legible first frame in the initial HTML", async () => {
+test("each card reuses its responsive preview for a legible first frame", async () => {
   const cards = home.match(/<img [^>]*srcset="\/previews\/[^>]*>/gi);
   assert.ok(cards?.length);
   assert.doesNotMatch(home, /<source [^>]*srcset="data:image\/gif/i);
-  const stills = new Map([...home.matchAll(/\.project-card img\[src="([^"]+)"\]:not\(\[data-loaded\]\)\{[^}]*url\(data:image\/webp;base64,([^)]+)\)/g)]
+  assert.doesNotMatch(home, /data:image\/webp;base64,/);
+  const stills = new Map([...home.matchAll(/\.project-card img\[src="([^"]+)"\]:not\(\[data-loaded\]\)\{[^}]*url\((\/previews\/[^)]+)\)/g)]
     .map(([, src, data]) => [src, data]));
   for (const card of cards) {
     assert.doesNotMatch(card, /loading="lazy"/);
@@ -131,7 +132,8 @@ test("every visible screenshot has a legible first frame in the initial HTML", a
     if (card.includes('class="next-cover"')) continue;
     const src = card.match(/ src="([^"]+)"/)?.[1];
     assert.ok(stills.has(src), `Missing first-frame image for ${src}`);
-    const data = Buffer.from(stills.get(src), "base64");
+    assert.equal(stills.get(src), card.match(/srcset="([^ ]+)/i)?.[1]);
+    const data = readFileSync("out" + stills.get(src));
     const still = await sharp(data).metadata();
     const full = await sharp("out" + src).metadata();
     assert.equal(still.format, "webp");

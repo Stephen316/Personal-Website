@@ -207,12 +207,16 @@ def overhead_shadow(name,cast='cast'):
     def exposure(kind):
         return np.asarray(Image.open(src/f'{name}-day-{kind}.png').convert('RGB'), dtype=np.float32)
     clear = exposure('clear')
-    loss = gaussian_filter(clear - exposure(cast), (1, 1, 0))
+    # The paper hangs close to the quartz. Keep its narrow penumbra
+    # through the extra downsampling into the 112 px interaction tiles.
+    radius = .5 if name.startswith('lantern') else 1
+    loss = gaussian_filter(clear - exposure(cast), (radius, radius, 0))
     alpha = np.max(loss / np.maximum(clear, 1), axis=2)
     alpha = np.clip(alpha * 1.08, 0, 1)
     # Estimate chroma over a larger footprint. Dividing by a nearly clear
     # alpha would amplify sampling noise in the faintest parts of the WebP.
-    tint = clear - gaussian_filter(loss, (3, 3, 0)) / np.maximum(gaussian_filter(alpha, 3)[:, :, None], .001)
+    blur = 3 * radius
+    tint = clear - gaussian_filter(loss, (blur, blur, 0)) / np.maximum(gaussian_filter(alpha, blur)[:, :, None], .001)
     tint[alpha < .01] = 0
     # Fade sampling noise and the last traces of sky occlusion
     # at the crop boundary. The sun's angular size already softens the cast.
@@ -223,9 +227,9 @@ def overhead_shadow(name,cast='cast'):
     rgba = np.dstack((tint, 255 * alpha))
     return Image.fromarray(np.uint8(np.rint(rgba.clip(0,255))))
 
-def paper_light(rest,pose):
+def paper_light(name,rest,pose):
     """Keep the original paper texture. Store just the change in incident light."""
-    image=Image.open(src/f'lantern-day-{pose}.png').convert('RGB')
+    image=Image.open(src/f'{name}-day-{pose}.png').convert('RGB')
     lit=np.asarray(image,dtype=np.float32)/255
     # The crops track the shade, so the ribs cancel out. Average away
     # sampling noise and keep the original silhouette at the rim.
@@ -248,19 +252,31 @@ def soft_tile(image,size):
     pixels[pixels[:,:,3]==0]=0
     return Image.fromarray(pixels)
 
-def lantern_lighting():
+def lantern_lighting(name):
     # The five soft layers share a single download. CSS stretches each
     # tile back over either the quartz receiver or the square paper crop.
     size=112
     poses=['hover','press']
-    rest=np.asarray(Image.open(src/'lantern-day.png').convert('RGBA'),dtype=np.float32)/255
-    tiles=[overhead_shadow('lantern')]
-    tiles.extend(overhead_shadow('lantern','cast-'+pose) for pose in poses)
-    tiles.extend(paper_light(rest,pose) for pose in poses)
+    rest=np.asarray(Image.open(src/f'{name}-day.png').convert('RGBA'),dtype=np.float32)/255
+    tiles=[overhead_shadow(name)]
+    tiles.extend(overhead_shadow(name,'cast-'+pose) for pose in poses)
+    tiles.extend(paper_light(name,rest,pose) for pose in poses)
     sheet=Image.new('RGBA',(size,len(tiles)*size))
     for i,tile in enumerate(tiles):
         sheet.paste(soft_tile(tile,(size,size)),(0,i*size))
     return sheet
+
+def save_overhead(name):
+    if name.startswith('lantern'):
+        base=name+'-lighting'
+        image=lantern_lighting(name)
+        quality=88
+    else:
+        base=name+'-shadow'
+        full=overhead_shadow(name)
+        image=soft_tile(full,tuple(round(n/2) for n in full.size))
+        quality=74
+    return save(image,base,Path('public/garden')/(base+'.webp'),quality)
 
 # At 390 px the phone branch has over four samples per CSS pixel.
 # Keep its extra clusters within the original download size at both exposures.
@@ -273,7 +289,7 @@ def bough_coverage(alpha):
 
 def exposure(name,mode,common):
     im=Image.open(src/f'{name}-{mode}.png').convert('RGBA')
-    if mode!='day':
+    if mode!='day' or not np.array_equal(im.getchannel('A'),common):
         # Coverage is sampled once, regardless of Cycles' adaptive sampling.
         arr=np.array(im)
         missing=(arr[:,:,3]==0)&(np.asarray(common)>0)
@@ -284,8 +300,22 @@ def exposure(name,mode,common):
     im.putalpha(common)
     return im
 
+def publish_daylight(suffix):
+    """Keep the installed outlines and night exposures when relighting the rig."""
+    public=Path('public/garden')
+    for part in ('cherry','beam','lantern'):
+        name=part+suffix
+        if part!='cherry':
+            common=Image.open(masters/f'{part}-night.png').getchannel('A')
+            save(exposure(name,'day',common),name+'-day',public/(name+'.webp'),90)
+        save_overhead(name)
+
+if '--cherry-shadows' in sys.argv:
+    publish_daylight('')
+    publish_daylight('-mobile')
+    raise SystemExit
+
 if '--mobile-cherry' in sys.argv:
-    # This crop can be built on its own without the full shoreline export.
     name='cherry-mobile'
     public=Path('public/garden')
     common=bough_coverage(Image.open(src/f'{name}-day.png').getchannel('A'))
@@ -293,9 +323,7 @@ if '--mobile-cherry' in sys.argv:
         base=f'{name}-{mode}'
         path=public/((name if mode=='day' else base)+'.webp')
         save(exposure(name,mode,common),base,path,bough_quality[name][mode])
-    full=overhead_shadow(name)
-    shadow=soft_tile(full,tuple(round(n/2) for n in full.size))
-    save(shadow,name+'-shadow',public/(name+'-shadow.webp'),74)
+    publish_daylight('-mobile')
     raise SystemExit
 
 layers=json.loads((src/'layers.json').read_text())
@@ -342,11 +370,8 @@ for name,item in layers.items():
         else:
             item[mode]=save(im,base,path,90 if name in hero or name in ('lantern','beam') else 84)
 
-    if name=='lantern':
-        im=lantern_lighting()
-    elif name in ('cherry','beam'):
-        full=overhead_shadow(name)
-        im=soft_tile(full,tuple(round(n/2) for n in full.size))
+    if name in overhead:
+        item['shadow']=save_overhead(name)
     else:
         shadow=Image.open(src/(name+'-shadow.png')).convert('L')
         alpha=shadow.point(lambda x:max(0,249-x)*.47).filter(ImageFilter.GaussianBlur(1.7))
@@ -354,9 +379,9 @@ for name,item in layers.items():
             alpha=submerged(alpha,item['shadowBox'])
         im=Image.new('RGBA',alpha.size,(18,35,53,0))
         im.putalpha(alpha)
-    base='lantern-lighting' if name=='lantern' else name+'-shadow'
-    item['shadow']=save(im,base,public/(base+'.webp'),74)
-    tw,th=im.size
+        base=name+'-shadow'
+        item['shadow']=save(im,base,public/(base+'.webp'),74)
+    tw,th=item['shadow']['dimensions']
     if name=='lantern':
         th=tw
         item['shadow'].update(tiles=['rest','hover','press','shade-hover','shade-press'],tileSize=[tw,th])

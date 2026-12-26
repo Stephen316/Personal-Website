@@ -1,9 +1,9 @@
 import type { MetadataRoute } from "next";
-import { projects } from "@/content/site";
+import { projects, site } from "@/content/site";
 
 export const dynamic = "force-static";
 
-const origin = "https://stephenharcourt.com";
+const { origin } = site;
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [

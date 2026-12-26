@@ -1,33 +1,14 @@
 import { gardenHeight, groovesTop, placePiece, shoreAt, WEB_BANK, type ShoreFrame } from "./shoreline";
 import { isNight, scheduleGarden } from "./gardenAssets";
 import { LanternSwing, swingLights } from "./lanternSwing";
+import { layoutStones, STONE_IMAGES, type LampPosition } from "./gardenLayout";
 import { Rake } from "./rake";
-import { boulderRadius, createSandLamp, drawReceiver, drawStone, grainTile, rakePitch, Sand, stoneBox, type SandLamp, type SandTile, type Stone } from "./sand";
+import type { OpeningCanvas } from "./openingRake";
+import { createSandLamp, drawReceiver, drawStone, grainTile, rakePitch, Sand, stoneBox, type SandLamp, type SandTile, type Stone } from "./sand";
 
 export const SAND = { r: 224, g: 215, b: 196 }; // mean of the scanned quartz tile
 export const RESET_SAND = "garden:reset";
 const TINES = 7;
-
-const STONE_IMAGES = [
-  { src: "/stones/stone-1.webp", aspect: 853 / 800 },
-  { src: "/stones/stone-2.webp", aspect: 303 / 520 },
-  { src: "/garden/pebble.webp", aspect: 291 / 280 },
-];
-
-type LampPosition = { x: number; y: number; unit: number };
-
-// On ultrawide screens, keep the boulder at its Blender offset from the
-// lamp. The size of the light pool gives the scale of the whole group.
-function layoutStones(w: number, vh: number, lamp?: LampPosition): (Stone & { img: number })[] {
-  const narrow = w < 760;
-  const r = lamp ? 130.5 * lamp.unit : boulderRadius(w, vh);
-  const x = lamp ? lamp.x - 225 * lamp.unit : w * (narrow ? 0.61 : 0.744);
-  const y = lamp ? lamp.y + 170 * lamp.unit : vh * (narrow ? 0.708 : 0.524);
-  const at = (dx: number, dy: number, radius: number, img: number) => ({
-    x: x + dx * r, y: y + dy * r, r: radius * r, img, aspect: STONE_IMAGES[img].aspect,
-  });
-  return [at(0, 0, 1, 0), at(-1.72, 0.42, 0.61, 1), at(-0.99, 1.31, 0.26, 2)];
-}
 
 // Keep fine grain at native resolution. Resampling it softens individual grains.
 function readTile(src: HTMLImageElement): SandTile | null {
@@ -85,7 +66,11 @@ export function startGarden(
   let wideLamp: LampPosition | undefined;
   let pitch: number;
   let stones: ReturnType<typeof layoutStones> = [];
-  let tile = grainTile(SAND);
+  // The opening photograph and its rake cover the live canvas until
+  // decoding finishes. Keep the height field dirty for one complete pass.
+  let openingFrame = true;
+  const placeholder: SandTile = { w: 1, h: 1, data: new Uint8ClampedArray([SAND.r, SAND.g, SAND.b, 255]) };
+  let tile = placeholder;
   let raf = 0;
   const queuePaint = () => {
     if (!raf) raf = requestAnimationFrame(paint);
@@ -108,14 +93,15 @@ export function startGarden(
     return true;
   };
 
-  // The seamless quartz scan replaces the stand-in grain once decoded.
+  // Preserve the full-resolution scan on desktop and after rotation.
   const sandPhoto = new Image();
   sandPhoto.decoding = "async";
-  sandPhoto.src = "/sand.webp";
+  sandPhoto.src = size().w <= 480 ? "/sand-480.webp" : "/sand.webp";
   const onSandPhoto = () => {
     if (afterPan(onSandPhoto)) return;
     const scaled = readTile(sandPhoto);
     if (!scaled) return;
+    if (scaled.w === 480) scaled.startX = 0;
     tile = scaled;
     sand.setTile(tile);
     queuePaint();
@@ -123,10 +109,18 @@ export function startGarden(
   sandPhoto.addEventListener("load", onSandPhoto);
 
   const makePhotos = () => STONE_IMAGES.map(() => new Image());
+  // The other stones scale with the boulder. Bound its width by the
+  // viewport, including the ultrawide layout, at the canvas's actual DPR.
+  const fitsSmall = (w: number) =>
+    w * (w < 760 ? .14 : .092) * 2.08 * Math.min(devicePixelRatio, 2) <= STONE_IMAGES[0].small;
+  let compact = fitsSmall(size().w);
   const loadPhotos = (suffix: string, images = makePhotos()) => images.map((photo, i) => {
     if (!photo.hasAttribute("src")) {
       photo.decoding = "async";
-      photo.src = STONE_IMAGES[i].src.replace(".webp", suffix + ".webp");
+      photo.fetchPriority = "high";
+      const { src, small } = STONE_IMAGES[i];
+      const width = suffix === "-relief" || suffix === "-receiver" ? small * 2 : small;
+      photo.src = src.replace(".webp", suffix + (compact ? `-${width}` : "") + ".webp");
     }
     return photo;
   });
@@ -155,7 +149,8 @@ export function startGarden(
     if (mix || target) queuePaint();
   };
   elevations.addEventListener("load", onElevations);
-  const ready = (photo: HTMLImageElement) => photo.complete && photo.naturalWidth > 0;
+  // A loaded image remains drawable while its larger replacement downloads.
+  const ready = (photo: HTMLImageElement) => photo.naturalWidth > 0;
   // Keep the previous exposure through a rotation until its replacement arrives.
   const nightRock = (i: number) => {
     const current = narrow.matches ? moonPhotos[i] : nightPhotos[i];
@@ -238,7 +233,19 @@ export function startGarden(
     if (!maskFrame) maskFrame = requestAnimationFrame(maskBank);
   };
   for (const image of bankImages) image.addEventListener("load", queueMask);
-  const loading = scheduleGarden(shore.bank, shore.startWater, opening, loadStones);
+  const preview = garden.querySelector<OpeningCanvas>(".opening-rake");
+  const loading = scheduleGarden(shore.bank, shore.startWater, opening, loadStones, () => {
+    openingFrame = false;
+    // decode() can settle before the load event, or the scan can fail.
+    if (tile === placeholder && ready(sandPhoto)) onSandPhoto();
+    if (tile === placeholder) {
+      tile = grainTile(SAND);
+      sand.setTile(tile);
+    }
+    drawStones();
+    preview?.finishOpening?.(rake);
+    if (sand.isDirty) paintSand();
+  });
 
   // The petals and the lamp use the same CSS box. In Blender the disk is
   // 124 cm above a receiver 940 cm wide. Read layout only when it changes.
@@ -251,9 +258,10 @@ export function startGarden(
       unit: glow.width / 940 * w / bed.width,
     };
   };
+  let atlas: SandTile | null = null;
   const measureLamp = () => {
     const { x, y, unit } = wideLamp ?? lampPosition(sand.w, sand.h);
-    const atlas = elevations.complete && elevations.naturalWidth ? readTile(elevations) : null;
+    if (ready(elevations)) atlas ??= readTile(elevations);
     const source = createSandLamp({ x, y, height: 124 * unit }, stones, atlas);
     if (!reduced.matches) {
       swing ??= new LanternSwing(garden);
@@ -271,6 +279,7 @@ export function startGarden(
   // Keep the second bitmap only during a fade. Reuse the same ImageData
   // for both exposures and only repaint edited sand while the opacity moves.
   const paintSand = () => {
+    if (openingFrame) return;
     const day = mix < 1 || target === 0;
     const night = mix > 0 || target === 1;
     if ((!night || reduced.matches) && swing) {
@@ -306,6 +315,13 @@ export function startGarden(
   };
   const build = () => {
     const { w, h } = size();
+    if (w > 480 && sandPhoto.src.endsWith("/sand-480.webp")) sandPhoto.src = "/sand.webp";
+    if (compact && !fitsSmall(w)) {
+      compact = false;
+      for (const photo of stoneLayers) {
+        if (photo.hasAttribute("src")) photo.src = photo.src.replace(/-\d+\.webp$/, ".webp");
+      }
+    }
     const dpr = Math.min(devicePixelRatio, 2);
     lamp = undefined;
     stoneCanvas.width = w * dpr;
@@ -420,7 +436,7 @@ export function startGarden(
   };
   const canRake = (x: number, y: number) => y < shoreAt(x, shore.frame()) - 4;
   const onMove = (e: PointerEvent) => {
-    if (!e.isPrimary) return;
+    if (!e.isPrimary || preview?.finishOpening) return;
     const enabled = !garden?.closest("[inert]") && rakeButton?.getAttribute("aria-pressed") === "true";
     // Keep strokes continuous under links (including the name) and buttons.
     // Leave presses and releases on those controls out of the stroke.
@@ -499,6 +515,7 @@ export function startGarden(
   return () => {
     resume.disconnect();
     loading.stop();
+    preview?.finishOpening?.();
     swingLights.delete(garden);
     swing?.stop();
     reduced.removeEventListener("change", onElevations);

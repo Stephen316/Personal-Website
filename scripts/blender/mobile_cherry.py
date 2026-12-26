@@ -1,9 +1,11 @@
 """Extend the packed cherry down the phone screen, leaving the Hero scene intact."""
 import json
+import sys
 from pathlib import Path
 from runpy import run_path
 
 import bpy
+from mathutils import Matrix
 
 
 scene = bpy.context.scene
@@ -12,6 +14,9 @@ run_path(str(scripts / 'quality.py'))['configure'](scene)
 cherry = run_path(str(scripts / 'cherry.py'))
 point = cherry['point']
 branch = bpy.data.collections['cherry']
+# Avoid evaluating the stone and shoreline modifiers when fitting the sprays.
+for name in ('01 | Three stones', '02 | Moss and shoreline', 'Quartz | raised stone edges'):
+    bpy.data.collections[name].hide_viewport = True
 
 # Forks share their junctions with the original limbs. Leave a channel
 # for the lantern, and taper the last two sprays below the paper shade.
@@ -74,7 +79,8 @@ cherry['grow'](branch, forks, sprays, (*library, bpy.data.meshes['Cherry | scale
 # At 390 × 844 the 47vw bough extends 12% of its width past the right edge
 # and 17% past the top. Place the paper at the site's (89%, 22.2%) centre.
 layers = json.loads(scene['web_layers'])
-lamp_shift = point(1194, 536) - point(*layers['lantern']['center'])
+lamp_x, lamp_y = 1194, 536
+lamp_shift = point(lamp_x, lamp_y) - point(*layers['lantern']['center'])
 for name in layers:
     if name == 'cherry':
         continue
@@ -121,22 +127,47 @@ def render(suffix, samples):
 
 # Match the 25:29 CSS frame at over three samples per pixel on phones.
 left, top, width, height = 871, -60, 500, 580
-crop(left, top, width, height, 1.5)
-scene.frame_set(1)
-render('day', 192)
-scene.frame_set(2)
-render('night', 256)
+if '--cherry-shadows' not in sys.argv:
+    crop(left, top, width, height, 1.5)
+    scene.frame_set(1)
+    render('day', 192)
+    scene.frame_set(2)
+    render('night', 256)
 
-# Use the same relative receiver bounds as the desktop bough. Both
-# layouts can then rotate their daylight shadow with the visible wood.
-frame = json.loads(Path('src/lib/garden-shadows.json').read_text())['cherry']
-dx, dy, sw, sh = [float(frame[key][:-1]) / 100 for key in ('left', 'top', 'width', 'height')]
-crop(left + dx*width, top + dy*height, sw*width, sh*height, 1)
+# On phones the shade is 15vw across against the 47vw branch. Scale
+# the rig about its pin so the additional sprays shade the actual paper.
 scene.frame_set(1)
+r.use_persistent_data = True
+lamp = run_path(str(scripts / 'lantern.py'))
+pin = lamp['suspension_point']()
+scale = width * 15 / 47 / layers['lantern']['size'][0]
+enlarge = Matrix.Translation(pin) @ Matrix.Scale(scale, 4) @ Matrix.Translation(-pin)
+frames = {'cherry': (left, top, width, height)}
 for name in ('beam', 'lantern'):
-    bpy.data.collections[name].hide_render = True
+    x, y = layers[name]['center']
+    w, h = layers[name]['size']
+    frames[name] = (lamp_x + scale * (x - layers['lantern']['center'][0] - w/2),
+                    lamp_y + scale * (y - layers['lantern']['center'][1] - h/2),
+                    scale * w, scale * h)
+    for obj in bpy.data.collections[name].objects:
+        if not obj.hide_render:
+            obj.matrix_world = enlarge @ obj.matrix_world
+bpy.context.view_layer.update()
 for obj in branch.objects:
     obj.visible_camera = False
+for name in ('beam', 'lantern'):
+    group = bpy.data.collections[name]
+    crop(*frames[name], layers[name]['pixels'] / frames[name][2])
+    for obj in group.objects:
+        obj.visible_camera = True
+    lamp['daylight_layer'](name, out, mobile=True)
+    for obj in group.objects:
+        obj.visible_camera = False
+
+# Use the same relative bounds as the CSS shadow layers. The paper
+# moves through the shade already cast by the phone branch and arm.
+for name in frames:
+    bpy.data.collections[name].hide_render = True
 plane.visible_camera = True
 quartz = bpy.data.materials.new('Quartz | uniform receiver')
 shader = quartz.node_tree.nodes.get('Principled BSDF')
@@ -146,7 +177,8 @@ plane.data.materials[0] = quartz
 r.film_transparent = False
 r.image_settings.color_mode = 'RGB'
 r.image_settings.color_depth = '16'
-branch.hide_render = True
-render('day-clear', 256)
-branch.hide_render = False
-render('day-cast', 256)
+bounds = json.loads(Path('src/lib/garden-shadows.json').read_text())
+for name, (x, y, w, h) in frames.items():
+    dx, dy, sw, sh = [float(bounds[name][key][:-1]) / 100 for key in ('left', 'top', 'width', 'height')]
+    crop(x + dx*w, y + dy*h, sw*w, sh*h, 1 if name == 'cherry' else 1/scale)
+    lamp['daylight_layer'](name, out, sand=True, mobile=True)

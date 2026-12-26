@@ -5,6 +5,29 @@ import { chromium } from "playwright-core";
 import { POND_PARALLAX, shoreFrame } from "../src/lib/shoreline.ts";
 import { origin, previewPage } from "./loading-preview-page.mjs";
 
+test("the garden selects artwork for the screen density and upgrades on rotation", async t => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  for (const scale of [2, 3]) {
+    const page = await previewPage(browser, { width: 390, height: 844, scale, night: false });
+    const urls = new Set();
+    page.on("request", request => urls.add(new URL(request.url()).pathname));
+    await page.goto(origin);
+    await page.waitForSelector(".garden[data-garden-ready]");
+    const branches = [...urls].filter(path => /\/cherry-mobile(-480)?\./.test(path));
+    assert.equal(branches.length, 1);
+    assert.equal(branches[0].includes("-480."), scale === 2);
+    assert.ok(urls.has("/sand-480.webp") && !urls.has("/sand.webp"));
+    // The stone canvas caps its backing store at twice the CSS size.
+    assert.ok(urls.has("/stones/stone-1-320.webp") && !urls.has("/stones/stone-1.webp"));
+    const upgraded = Promise.all(["/sand.webp", "/stones/stone-1.webp", "/stones/stone-1-relief.webp"]
+      .map(path => page.waitForResponse(origin + path)));
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await upgraded;
+    await page.close();
+  }
+});
+
 test("the garden keeps its proportions on ultrawide screens and only loads the assets in use", async t => {
   const browser = await chromium.launch({ channel: "chrome" });
   t.after(() => browser.close());
@@ -20,16 +43,28 @@ test("the garden keeps its proportions on ultrawide screens and only loads the a
   ]) {
     const page = await previewPage(browser, { width, height, night, reducedMotion: "no-preference" });
     const requests = new Set();
+    const lighting = new Set();
     let reflection = false;
     page.on("request", request => {
       const path = new URL(request.url()).pathname;
       if (path.startsWith("/garden/preview/sand")) requests.add(path);
+      const asset = path.match(/^\/_next\/static\/media\/((?:cherry|lantern|beam)[\w-]*)\.[^.]+\.webp$/);
+      if (asset) lighting.add(asset[1]);
       if (path === "/garden/lantern-swing.mp4") reflection = true;
     });
     await page.goto(origin);
     await page.waitForSelector(".garden[data-garden-ready]");
     assert.deepEqual([...requests], [`/garden/preview/${crop}.webp`]);
     assert.equal(reflection, night && width >= 760, `reflection at ${crop}`);
+    // The daylight bough doubles as the reflection at night. The other
+    // daylight files must all match the selected bough and stay lazy.
+    const variant = width < 760 ? "-mobile" : "";
+    const bough = "cherry" + variant;
+    const size = width === 390 ? "-480" : width === 1440 ? "-768" : "";
+    const beam = "beam" + variant;
+    const lamp = "lantern" + variant;
+    const daylight = [bough + size, bough + "-shadow", beam, beam + "-shadow", lamp, lamp + "-lighting"];
+    assert.deepEqual(lighting, new Set(night ? [bough + size, bough + "-night" + size] : daylight), crop);
     if (night) {
       const error = await page.evaluate(() => {
         const centre = selector => {
@@ -67,6 +102,11 @@ test("the garden keeps its proportions on ultrawide screens and only loads the a
       reference ??= group;
       group.forEach((value, i) => assert.ok(Math.abs(value - reference[i]) < .025,
         `${width} × ${height} changed the garden proportions: ${group}`));
+    }
+    if (night) {
+      await page.locator(".lantern").click();
+      await page.waitForSelector("html:not([data-night])");
+      assert.deepEqual(lighting, new Set([...daylight, bough + "-night" + size]), crop);
     }
     await page.close();
   }
@@ -144,3 +184,58 @@ for (const viewport of [
     }
   });
 }
+
+test("the first rake stroke, reset and lantern work before hydration and survive handoff", async t => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  for (const width of [390, 1440]) {
+    const page = await previewPage(browser, { width, height: 844, night: false });
+    const scripts = Promise.withResolvers();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/*.js", async route => { await scripts.promise; await route.fallback(); });
+    try {
+      await page.goto(origin, { waitUntil: "commit" });
+      await page.waitForFunction(() => !!document.querySelector(".opening-rake")?.finishOpening);
+      const rake = page.locator(".rake");
+      if (await rake.getAttribute("aria-pressed") !== "true") await rake.click();
+      await page.evaluate(() => document.fonts.ready);
+      const patch = () => page.screenshot({ clip: { x: 65, y: 360, width: 100, height: 120 } });
+      const stroke = async () => {
+        await page.mouse.move(60, 420);
+        await page.mouse.down();
+        await page.mouse.move(175, 420, { steps: 5 });
+        await page.mouse.up();
+        await page.waitForFunction(() => document.querySelector(".opening-rake")
+          .getContext("2d").getImageData(65, 360, 100, 120).data.some((v, i) => i % 4 === 3 && v));
+      };
+      await stroke();
+      const visible = await patch();
+      await page.locator(".reset").click();
+      assert.equal(await page.locator(".opening-rake").evaluate(c => c.width), 0);
+      assert.ok(!visible.equals(await patch()), "the preview covered the stroke");
+      await page.locator(".sound").click();
+      await page.locator(".lantern").click();
+      await page.waitForSelector("html[data-night]");
+      await stroke();
+      scripts.resolve();
+      await page.waitForSelector(".garden[data-garden-ready]");
+      assert.equal(await page.locator(".sound").getAttribute("aria-pressed"), "true");
+      await page.locator(".sound").click();
+      assert.equal(await page.locator(".sound").getAttribute("aria-pressed"), "false");
+      assert.equal(await rake.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator(".opening-rake").evaluate(c => c.width), 0);
+      const pixels = () => page.locator(".blue-hour > canvas").evaluate(c =>
+        Array.from(c.getContext("2d").getImageData(65, 360, 100, 120).data));
+      const drawn = await pixels();
+      await page.locator(".reset").click();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const restored = await pixels();
+      assert.ok(drawn.filter((v, i) => v !== restored[i]).length > 500, "early stroke was lost");
+      assert.deepEqual(errors, []);
+    } finally {
+      scripts.resolve();
+      await page.close();
+    }
+  }
+});

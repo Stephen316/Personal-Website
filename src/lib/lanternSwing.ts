@@ -180,7 +180,7 @@ export class LanternSwing {
     // The phone's stones are outside the pool and already use moonlight.
     if (!photo?.naturalWidth) return false;
     this.away = progress * progress * (3 - 2 * progress);
-    if (!frame && !moon.hasAttribute("src")) moon.src = photo.src.replace("-night.webp", "-moon.webp");
+    if (!frame && !moon.hasAttribute("src")) moon.src = photo.src.replace("-night", "-moon");
     if (!frame && !moon.naturalWidth) return false;
     if (!this.stone.width) {
       const box = stoneBox(lamp.stones[0]);

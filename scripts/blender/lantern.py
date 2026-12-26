@@ -75,6 +75,44 @@ def daylight_poses():
             o.matrix_world = matrix
 
 
+def daylight_layer(name, out, *, sand=False, mobile=False):
+    """Render the illuminated surface or its contribution to the sand shadow."""
+    scene = bpy.context.scene
+    group = bpy.data.collections[name]
+    base = name + ('-mobile' if mobile else '') + '-day'
+    camera = scene.camera.data
+    width = camera.ortho_scale
+    cycles = scene.cycles
+    previous = cycles.samples, cycles.adaptive_min_samples, cycles.adaptive_threshold
+
+    def expose(suffix):
+        scene.render.filepath = str((out / (base + suffix + '.png')).resolve())
+        bpy.ops.render.render(write_still=True)
+
+    try:
+        # The paired exposures are subtracted. Resolve the fine shadows
+        # of the stems before that difference amplifies sampling noise.
+        cycles.samples, cycles.adaptive_min_samples, cycles.adaptive_threshold = 768, 96, .0018
+        if sand:
+            for obj in group.objects:
+                obj.visible_camera = False
+            group.hide_render = True
+            expose('-clear')
+            # Keep each caster in the light path for the next pair.
+            group.hide_render = False
+        suffix = '-cast' if sand else ''
+        expose(suffix)
+        if name == 'lantern':
+            for pose, scale in daylight_poses():
+                # Track the expanding paper fibres, but hold the sand still.
+                if not sand:
+                    camera.ortho_scale = width * scale
+                expose(suffix + '-' + pose)
+    finally:
+        camera.ortho_scale = width
+        cycles.samples, cycles.adaptive_min_samples, cycles.adaptive_threshold = previous
+
+
 def reflections(sky, keys):
     # Keep the existing sun and diffuse sky. Only polished surfaces see the
     # canopy, so the photographed sun cannot cast a second shadow on the bed.

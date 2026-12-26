@@ -33,6 +33,23 @@ function rake(points, bed = flat(), batch = 1, spacing = 14.04) {
   return bed;
 }
 
+test("reusing stroke tags preserves earlier grooves and the tip noise sequence", () => {
+  const bed = rake([[60, 160, 0], [300, 160, 200]]);
+  const fresh = flat();
+  fresh.height.set(bed.height);
+  // Match stroke counts, but only the first bed has a previous stroke
+  // in the crossing area. The next pass reuses the first stroke's tag.
+  for (const surface of [bed, fresh]) {
+    for (let i = surface === bed ? 1 : 0; i < 255; i++) {
+      surface.beginStroke(10, 10);
+      surface.endStroke();
+    }
+    rake([[180, 60, 0], [180, 260, 200]], surface);
+  }
+  assert.equal(bed.strokeSeed, 512);
+  assert.deepEqual(bed.height, fresh.height);
+});
+
 test("the cream bed and the lantern keep the original left-hand colours in every direction", () => {
   const bed = flat();
   const img = pixels(bed);

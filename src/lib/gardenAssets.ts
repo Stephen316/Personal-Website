@@ -21,18 +21,20 @@ function loadBank(bank: HTMLElement, night: boolean) {
   return images;
 }
 
-// Hover uses the current lighting. Warm the other exposure on press or focus.
-// The daytime branch is also the faint reflected canopy at night.
-function oppositeArtwork(night: boolean) {
-  const canopy = matchMedia("(max-aspect-ratio: 4/5)").matches ? "canopy-portrait" : "canopy";
-  const cherry = matchMedia("(width < 760px)").matches ? "cherry-mobile" : "cherry";
-  const names = night
-    ? ["lantern-night", "beam-night", `${cherry}-night`]
-    : ["lantern", "beam", "lantern-lighting", "beam-shadow", `${cherry}-shadow`, canopy];
-  return names.map((name) => {
+// Decode the same hashed files the current layout selected. The daytime
+// branch is already loaded at night for its faint reflection on the sand.
+function oppositeArtwork(garden: HTMLElement, night: boolean) {
+  const selector = night
+    ? ".lantern .moonlit, .bough .moonlit"
+    : ".lantern .sunlit, .bough .sun-shadow, .beam .sun-shadow, .lamp-rest";
+  const backgrounds = Array.from(garden.querySelectorAll(selector), el => getComputedStyle(el).backgroundImage);
+  if (!night) backgrounds.push(getComputedStyle(garden, "::before").backgroundImage);
+  return backgrounds.flatMap(background => {
+    const url = background.match(/^url\("([^"]+)"\)$/)?.[1];
+    if (!url) return [];
     const image = new Image();
-    image.src = `/garden/${name}.webp`;
-    return image;
+    image.src = url;
+    return [image];
   });
 }
 
@@ -41,6 +43,7 @@ export function scheduleGarden(
   startWater: () => void,
   opening: HTMLImageElement[],
   loadStones: (night: boolean) => HTMLImageElement[],
+  finishOpening: () => void,
 ) {
   const garden = bank.parentElement!;
   const lantern = garden.querySelector(".lantern")!;
@@ -50,12 +53,12 @@ export function scheduleGarden(
   let frame = 0;
   let stopped = false;
   let warming: Promise<void> | undefined;
-  // The bank is just below the fold. Fetch the active exposure as soon as
-  // its responsive size is known, independently of the WebGL startup.
-  loadBank(bank, isNight());
+  // The static shoreline covers the first scroll. Start its measured
+  // replacement alongside the pond on scroll intent or after the hero.
   const start = () => {
     if (controller.signal.aborted) return;
     controller.abort();
+    loadBank(bank, isNight());
     startWater();
   };
 
@@ -75,6 +78,7 @@ export function scheduleGarden(
   Promise.allSettled(opening.map((image) => image.decode())).then(() => {
     if (stopped) return;
     frame = requestAnimationFrame(() => {
+      finishOpening();
       garden.setAttribute("data-garden-ready", "");
       if (!controller.signal.aborted) frame = requestAnimationFrame(start);
     });
@@ -83,8 +87,8 @@ export function scheduleGarden(
   const prepare = () => {
     if (warming) return warming;
     const night = !isNight();
-    const art = [...oppositeArtwork(night), ...loadStones(night)];
     garden.setAttribute("data-both-lights", "");
+    const art = [...oppositeArtwork(garden, night), ...loadStones(night)];
     const shore = loadBank(bank, night);
     if (scrollY > 0) art.push(...shore);
     // On a slow connection let the fade begin even if a decoration stalls.

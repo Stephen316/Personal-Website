@@ -267,9 +267,10 @@ button { cursor: pointer; }
   opacity: 0;
   filter: brightness(.18) blur(6px);
 }
-.bough .sunlit, .shade { background-image: url(/garden/cherry.webp); }
-.bough .moonlit { background-image: url(/garden/cherry-night.webp); }
-.bough .sun-shadow { background-image: url(/garden/cherry-shadow.webp); }
+/* Resolve these through the build so a new render gets a new URL. */
+.bough .sunlit, .shade { background-image: url(../../public/garden/cherry.webp); }
+.bough .moonlit { background-image: url(../../public/garden/cherry-night.webp); }
+.bough .sun-shadow { background-image: url(../../public/garden/cherry-shadow.webp); }
 .petal {
   position: absolute;
   display: block;
@@ -312,9 +313,9 @@ button { cursor: pointer; }
   /* The compact navigation ends at 196px on the narrowest phones. */
   .bough { left: max(12%, var(--branch) + 200px - 100cqw); }
   .shade { width: 60vw; aspect-ratio: 25 / 29; bottom: -12%; left: -20%; }
-  .bough .sunlit, .shade { background-image: url(/garden/cherry-mobile.webp); }
-  .bough .moonlit { background-image: url(/garden/cherry-mobile-night.webp); }
-  .bough .sun-shadow { background-image: url(/garden/cherry-mobile-shadow.webp); }
+  .bough .sunlit, .shade { background-image: url(../../public/garden/cherry-mobile.webp); }
+  .bough .moonlit { background-image: url(../../public/garden/cherry-mobile-night.webp); }
+  .bough .sun-shadow { background-image: url(../../public/garden/cherry-mobile-shadow.webp); }
   .settled-petals > .petal { scale: .74; }
   .settled-petals > .petal:nth-last-of-type(-n+2) { display: none; }
   .settled-petals > .petal:nth-child(-n+5), .settled-petals > .petal:nth-child(13), .settled-petals > .petal:nth-child(14) { display: none; }
@@ -323,6 +324,16 @@ button { cursor: pointer; }
   .garden-tools button { gap: 7px; }
   .scroll-cue { --cue-size: 39px; font-size: 16px; }
   .scroll-cue span { font-size: 20px; }
+}
+/* Match the responsive preloads. The branch spans at most 47vw on a
+   phone and 45vw on desktop. Its reflection is deliberately blurred. */
+@media (width <= 500px) and (resolution <= 2dppx) {
+  .bough .sunlit, .shade { background-image: url(../../public/garden/cherry-mobile-480.webp); }
+  .bough .moonlit { background-image: url(../../public/garden/cherry-mobile-night-480.webp); }
+}
+@media (760px <= width <= 1600px) and (resolution <= 1dppx) {
+  .bough .sunlit, .shade { background-image: url(../../public/garden/cherry-768.webp); }
+  .bough .moonlit { background-image: url(../../public/garden/cherry-night-768.webp); }
 }
 @media (width < 540px) {
   /* Centre the up arrow below the links, clear of the cherry branch. */
@@ -560,9 +571,10 @@ footer.site-frame {
 }
 .exposures { inset: 0; isolation: isolate; }
 .sunlit, .moonlit { inset: 0; width: 100%; height: 100%; mix-blend-mode: plus-lighter; }
-.lantern-paper .sunlit { background-image: url(/garden/lantern.webp); }
+.lantern-paper .sunlit { background-image: url(../../public/garden/lantern.webp); }
 .lantern-paper .moonlit { background-image: url(/garden/lantern-night.webp); }
-.beam .sunlit { background-image: url(/garden/beam.webp); }
+.beam .sunlit { background-image: url(../../public/garden/beam.webp); }
+.beam .sun-shadow { background-image: url(../../public/garden/beam-shadow.webp); }
 .beam .moonlit { background-image: url(/garden/beam-night.webp); }
 .moonlit, .blue-hour { opacity: 0; }
 
@@ -582,7 +594,13 @@ footer.site-frame {
 .lamp-rest, .lamp-hover, .lamp-press {
   position: absolute;
   inset: 0;
-  background: url(/garden/lantern-lighting.webp) top / 100% 500% no-repeat;
+  background: url(../../public/garden/lantern-lighting.webp) top / 100% 500% no-repeat;
+}
+@media (width < 760px) {
+  .lantern-paper .sunlit { background-image: url(../../public/garden/lantern-mobile.webp); }
+  .beam .sunlit { background-image: url(../../public/garden/beam-mobile.webp); }
+  .beam .sun-shadow { background-image: url(../../public/garden/beam-mobile-shadow.webp); }
+  .lamp-rest, .lamp-hover, .lamp-press { background-image: url(../../public/garden/lantern-mobile-lighting.webp); }
 }
 /* The cast tiles contain the shadow left after the stationary arm and
    blossoms. On the paper only the change in light covers the fibres. */

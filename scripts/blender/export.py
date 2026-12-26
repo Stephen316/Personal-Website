@@ -21,6 +21,7 @@ strip_box=list(scene['stone_crop'])
 (out/'stone-crop.json').write_text(json.dumps(dict(box=strip_box,base=scene['shore_base'],
     level=bpy.data.objects['Still water | review only'].data.vertices[0].co.z)))
 selected=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+shadows_only='--cherry-shadows' in selected
 view=bpy.context.view_layer
 for im in bpy.data.images:
     if im.source=='FILE' and im.users:
@@ -202,16 +203,12 @@ def colours(name):
     if name in stones:
         render(name+'-day',192)
     with surroundings():
-        if name not in stones:
+        if name in ('lantern','beam'):
+            run_path(str(Path(__file__).with_name('lantern.py')))['daylight_layer'](name, out)
+        elif name not in stones:
             render(name+'-day',192)
-        if name=='lantern':
-            # Match the crop to the moving shade so the paper fibres stay
-            # registered when blending the bough and hanger shadows.
-            width=camera.data.ortho_scale
-            for pose,scale in run_path(str(Path(__file__).with_name('lantern.py')))['daylight_poses']():
-                camera.data.ortho_scale=width*scale
-                render('lantern-day-'+pose,192)
-            camera.data.ortho_scale=width
+        if shadows_only:
+            return
         scene.frame_set(2)
         render(name+'-night',256)
         if name in stones:
@@ -249,8 +246,9 @@ for name,c in groups.items():
     if c in courses:
         visible_stones(c,name,info)
         cut_buried_parts(True)
-    with clay_pass(name):
-        render(name+'-grey',64)
+    if not shadows_only:
+        with clay_pass(name):
+            render(name+'-grey',64)
     colours(name)
     c.hide_render=True
     if c in courses: cut_buried_parts(False)
@@ -337,7 +335,7 @@ if bank_selected:
     render('suhama-shadow',128)
     for c in courses: c.hide_render=True
 
-if not selected or 'lantern' in selected:
+if not shadows_only and (not selected or 'lantern' in selected):
     scene.frame_set(2)
     sun.energy=0
     scene.view_settings.exposure=-4

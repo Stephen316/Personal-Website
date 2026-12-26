@@ -89,6 +89,7 @@ export function Blossoms() {
           </filter>
         </defs>
       </svg>
+      <canvas className="opening-rake absolute inset-x-0 top-0" width={0} height={0} suppressHydrationWarning />
       <div className="shade" />
       <div className="petal-field settled-petals">
         {petals.map(([x, y, sprite, size, angle], i) => (
@@ -100,7 +101,7 @@ export function Blossoms() {
       </div>
       <div className="suspension-shadow">
         <div className="beam">
-          <div className="sun-shadow" style={{ ...shadows.beam, backgroundImage: "url(/garden/beam-shadow.webp)" }} />
+          <div className="sun-shadow" style={shadows.beam} />
         </div>
         <div className="sun-shadow lantern-cast" style={shadows.lantern}>
           <span className="lamp-rest" />

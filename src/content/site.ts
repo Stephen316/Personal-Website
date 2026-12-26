@@ -33,6 +33,7 @@ export type Project = {
 };
 
 export const site = {
+  origin: "https://stephenharcourt.com",
   name: "Stephen Harcourt",
   intro: ["I build apps and tools that people", "don’t need yet. I’m a visionary."],
   about: [

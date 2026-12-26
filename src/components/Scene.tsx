@@ -118,6 +118,7 @@ function ShoreImage({ suffix, className }: { suffix: string; className: string }
     <img
       data-src={src}
       data-srcset={srcSet}
+      fetchPriority="low"
       alt=""
       draggable={false}
       decoding="async"

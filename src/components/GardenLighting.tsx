@@ -11,7 +11,10 @@ function syncLighting(toggle = false) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { night, until } = lightingAt(now, zone);
   const root = document.documentElement;
-  if (toggle) {
+  if (root.dataset.openingLight !== undefined) {
+    override = { dark: root.dataset.openingLight === "true", until, zone };
+    delete root.dataset.openingLight;
+  } else if (toggle) {
     override = { dark: !root.hasAttribute("data-night"), until, zone };
   } else if (override?.zone !== zone || override.until !== until) {
     override = null;

@@ -41,28 +41,17 @@ scene.cycles.diffuse_bounces = 3
 scene.cycles.glossy_bounces = 3
 scene.cycles.transparent_max_bounces = 16
 
-# Draw the stationary arm first. Every position of the moving shade then
-# removes only the sunlight left by the bough and arm at that point.
+# Each pose removes only the sunlight left by the bough and arm.
 scene.frame_set(1)
 r.film_transparent = False
 overhead = () if '--stones' in sys.argv else ('cherry', 'beam', 'lantern')
+daylight_layer = run_path(str(Path(__file__).with_name('lantern.py')))['daylight_layer']
 for name in overhead:
     x, y, w, h = layers[name]['shadowBox']
     camera.location = ((x-720)/100, (450-y)/100, 16)
     camera.data.ortho_scale = w/100
     r.resolution_x, r.resolution_y = w, h
-    group = bpy.data.collections[name]
-    for obj in group.objects:
-        obj.visible_camera = False
-    for exposure in ('clear', 'cast'):
-        group.hide_render = exposure == 'clear'
-        scene.cycles.samples = 256
-        r.filepath = str((out / f'{name}-day-{exposure}.png').resolve())
-        bpy.ops.render.render(write_still=True)
-    if name == 'lantern':
-        for pose, _ in run_path(str(Path(__file__).with_name('lantern.py')))['daylight_poses']():
-            r.filepath = str((out / f'lantern-day-cast-{pose}.png').resolve())
-            bpy.ops.render.render(write_still=True)
+    daylight_layer(name, out, sand=True)
 for name in overhead:
     bpy.data.collections[name].hide_render = True
 

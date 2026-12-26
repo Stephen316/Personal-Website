@@ -1,4 +1,6 @@
 /* Give the browser's overscroll surface the sand colour. */
+.garden-tools [aria-pressed=true] .tool-off,
+.garden-tools [aria-pressed=false] .tool-on { display: none; }
 html:has(.garden-viewport, .about-page) {
   overscroll-behavior-y: none;
   background-color: var(--sand);
@@ -192,9 +194,13 @@ html:has(.garden-pan) { overflow: hidden; overflow-anchor: none; overscroll-beha
 [data-night] .garden-bank .exposures:not(:has(.moonlit[data-loaded])) {
   background-image: url(/shore/bank-night-943.webp);
 }
-.garden-sand .sand-grain:not([width]) { background: url(/sand.webp); }
+.garden-sand { --quartz: url(/sand.webp); }
+@media (width <= 480px) {
+  .garden-sand { --quartz: url(/sand-480.webp); }
+}
+.garden-sand .sand-grain:not([width]) { background: var(--quartz); }
 .blue-hour > canvas:not([width]) {
-  background: #5c7797 url(/sand.webp);
+  background: #5c7797 var(--quartz);
   background-blend-mode: multiply;
 }
 .garden-sand {

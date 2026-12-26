@@ -68,13 +68,12 @@ def check_shadow(name,web,suffix=''):
     print(name+suffix,'mean absolute shadow error',round(float(error),3),'/ 255')
     assert error<1.5, (name+suffix,'incorrect colour or coverage',error)
 
-for name in ('cherry','beam'):
-    check_shadow(name,Image.open('public'+layers[name]['shadow']['webp']))
+for name in ('cherry','beam','cherry-mobile','beam-mobile'):
+    check_shadow(name,Image.open(f'public/garden/{name}-shadow.webp'))
 
 # A moving cast on the quartz and the light falling on the paper are
 # different passes. Verify both at the actual hover and press endpoints.
 lamp=layers['lantern']
-paper=Image.open('public'+lamp['day']['webp'])
 # The hover poses must leave the night-only gold crescent above the dark cap.
 night=np.asarray(Image.open('public'+lamp['night']['webp']).convert('RGB'))
 h,w=night.shape[:2]
@@ -82,25 +81,39 @@ band=night[round(.48*h):round(.52*h)]
 gold=band[:,round(.41*w):round(.44*w)]
 lacquer=band[:,round(.56*w):round(.59*w)]
 assert gold.mean() > lacquer.mean()+80, 'missing crescent on the night lantern'
-sheet=Image.open('public'+lamp['shadow']['webp'])
 w,h=lamp['shadow']['tileSize']
-assert sheet.size==(w,5*h)
 assert lamp['shadow']['tiles']==['rest','hover','press','shade-hover','shade-press']
-def lamp_tile(i):
-    tile=sheet.crop((0,i*h,w,(i+1)*h))
-    assert not np.asarray(tile.getchannel('A'))[[0,-1]].any(), (i,'lamp tile seam')
-    return tile
-check_shadow('lantern',lamp_tile(0))
-for i,pose in enumerate(('hover','press'),1):
-    check_shadow('lantern',lamp_tile(i),'-'+pose)
-    # Compare changes in light independently of paper grain and WebP noise.
-    layer=lamp_tile(i+2).resize(paper.size,Image.Resampling.BILINEAR)
-    change=np.asarray(Image.alpha_composite(paper,layer),dtype=np.float32)-np.asarray(paper)
-    expected=daylight('lantern','-'+pose)-daylight('lantern')
-    target=gaussian_filter(expected,(2,2,0))
-    received=gaussian_filter(change[:,:,:3],(2,2,0))
-    mask=(np.abs(target).max(axis=2)>10)&(np.asarray(paper.getchannel('A'))==255)
-    assert mask.any() and np.abs(received[mask]-target[mask]).mean()<3, (pose,'lighting on paper')
+for part in ('lantern','beam'):
+    shared=Image.open('public'+layers[part]['night']['webp']).getchannel('A')
+    for name in (part,part+'-mobile'):
+        surface=Image.open(f'public/garden/{name}.webp')
+        alpha=np.asarray(surface.getchannel('A'))
+        assert np.array_equal(shared,alpha), (name,'moving outline between exposures')
+        # Check the cast on the stationary paper and wood as well as the
+        # moving tiles. Ignore fine grain lost to WebP compression.
+        difference=np.asarray(surface.convert('RGB'),dtype=np.float32)-daylight(name)
+        error=np.abs(gaussian_filter(difference,(2,2,0))[alpha==255]).mean()
+        assert error<1.5, (name,'incorrect daylight on surface',error)
+
+for name in ('lantern','lantern-mobile'):
+    paper=Image.open(f'public/garden/{name}.webp')
+    sheet=Image.open(f'public/garden/{name}-lighting.webp')
+    assert sheet.size==(w,5*h)
+    def lamp_tile(i):
+        tile=sheet.crop((0,i*h,w,(i+1)*h))
+        assert not np.asarray(tile.getchannel('A'))[[0,-1]].any(), (name,i,'lamp tile seam')
+        return tile
+    check_shadow(name,lamp_tile(0))
+    for i,pose in enumerate(('hover','press'),1):
+        check_shadow(name,lamp_tile(i),'-'+pose)
+        # Compare changes in light independently of paper grain and WebP noise.
+        layer=lamp_tile(i+2).resize(paper.size,Image.Resampling.BILINEAR)
+        change=np.asarray(Image.alpha_composite(paper,layer),dtype=np.float32)-np.asarray(paper)
+        expected=daylight(name,'-'+pose)-daylight(name)
+        target=gaussian_filter(expected,(2,2,0))
+        received=gaussian_filter(change[:,:,:3],(2,2,0))
+        mask=(np.abs(target).max(axis=2)>10)&(np.asarray(paper.getchannel('A'))==255)
+        assert mask.any() and np.abs(received[mask]-target[mask]).mean()<3, (name,pose,'lighting on paper')
 
 # The pond shader samples three vertically stacked tiles, sharing the
 # full-width bank's datum at every viewport size.
